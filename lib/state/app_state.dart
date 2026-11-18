@@ -1,0 +1,1602 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import '../models/models.dart';
+import '../services/api_service.dart';
+import '../services/e2ee_service.dart';
+import '../services/file_service.dart';
+import '../services/ws_service.dart';
+import '../theme/app_theme.dart';
+
+class ToastNotification {
+  final String id;
+  final String message;
+  final String type;
+
+  const ToastNotification({
+    required this.id,
+    required this.message,
+    required this.type,
+  });
+}
+
+class AppState extends ChangeNotifier {
+  final ApiService api = ApiService();
+  final E2eeService e2ee = E2eeService();
+  late final FileService files;
+  late final WsService ws;
+
+  final AudioPlayer audioPlayer = AudioPlayer();
+  FileMetadata? playingAudioFile;
+  String? playingAudioChatId;
+  bool audioIsPlaying = false;
+  bool audioLoading = false;
+  Duration audioPosition = Duration.zero;
+  Duration audioDuration = Duration.zero;
+
+  bool initialized = false;
+  bool isAuthChecking = true;
+  bool isAuthenticated = false;
+  bool wsConnected = false;
+
+  AppUser? currentUser;
+  String? activeChatId;
+  int selectedTabIndex = 2;
+
+  AppThemeMode themeMode = AppThemeMode.system;
+  String accentId = 'blue';
+  String wallpaperId = 'default';
+  double messageFontSize = 15.0;
+
+  bool notifyMessages = true;
+  bool notifyChess = true;
+  bool notifyChessOnline = true;
+
+  List<ChatThread> chats = [];
+  List<String> pinnedChatIds = [];
+  List<String> blockedChatIds = [];
+  final Map<String, List<ChatMessage>> messagesByChat = {};
+  final Map<String, bool> hasOlderByChat = {};
+  final Map<String, bool> loadingOlderByChat = {};
+  final Map<String, Set<String>> typingUsersByChat = {};
+  final Map<String, Set<String>> uploadingUsersByChat = {};
+  final Map<String, String> chatDrafts = {};
+  final Map<String, Timer> _typingClearTimers = {};
+
+  List<AIChatSummary> aiChats = [];
+  String? activeAiChatId;
+  bool aiTemporaryMode = false;
+  final Map<String, List<ChatMessage>> aiMessagesByChat = {};
+  String aiSelectedModel = 'nova-flash';
+  AIUsageStatus aiFlashUsage = const AIUsageStatus();
+  AIUsageStatus aiProUsage = const AIUsageStatus();
+  List<AIMemoryItem> aiMemories = [];
+  String? streamingAiChatId;
+  bool _aiCancelled = false;
+
+  ChessChampionInfo? chessChampion;
+  String? activeChessGameId;
+  bool chessAiMode = false;
+
+  List<LoginEventItem> loginEvents = [];
+  bool hasUnseenLoginLogs = false;
+
+  ToastNotification? currentToast;
+  Timer? _toastTimer;
+
+  void Function(String gameId, String opponentName)? onChessMatchFoundAlert;
+
+  AppState() {
+    files = FileService(api: api, e2ee: e2ee);
+    ws = WsService(api: api, e2ee: e2ee);
+    _bindE2eeFetchers();
+    _bindWsCallbacks();
+    _bindAudioListeners();
+  }
+
+  Color get accentColor {
+    final preset = AppPalette.accentById(accentId);
+    final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final dark = themeMode == AppThemeMode.dark ||
+        (themeMode == AppThemeMode.system && brightness == Brightness.dark);
+    return dark ? preset.darkColor : preset.color;
+  }
+
+  Color accentColorFor(BuildContext context) {
+    final preset = AppPalette.accentById(accentId);
+    return CupertinoTheme.brightnessOf(context) == Brightness.dark ? preset.darkColor : preset.color;
+  }
+
+  void _bindE2eeFetchers() {
+    e2ee.peerPublicKeyFetcher = (peerChatId, token) async {
+      final res = await api.get('/e2ee/users/${Uri.encodeComponent(peerChatId)}/public-key');
+      if (res is Map && res['publicKey'] != null) {
+        return res['publicKey'].toString();
+      }
+      return null;
+    };
+    e2ee.groupKeysFetcher = (chatId, token) async {
+      final res = await api.get('/e2ee/groups/${Uri.encodeComponent(chatId)}/keys');
+      return res is Map ? Map<String, dynamic>.from(res) : null;
+    };
+    e2ee.groupKeysUpdater = (chatId, token, encryptedKeys, senderPub, keyVersion) async {
+      await api.put('/e2ee/groups/${Uri.encodeComponent(chatId)}/keys', body: {
+        'encryptedKeys': encryptedKeys,
+        'senderPublicKey': senderPub,
+        'keyVersion': keyVersion,
+      });
+    };
+  }
+
+  void _bindAudioListeners() {
+    audioPlayer.onPlayerStateChanged.listen((state) {
+      audioIsPlaying = state == PlayerState.playing;
+      notifyListeners();
+    });
+    audioPlayer.onPositionChanged.listen((pos) {
+      audioPosition = pos;
+      notifyListeners();
+    });
+    audioPlayer.onDurationChanged.listen((dur) {
+      audioDuration = dur;
+      notifyListeners();
+    });
+    audioPlayer.onPlayerComplete.listen((_) {
+      audioIsPlaying = false;
+      audioPosition = Duration.zero;
+      notifyListeners();
+    });
+  }
+
+  void _bindWsCallbacks() {
+    ws.onConnectionChange = (connected) {
+      wsConnected = connected;
+      notifyListeners();
+    };
+
+    ws.onNewMessage = (chatId, rawMap) {
+      final msg = ChatMessage.fromJson(rawMap);
+      final list = List<ChatMessage>.from(messagesByChat[chatId] ?? const []);
+
+      final clientId = msg.clientId;
+      if (clientId != null && clientId.isNotEmpty) {
+        list.removeWhere((m) => m.id == clientId || m.clientId == clientId);
+      }
+      if (!list.any((m) => m.id == msg.id)) {
+        list.add(msg);
+      }
+      list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      messagesByChat[chatId] = list;
+
+      final idx = chats.indexWhere((c) => c.id == chatId);
+      final isMe = msg.senderId == currentUser?.chatId;
+      final isViewing = activeChatId == chatId && selectedTabIndex == 2;
+
+      if (idx != -1) {
+        final old = chats[idx];
+        final nextUnread = (isMe || isViewing) ? 0 : old.unreadCount + 1;
+        chats[idx] = old.copyWith(
+          lastMessage: msg,
+          unreadCount: nextUnread,
+          updatedAt: msg.timestamp,
+        );
+        _sortChats();
+      } else {
+        unawaited(loadChats());
+      }
+
+      if (!isMe && isViewing) {
+        ws.sendSeen(chatId, msg.id);
+      }
+      notifyListeners();
+    };
+
+    ws.onMessageEdited = (chatId, rawMap) {
+      final updated = ChatMessage.fromJson(rawMap);
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        final idx = list.indexWhere((m) => m.id == updated.id);
+        if (idx != -1) {
+          list[idx] = updated;
+        }
+      }
+      final cIdx = chats.indexWhere((c) => c.id == chatId);
+      if (cIdx != -1 && chats[cIdx].lastMessage?.id == updated.id) {
+        chats[cIdx] = chats[cIdx].copyWith(lastMessage: updated);
+      }
+      notifyListeners();
+    };
+
+    ws.onMessageDeleted = (chatId, messageId, lastMsgMap, messageIds) {
+      final idsToRemove = <String>{
+        if (messageId.isNotEmpty) messageId,
+        ...?messageIds,
+      };
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        list.removeWhere((m) => idsToRemove.contains(m.id));
+      }
+      final cIdx = chats.indexWhere((c) => c.id == chatId);
+      if (cIdx != -1) {
+        final nextLast = lastMsgMap != null ? ChatMessage.fromJson(lastMsgMap) : null;
+        chats[cIdx] = chats[cIdx].copyWith(
+          lastMessage: nextLast,
+          clearLastMessage: nextLast == null,
+        );
+      }
+      notifyListeners();
+    };
+
+    ws.onUserStatusChange = (userId, online, lastSeen) {
+      var changed = false;
+      for (var i = 0; i < chats.length; i++) {
+        if (chats[i].otherUser.chatId == userId) {
+          chats[i] = chats[i].copyWith(
+            otherUser: chats[i].otherUser.copyWith(
+              online: online,
+              lastSeen: lastSeen ?? chats[i].otherUser.lastSeen,
+            ),
+          );
+          changed = true;
+        }
+      }
+      if (changed) notifyListeners();
+    };
+
+    ws.onMessagesSeen = (chatId, byUserId, maxMessageId) {
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        for (var i = 0; i < list.length; i++) {
+          if (list[i].senderId == currentUser?.chatId && !list[i].seen) {
+            list[i] = list[i].copyWith(seen: true);
+          }
+        }
+      }
+      final cIdx = chats.indexWhere((c) => c.id == chatId);
+      if (cIdx != -1 && chats[cIdx].lastMessage != null) {
+        chats[cIdx] = chats[cIdx].copyWith(
+          lastMessage: chats[cIdx].lastMessage!.copyWith(seen: true),
+        );
+      }
+      notifyListeners();
+    };
+
+    ws.onReactionUpdated = (chatId, messageId, rawReactions, unreadReactionUserIds) {
+      final reactions = rawReactions
+          .whereType<Map>()
+          .map((e) => MessageReaction.fromJson(Map<String, dynamic>.from(e)))
+          .toList();
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        final idx = list.indexWhere((m) => m.id == messageId);
+        if (idx != -1) {
+          list[idx] = list[idx].copyWith(
+            reactions: reactions,
+            unreadReactionUserIds: unreadReactionUserIds ?? list[idx].unreadReactionUserIds,
+          );
+          notifyListeners();
+        }
+      }
+    };
+
+    ws.onTypingStatus = (chatId, userId, isTyping) {
+      if (userId == currentUser?.chatId) return;
+      final set = typingUsersByChat.putIfAbsent(chatId, () => <String>{});
+      final timerKey = '$chatId|$userId';
+      _typingClearTimers[timerKey]?.cancel();
+      if (isTyping) {
+        set.add(userId);
+        _typingClearTimers[timerKey] = Timer(const Duration(seconds: 6), () {
+          typingUsersByChat[chatId]?.remove(userId);
+          notifyListeners();
+        });
+      } else {
+        set.remove(userId);
+      }
+      notifyListeners();
+    };
+
+    ws.onUploadStatus = (chatId, userId, isUploading) {
+      if (userId == currentUser?.chatId) return;
+      final set = uploadingUsersByChat.putIfAbsent(chatId, () => <String>{});
+      if (isUploading) {
+        set.add(userId);
+      } else {
+        set.remove(userId);
+      }
+      notifyListeners();
+    };
+
+    ws.onMessagePinned = (chatId, pinnedMap) {
+      final pinned = PinnedMessage.fromJson(pinnedMap);
+      final idx = chats.indexWhere((c) => c.id == chatId);
+      if (idx != -1) {
+        chats[idx] = chats[idx].copyWith(pinnedMessage: pinned);
+        notifyListeners();
+      }
+    };
+
+    ws.onMessageUnpinned = (chatId) {
+      final idx = chats.indexWhere((c) => c.id == chatId);
+      if (idx != -1) {
+        chats[idx] = chats[idx].copyWith(clearPinnedMessage: true);
+        notifyListeners();
+      }
+    };
+
+    ws.onGroupBanned = (chatId) {
+      chats.removeWhere((c) => c.id == chatId);
+      if (activeChatId == chatId) {
+        activeChatId = null;
+      }
+      showToast('شما از این گروه حذف شدید', type: 'error');
+      notifyListeners();
+    };
+
+    ws.onGroupE2eeUpdated = (chatId) {
+      unawaited(loadChats());
+    };
+
+    ws.onChessChampionUpdated = (champMap) {
+      chessChampion = champMap != null ? ChessChampionInfo.fromJson(champMap) : null;
+      notifyListeners();
+    };
+
+    ws.onChessMatchFound = (gameId, opponentName) {
+      activeChessGameId = gameId;
+      selectedTabIndex = 1;
+      onChessMatchFoundAlert?.call(gameId, opponentName);
+      showToast('حریف پیدا شد: $opponentName', type: 'success');
+      notifyListeners();
+    };
+
+    ws.onChessSearchExpired = (gameId) {
+      showToast('جستجوی حریف منقضی شد', type: 'info');
+    };
+
+    ws.onTicTacToeUpdated = (chatId, messageId, rawGame) {
+      final nextGame = TicTacToeData.fromJson(rawGame);
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        final idx = list.indexWhere((m) => m.id == messageId);
+        if (idx != -1) {
+          final existing = list[idx].ticTacToe;
+          if (existing == null || nextGame.progressScore >= existing.progressScore) {
+            list[idx] = list[idx].copyWith(ticTacToe: nextGame);
+            notifyListeners();
+          }
+        }
+      }
+    };
+
+    ws.onBlockStatusChanged = () {
+      unawaited(loadBlockedUsers());
+      unawaited(loadChats());
+    };
+
+    ws.onPrivacyUpdated = (_) {
+      unawaited(refreshProfile());
+      unawaited(loadChats());
+    };
+
+    ws.onNotifySettingsChanged = () {
+      unawaited(loadNotificationSettings());
+    };
+
+    ws.onAccountDeletion = (scheduledFor) {
+      if (currentUser != null) {
+        currentUser = currentUser!.copyWith(
+          deletionScheduledFor: scheduledFor,
+          clearDeletionScheduledFor: scheduledFor == null,
+        );
+        notifyListeners();
+      }
+    };
+  }
+
+  Future<void> init() async {
+    await api.init();
+    await _loadLocalPreferences();
+
+    final token = api.token;
+    if (token != null && token.isNotEmpty) {
+      await restoreSession();
+    } else {
+      isAuthenticated = false;
+    }
+
+    isAuthChecking = false;
+    initialized = true;
+    notifyListeners();
+  }
+
+  Future<void> _loadLocalPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final t = prefs.getString('novaroom_theme_mode') ?? 'system';
+    themeMode = t == 'dark'
+        ? AppThemeMode.dark
+        : (t == 'light' ? AppThemeMode.light : AppThemeMode.system);
+    accentId = prefs.getString('novaroom_accent_id') ?? 'blue';
+    wallpaperId = prefs.getString('novaroom_wallpaper_id') ?? 'default';
+    messageFontSize = prefs.getDouble('novaroom_message_font_size') ?? 15.0;
+  }
+
+  Future<void> setThemeMode(AppThemeMode mode) async {
+    themeMode = mode;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_theme_mode', mode.name);
+    notifyListeners();
+  }
+
+  Future<void> setAccentId(String id) async {
+    accentId = id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_accent_id', id);
+    notifyListeners();
+  }
+
+  Future<void> setWallpaperId(String id) async {
+    wallpaperId = id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_wallpaper_id', id);
+    notifyListeners();
+  }
+
+  Future<void> setMessageFontSize(double size) async {
+    messageFontSize = size.clamp(12.0, 22.0);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('novaroom_message_font_size', messageFontSize);
+    notifyListeners();
+  }
+
+  Future<void> setServerBaseUrl(String url) async {
+    await api.setBaseUrl(url);
+    notifyListeners();
+  }
+
+  void showToast(String message, {String type = 'info'}) {
+    _toastTimer?.cancel();
+    currentToast = ToastNotification(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      message: message,
+      type: type,
+    );
+    notifyListeners();
+    _toastTimer = Timer(const Duration(seconds: 3), () {
+      currentToast = null;
+      notifyListeners();
+    });
+  }
+
+  void dismissToast() {
+    _toastTimer?.cancel();
+    currentToast = null;
+    notifyListeners();
+  }
+
+  Future<void> restoreSession() async {
+    try {
+      final me = await api.get('/profile/me');
+      if (me is! Map) throw Exception('Invalid profile');
+      final userMap = Map<String, dynamic>.from(me);
+      final chatId = (userMap['chatId'] ?? '').toString();
+      await e2ee.loadLocalE2EEIdentity(chatId);
+
+      final bioCipher = (userMap['bio'] ?? '').toString();
+      if (bioCipher.isNotEmpty) {
+        userMap['bio'] = await e2ee.decryptBioClientSide(bioCipher, api.token ?? '', chatId);
+      }
+
+      currentUser = AppUser.fromJson(userMap);
+      isAuthenticated = true;
+      ws.connect();
+
+      await Future.wait([
+        loadChats(),
+        loadPins(),
+        loadBlockedUsers(),
+        loadNotificationSettings(),
+        loadLoginEvents(),
+        loadChessChampion(),
+        loadAiData(),
+      ]);
+    } catch (_) {
+      isAuthenticated = false;
+      currentUser = null;
+      await api.setToken(null);
+      ws.disconnect();
+    }
+  }
+
+  Future<void> refreshProfile() async {
+    try {
+      final me = await api.get('/profile/me');
+      if (me is Map) {
+        final userMap = Map<String, dynamic>.from(me);
+        final chatId = (userMap['chatId'] ?? '').toString();
+        final bioCipher = (userMap['bio'] ?? '').toString();
+        if (bioCipher.isNotEmpty) {
+          userMap['bio'] = await e2ee.decryptBioClientSide(bioCipher, api.token ?? '', chatId);
+        }
+        currentUser = AppUser.fromJson(userMap);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> login(String identifier, String password) async {
+    try {
+      final gen = await e2ee.generateUserE2EEBundle(password);
+      final data = await api.post(
+        '/auth/login',
+        includeAuth: false,
+        body: {
+          'identifier': identifier.trim(),
+          'password': password,
+          'deviceName': api.detectDeviceName(),
+          'e2ee': gen.bundle.toJson(),
+        },
+      );
+
+      final token = (data['token'] ?? '').toString();
+      final userMap = Map<String, dynamic>.from(data['user'] as Map);
+      final userChatId = (userMap['chatId'] ?? '').toString();
+      final storedBundle = userMap['e2ee'] is Map ? Map<String, dynamic>.from(userMap['e2ee']) : null;
+
+      if (storedBundle != null &&
+          storedBundle['publicKey'] != null &&
+          storedBundle['publicKey'].toString() != gen.bundle.publicKey) {
+        final unlocked = await e2ee.unlockE2EEBundleWithPassword(userChatId, password, storedBundle);
+        if (!unlocked) {
+          return 'رمز عبور با کلیدهای رمزنگاری این حساب هم‌خوانی ندارد';
+        }
+      } else {
+        await e2ee.saveLocalE2EEIdentity(userChatId, gen.bundle.publicKey, gen.privateKeyPkcs8Base64);
+      }
+
+      await api.setToken(token);
+      final bioCipher = (userMap['bio'] ?? '').toString();
+      if (bioCipher.isNotEmpty) {
+        userMap['bio'] = await e2ee.decryptBioClientSide(bioCipher, token, userChatId);
+      }
+
+      currentUser = AppUser.fromJson(userMap);
+      isAuthenticated = true;
+      selectedTabIndex = 2;
+      ws.connect();
+      notifyListeners();
+
+      unawaited(Future.wait([
+        loadChats(),
+        loadPins(),
+        loadBlockedUsers(),
+        loadNotificationSettings(),
+        loadLoginEvents(),
+        loadChessChampion(),
+        loadAiData(),
+      ]));
+
+      return null;
+    } on ApiException catch (e) {
+      final msg = e.message;
+      if (msg.contains('Account is being deleted')) {
+        return 'این حساب در حال حذف است و امکان ورود وجود ندارد';
+      }
+      if (e.statusCode == 401 || msg.contains('Invalid credentials') || msg.contains('incorrect')) {
+        return 'نام کاربری یا رمز عبور نامعتبر است';
+      }
+      if (e.statusCode == 404) return 'کاربری با این مشخصات یافت نشد';
+      return msg;
+    } catch (_) {
+      return 'خطا در ارتباط با سرور. آدرس سرور و اینترنت را بررسی کنید';
+    }
+  }
+
+  Future<String?> registerWithLink({
+    required String registerToken,
+    required String name,
+    required String username,
+    required String password,
+  }) async {
+    try {
+      final gen = await e2ee.generateUserE2EEBundle(password);
+      final data = await api.post(
+        '/auth/register',
+        includeAuth: false,
+        body: {
+          'token': registerToken,
+          'name': name.trim(),
+          'username': username.trim(),
+          'password': password,
+          'deviceName': api.detectDeviceName(),
+          'e2ee': gen.bundle.toJson(),
+        },
+      );
+      final token = (data['token'] ?? '').toString();
+      final userMap = Map<String, dynamic>.from(data['user'] as Map);
+      final userChatId = (userMap['chatId'] ?? '').toString();
+      await e2ee.saveLocalE2EEIdentity(userChatId, gen.bundle.publicKey, gen.privateKeyPkcs8Base64);
+      await api.setToken(token);
+      currentUser = AppUser.fromJson(userMap);
+      isAuthenticated = true;
+      selectedTabIndex = 2;
+      ws.connect();
+      notifyListeners();
+      unawaited(loadChats());
+      unawaited(loadAiData());
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'خطا در ثبت‌نام. لطفاً دوباره تلاش کنید';
+    }
+  }
+
+  Future<void> logout() async {
+    try {
+      if ((api.token ?? '').isNotEmpty) {
+        await api.post('/auth/logout');
+      }
+    } catch (_) {}
+    final uid = currentUser?.chatId;
+    ws.disconnect();
+    await audioPlayer.stop();
+    playingAudioFile = null;
+    playingAudioChatId = null;
+    await e2ee.clearLocalE2EEIdentity(uid);
+    await api.setToken(null);
+    currentUser = null;
+    isAuthenticated = false;
+    activeChatId = null;
+    chats = [];
+    pinnedChatIds = [];
+    blockedChatIds = [];
+    messagesByChat.clear();
+    aiChats = [];
+    aiMessagesByChat.clear();
+    activeAiChatId = null;
+    activeChessGameId = null;
+    chessAiMode = false;
+    notifyListeners();
+  }
+
+  void setSelectedTab(int idx) {
+    selectedTabIndex = idx;
+    if (idx != 2) {
+      ws.sendActiveChat(null);
+    } else if (activeChatId != null) {
+      ws.sendActiveChat(activeChatId);
+    }
+    notifyListeners();
+  }
+
+  void _sortChats() {
+    chats.sort((a, b) {
+      final aPinned = pinnedChatIds.contains(a.id);
+      final bPinned = pinnedChatIds.contains(b.id);
+      if (aPinned != bPinned) return aPinned ? -1 : 1;
+      if (aPinned && bPinned) {
+        return pinnedChatIds.indexOf(a.id).compareTo(pinnedChatIds.indexOf(b.id));
+      }
+      final aTs = a.lastMessage?.timestamp ?? a.updatedAt;
+      final bTs = b.lastMessage?.timestamp ?? b.updatedAt;
+      return bTs.compareTo(aTs);
+    });
+  }
+
+  Future<void> loadChats() async {
+    try {
+      final res = await api.get('/chats');
+      if (res is! List) return;
+      final token = api.token ?? '';
+      final parsed = <ChatThread>[];
+      for (final raw in res) {
+        if (raw is! Map) continue;
+        final map = Map<String, dynamic>.from(raw);
+        final cid = (map['id'] ?? map['_id'] ?? '').toString();
+        if (map['otherUser'] is Map) {
+          final ou = Map<String, dynamic>.from(map['otherUser']);
+          final peerChatId = (ou['chatId'] ?? '').toString();
+          final pubKey = ou['publicKey']?.toString();
+          if (peerChatId.isNotEmpty && pubKey != null && pubKey.isNotEmpty) {
+            e2ee.registerPeerPublicKey(peerChatId, pubKey);
+          }
+          if (ou['bio'] is String && (ou['bio'] as String).isNotEmpty && peerChatId.isNotEmpty) {
+            ou['bio'] = await e2ee.decryptBioClientSide(ou['bio'] as String, token, peerChatId);
+          }
+          map['otherUser'] = ou;
+        }
+        if (map['lastMessage'] is Map) {
+          map['lastMessage'] = await e2ee.decryptMessageMap(
+            Map<String, dynamic>.from(map['lastMessage']),
+            token,
+            cid,
+          );
+        }
+        if (map['pinnedMessage'] is Map) {
+          map['pinnedMessage'] = await e2ee.decryptMessageMap(
+            Map<String, dynamic>.from(map['pinnedMessage']),
+            token,
+            cid,
+          );
+        }
+        parsed.add(ChatThread.fromJson(map));
+      }
+      chats = parsed;
+      _sortChats();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadPins() async {
+    try {
+      final res = await api.get('/profile/me/pins');
+      if (res is Map && res['pins'] is List) {
+        pinnedChatIds = (res['pins'] as List).map((e) => e.toString()).toList();
+        _sortChats();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> togglePinChat(String chatId) async {
+    final isPinned = pinnedChatIds.contains(chatId);
+    try {
+      if (isPinned) {
+        await api.delete('/profile/me/pins/${Uri.encodeComponent(chatId)}');
+        pinnedChatIds.remove(chatId);
+      } else {
+        await api.post('/profile/me/pins/${Uri.encodeComponent(chatId)}');
+        pinnedChatIds.insert(0, chatId);
+      }
+      _sortChats();
+      notifyListeners();
+    } on ApiException catch (e) {
+      showToast(e.message, type: 'error');
+    } catch (_) {}
+  }
+
+  Future<void> toggleMuteChat(String chatId) async {
+    final idx = chats.indexWhere((c) => c.id == chatId);
+    if (idx == -1) return;
+    final nextMuted = !chats[idx].muted;
+    chats[idx] = chats[idx].copyWith(muted: nextMuted);
+    notifyListeners();
+    try {
+      await api.put('/profile/me/notifications/chats/${Uri.encodeComponent(chatId)}', body: {
+        'muted': nextMuted,
+      });
+    } catch (_) {
+      chats[idx] = chats[idx].copyWith(muted: !nextMuted);
+      notifyListeners();
+    }
+  }
+
+  Future<void> deleteChat(String chatId) async {
+    try {
+      await api.delete('/chats/${Uri.encodeComponent(chatId)}');
+      chats.removeWhere((c) => c.id == chatId);
+      messagesByChat.remove(chatId);
+      if (activeChatId == chatId) activeChatId = null;
+      notifyListeners();
+    } catch (_) {
+      showToast('حذف گفتگو ممکن نشد', type: 'error');
+    }
+  }
+
+  Future<void> loadBlockedUsers() async {
+    try {
+      final res = await api.get('/profile/me/blocks');
+      if (res is Map && res['blocks'] is List) {
+        blockedChatIds = (res['blocks'] as List).map((e) => e.toString()).toList();
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  bool isUserBlocked(String chatId) => blockedChatIds.contains(chatId);
+
+  Future<void> toggleBlockUser(AppUser user) async {
+    final targetId = user.chatId;
+    if (targetId.isEmpty) return;
+    final blocked = blockedChatIds.contains(targetId);
+    try {
+      if (blocked) {
+        await api.delete('/profile/me/blocks/${Uri.encodeComponent(targetId)}');
+        blockedChatIds.remove(targetId);
+        showToast('کاربر رفع مسدودیت شد', type: 'success');
+      } else {
+        await api.post('/profile/me/blocks/${Uri.encodeComponent(targetId)}');
+        blockedChatIds.add(targetId);
+        showToast('کاربر مسدود شد', type: 'info');
+      }
+      await loadChats();
+      notifyListeners();
+    } catch (_) {
+      showToast('تغییر وضعیت مسدودیت انجام نشد', type: 'error');
+    }
+  }
+
+  Future<void> openChat(String chatId) async {
+    activeChatId = chatId;
+    selectedTabIndex = 2;
+    ws.sendActiveChat(chatId);
+    final idx = chats.indexWhere((c) => c.id == chatId);
+    if (idx != -1) {
+      chats[idx] = chats[idx].copyWith(
+        unreadCount: 0,
+        unreadMentionIds: const [],
+        unreadReactionIds: const [],
+      );
+    }
+    notifyListeners();
+    await loadChatMessages(chatId);
+  }
+
+  void closeActiveChat() {
+    activeChatId = null;
+    ws.sendActiveChat(null);
+    notifyListeners();
+  }
+
+  Future<void> loadChatMessages(String chatId) async {
+    try {
+      final res = await api.get('/chats/${Uri.encodeComponent(chatId)}/messages?limit=50&direction=latest&include_meta=true');
+      List<dynamic> rawList;
+      bool hasMoreOlder = false;
+      if (res is Map) {
+        rawList = (res['messages'] is List) ? res['messages'] as List : const [];
+        hasMoreOlder = res['hasOlder'] == true || res['hasMore'] == true;
+      } else if (res is List) {
+        rawList = res;
+      } else {
+        rawList = const [];
+      }
+
+      final token = api.token ?? '';
+      final parsed = <ChatMessage>[];
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final dec = await e2ee.decryptMessageMap(Map<String, dynamic>.from(item), token, chatId);
+        parsed.add(ChatMessage.fromJson(dec));
+      }
+      parsed.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      messagesByChat[chatId] = parsed;
+      hasOlderByChat[chatId] = hasMoreOlder || parsed.length >= 50;
+
+      if (parsed.isNotEmpty) {
+        final lastOther = parsed.lastWhere(
+          (m) => m.senderId != currentUser?.chatId,
+          orElse: () => parsed.last,
+        );
+        if (lastOther.id.isNotEmpty) {
+          ws.sendSeen(chatId, lastOther.id);
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadOlderMessages(String chatId) async {
+    if (loadingOlderByChat[chatId] == true || hasOlderByChat[chatId] == false) return;
+    final current = messagesByChat[chatId] ?? const [];
+    if (current.isEmpty) return;
+    final oldest = current.first;
+    loadingOlderByChat[chatId] = true;
+    notifyListeners();
+    try {
+      final res = await api.get(
+        '/chats/${Uri.encodeComponent(chatId)}/messages?limit=50&direction=older&cursor_ts=${oldest.timestamp}&cursor_id=${Uri.encodeComponent(oldest.id)}&include_meta=true',
+      );
+      List<dynamic> rawList;
+      bool hasMoreOlder = false;
+      if (res is Map) {
+        rawList = (res['messages'] is List) ? res['messages'] as List : const [];
+        hasMoreOlder = res['hasOlder'] == true || res['hasMore'] == true;
+      } else if (res is List) {
+        rawList = res;
+      } else {
+        rawList = const [];
+      }
+      final token = api.token ?? '';
+      final older = <ChatMessage>[];
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final dec = await e2ee.decryptMessageMap(Map<String, dynamic>.from(item), token, chatId);
+        older.add(ChatMessage.fromJson(dec));
+      }
+      final existingIds = current.map((e) => e.id).toSet();
+      final merged = [...older.where((m) => !existingIds.contains(m.id)), ...current];
+      merged.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      messagesByChat[chatId] = merged;
+      hasOlderByChat[chatId] = hasMoreOlder && older.isNotEmpty;
+    } catch (_) {
+    } finally {
+      loadingOlderByChat[chatId] = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> sendChatMessage({
+    required String chatId,
+    required String text,
+    MessageReply? replyTo,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty || currentUser == null) return;
+    final clientId = 'tmp_${const Uuid().v4()}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final optimistic = ChatMessage(
+      id: clientId,
+      clientId: clientId,
+      chatId: chatId,
+      senderId: currentUser!.chatId,
+      senderName: currentUser!.name,
+      text: trimmed,
+      timestamp: now,
+      deliveryStatus: 'sending',
+      replyTo: replyTo,
+    );
+    final list = List<ChatMessage>.from(messagesByChat[chatId] ?? const [])..add(optimistic);
+    messagesByChat[chatId] = list;
+    notifyListeners();
+
+    final ok = await ws.sendMessage(
+      chatId: chatId,
+      text: trimmed,
+      replyToId: replyTo?.id,
+      replyQuoteText: replyTo?.isQuote == true ? replyTo!.text : null,
+      replyIsQuote: replyTo?.isQuote == true,
+      clientId: clientId,
+    );
+    if (!ok) {
+      showToast('اتصال برقرار نیست؛ پیام در انتظار ارسال است', type: 'error');
+    }
+  }
+
+  Future<void> sendChatFileMessage({
+    required String chatId,
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String caption = '',
+    MessageReply? replyTo,
+    double? duration,
+  }) async {
+    if (currentUser == null) return;
+    if (bytes.length > 20 * 1024 * 1024) {
+      showToast('حداکثر حجم مجاز فایل ۲۰ مگابایت است', type: 'error');
+      return;
+    }
+
+    final clientId = 'tmp_${const Uuid().v4()}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final optimistic = ChatMessage(
+      id: clientId,
+      clientId: clientId,
+      chatId: chatId,
+      senderId: currentUser!.chatId,
+      senderName: currentUser!.name,
+      text: caption.trim(),
+      timestamp: now,
+      deliveryStatus: 'sending',
+      replyTo: replyTo,
+      file: FileMetadata(
+        fileId: clientId,
+        fileName: fileName,
+        fileSize: bytes.length,
+        mimeType: mimeType,
+        duration: duration,
+      ),
+      uploadPhase: mimeType.startsWith('audio/') ? 'uploading' : 'encrypting',
+      uploadProgress: 0,
+    );
+    messagesByChat[chatId] = [...(messagesByChat[chatId] ?? const []), optimistic];
+    ws.sendUploadStatus(chatId, true);
+    notifyListeners();
+
+    try {
+      final uploaded = await files.uploadChatFile(
+        plainBytes: bytes,
+        fileName: fileName,
+        mimeType: mimeType,
+        chatId: chatId,
+        duration: duration,
+        onPhase: (phase, progress) {
+          final list = messagesByChat[chatId];
+          if (list == null) return;
+          final idx = list.indexWhere((m) => m.id == clientId);
+          if (idx != -1) {
+            list[idx] = list[idx].copyWith(uploadPhase: phase, uploadProgress: progress);
+            notifyListeners();
+          }
+        },
+      );
+
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        final idx = list.indexWhere((m) => m.id == clientId);
+        if (idx != -1) {
+          list[idx] = list[idx].copyWith(file: uploaded, clearUpload: true);
+          notifyListeners();
+        }
+      }
+
+      await ws.sendMessage(
+        chatId: chatId,
+        text: caption.trim(),
+        replyToId: replyTo?.id,
+        replyQuoteText: replyTo?.isQuote == true ? replyTo!.text : null,
+        replyIsQuote: replyTo?.isQuote == true,
+        file: uploaded.toJson(),
+        clientId: clientId,
+      );
+    } catch (_) {
+      messagesByChat[chatId]?.removeWhere((m) => m.id == clientId);
+      showToast('آپلود فایل ناموفق بود', type: 'error');
+      notifyListeners();
+    } finally {
+      ws.sendUploadStatus(chatId, false);
+    }
+  }
+
+  Future<void> editChatMessage(String chatId, String messageId, String newText) async {
+    final trimmed = newText.trim();
+    if (trimmed.isEmpty) return;
+    await ws.editMessage(chatId: chatId, messageId: messageId, text: trimmed);
+  }
+
+  Future<void> batchDeleteMessages(String chatId, List<String> messageIds) async {
+    if (messageIds.isEmpty) return;
+    try {
+      await api.post('/chats/${Uri.encodeComponent(chatId)}/messages/batch-delete', body: {
+        'messageIds': messageIds,
+      });
+      messagesByChat[chatId]?.removeWhere((m) => messageIds.contains(m.id));
+      notifyListeners();
+    } catch (_) {
+      for (final id in messageIds) {
+        ws.deleteMessage(chatId, id);
+      }
+    }
+  }
+
+  Future<void> pinChatMessage(String chatId, String messageId) async {
+    try {
+      await api.post('/chats/${Uri.encodeComponent(chatId)}/pin/${Uri.encodeComponent(messageId)}');
+    } catch (_) {
+      showToast('پین کردن پیام انجام نشد', type: 'error');
+    }
+  }
+
+  Future<void> unpinChatMessage(String chatId) async {
+    try {
+      await api.delete('/chats/${Uri.encodeComponent(chatId)}/pin');
+    } catch (_) {
+      showToast('برداشتن پین انجام نشد', type: 'error');
+    }
+  }
+
+  Future<void> toggleReaction(String chatId, String messageId, String emoji) async {
+    final myId = currentUser?.chatId;
+    if (myId == null) return;
+    final list = messagesByChat[chatId];
+    final msg = list?.firstWhere((m) => m.id == messageId, orElse: () => ChatMessage(id: '', chatId: '', senderId: '', text: '', timestamp: 0));
+    final alreadyMine = msg?.reactions.any((r) => r.emoji == emoji && r.userIds.contains(myId)) == true;
+    try {
+      if (alreadyMine) {
+        await api.delete('/chats/${Uri.encodeComponent(chatId)}/messages/${Uri.encodeComponent(messageId)}/react');
+      } else {
+        await api.post('/chats/${Uri.encodeComponent(chatId)}/messages/${Uri.encodeComponent(messageId)}/react', body: {
+          'emoji': emoji,
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> forwardMessages({
+    required String sourceChatId,
+    required List<ChatMessage> sourceMessages,
+    required String targetChatId,
+  }) async {
+    final token = api.token ?? '';
+    for (final msg in sourceMessages) {
+      try {
+        final encText = msg.text.isNotEmpty ? await e2ee.encryptChatTextClientSide(msg.text, token, targetChatId) : '';
+        final encReasoning = (msg.reasoningContent ?? '').isNotEmpty
+            ? await e2ee.encryptChatTextClientSide(msg.reasoningContent!, token, targetChatId)
+            : null;
+        String? encFileKey;
+        if (msg.file?.encryptedFileKey != null && msg.file!.encryptedFileKey!.isNotEmpty) {
+          final rawKey = await e2ee.decryptClientText(msg.file!.encryptedFileKey!, token, 'chat:$sourceChatId');
+          if (rawKey.isNotEmpty && !rawKey.startsWith('enc:')) {
+            encFileKey = await e2ee.encryptChatTextClientSide(rawKey, token, targetChatId);
+          }
+        }
+        await api.post('/messages/forward', body: {
+          'sourceChatId': sourceChatId,
+          'messageId': msg.id,
+          'targetChatId': targetChatId,
+          'encryptedText': encText,
+          'encryptedReasoningContent': ?encReasoning,
+          'encryptedFileKey': ?encFileKey,
+        });
+      } catch (_) {}
+    }
+    showToast('پیام فوروارد شد', type: 'success');
+  }
+
+  Future<String?> openDirectChatWithUser(AppUser user) async {
+    try {
+      final res = await api.post('/chats', body: {'targetUserId': user.chatId});
+      final cid = (res['chatId'] ?? res['id'] ?? '').toString();
+      await loadChats();
+      if (cid.isNotEmpty) {
+        await openChat(cid);
+      }
+      return cid;
+    } on ApiException catch (e) {
+      showToast(e.message, type: 'error');
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<String?> createGroup(String name) async {
+    try {
+      final res = await api.post('/groups', body: {'name': name.trim()});
+      final cid = (res['chatId'] ?? '').toString();
+      await loadChats();
+      if (cid.isNotEmpty) {
+        await openChat(cid);
+      }
+      return cid;
+    } on ApiException catch (e) {
+      showToast(e.message, type: 'error');
+      return null;
+    }
+  }
+
+  Future<String?> joinGroup(String inviteCode) async {
+    final res = await api.post('/groups/join', body: {'inviteCode': inviteCode});
+    final cid = (res['chatId'] ?? '').toString();
+    await loadChats();
+    if (cid.isNotEmpty) {
+      await openChat(cid);
+    }
+    return cid;
+  }
+
+  Future<void> updateProfile({
+    String? name,
+    String? username,
+    String? bio,
+    String? avatar,
+  }) async {
+    final token = api.token ?? '';
+    final payload = <String, dynamic>{};
+    if (name != null) payload['name'] = name.trim();
+    if (username != null) payload['username'] = username.trim();
+    if (bio != null && currentUser != null) {
+      payload['bio'] = bio.trim().isNotEmpty
+          ? await e2ee.encryptBioClientSide(bio.trim(), token, currentUser!.chatId)
+          : '';
+    }
+    if (avatar != null) payload['avatar'] = avatar;
+
+    await api.patch('/profile/me', body: payload);
+    if (currentUser != null) {
+      currentUser = currentUser!.copyWith(
+        name: name?.trim() ?? currentUser!.name,
+        username: username?.trim() ?? currentUser!.username,
+        bio: bio?.trim() ?? currentUser!.bio,
+        avatar: avatar ?? currentUser!.avatar,
+      );
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadNotificationSettings() async {
+    try {
+      final res = await api.get('/profile/me/notifications');
+      if (res is Map) {
+        notifyMessages = res['enabled'] != false;
+        notifyChess = res['chess'] != false;
+        notifyChessOnline = res['chessOnline'] != false;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> updateNotificationSettings({
+    bool? enabled,
+    bool? chess,
+    bool? chessOnline,
+  }) async {
+    if (enabled != null) notifyMessages = enabled;
+    if (chess != null) notifyChess = chess;
+    if (chessOnline != null) notifyChessOnline = chessOnline;
+    notifyListeners();
+    try {
+      await api.put('/profile/me/notifications', body: {
+        'enabled': notifyMessages,
+        'chess': notifyChess,
+        'chessOnline': notifyChessOnline,
+      });
+    } catch (_) {}
+  }
+
+  Future<void> loadLoginEvents() async {
+    try {
+      final res = await api.get('/auth/login-events');
+      if (res is Map && res['events'] is List) {
+        loginEvents = (res['events'] as List)
+            .whereType<Map>()
+            .map((e) => LoginEventItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        hasUnseenLoginLogs = loginEvents.any((e) => e.unseenForCurrent);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> markLoginEventsSeen() async {
+    try {
+      await api.post('/auth/login-events/mark-seen');
+      hasUnseenLoginLogs = false;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadChessChampion() async {
+    try {
+      final res = await api.get('/chess/champion');
+      if (res is Map && res['champion'] is Map) {
+        chessChampion = ChessChampionInfo.fromJson(Map<String, dynamic>.from(res['champion']));
+      } else {
+        chessChampion = null;
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadAiData() async {
+    try {
+      final results = await Future.wait([
+        api.get('/ai/chats'),
+        api.get('/ai/usage-status'),
+        api.get('/ai/pro-usage-status'),
+        api.get('/ai/memories'),
+      ]);
+      if (results[0] is Map && results[0]['chats'] is List) {
+        aiChats = (results[0]['chats'] as List)
+            .whereType<Map>()
+            .map((e) => AIChatSummary.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      if (results[1] is Map) {
+        aiFlashUsage = AIUsageStatus.fromJson(Map<String, dynamic>.from(results[1]));
+      }
+      if (results[2] is Map) {
+        aiProUsage = AIUsageStatus.fromJson(Map<String, dynamic>.from(results[2]));
+      }
+      if (results[3] is Map && results[3]['memories'] is List) {
+        aiMemories = (results[3]['memories'] as List)
+            .whereType<Map>()
+            .map((e) => AIMemoryItem.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      if (activeAiChatId == null && aiChats.isNotEmpty) {
+        activeAiChatId = aiChats.first.id;
+        await loadAiMessages(activeAiChatId!);
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> loadAiMessages(String aiChatId) async {
+    if (aiChatId.startsWith('temp_')) return;
+    try {
+      final res = await api.get('/ai/messages?aiChatId=${Uri.encodeQueryComponent(aiChatId)}');
+      if (res is Map && res['messages'] is List) {
+        final list = (res['messages'] as List)
+            .whereType<Map>()
+            .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        aiMessagesByChat[aiChatId] = list;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> createAiChat({bool temporary = false}) async {
+    if (temporary) {
+      final tempId = 'temp_${const Uuid().v4()}';
+      aiTemporaryMode = true;
+      activeAiChatId = tempId;
+      aiMessagesByChat[tempId] = [];
+      notifyListeners();
+      return tempId;
+    }
+    try {
+      final res = await api.post('/ai/chats', body: {'title': 'گفتگوی جدید'});
+      if (res is Map && res['chat'] is Map) {
+        final summary = AIChatSummary.fromJson(Map<String, dynamic>.from(res['chat']));
+        aiTemporaryMode = false;
+        aiChats.insert(0, summary);
+        activeAiChatId = summary.id;
+        aiMessagesByChat[summary.id] = [];
+        notifyListeners();
+        return summary.id;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<void> selectAiChat(String chatId) async {
+    aiTemporaryMode = chatId.startsWith('temp_');
+    activeAiChatId = chatId;
+    notifyListeners();
+    if (!aiTemporaryMode && (aiMessagesByChat[chatId] ?? const []).isEmpty) {
+      await loadAiMessages(chatId);
+    }
+  }
+
+  Future<void> renameAiChat(String chatId, String title) async {
+    final trimmed = title.trim();
+    if (trimmed.isEmpty) return;
+    try {
+      await api.patch('/ai/chats/${Uri.encodeComponent(chatId)}', body: {'title': trimmed});
+      final idx = aiChats.indexWhere((c) => c.id == chatId);
+      if (idx != -1) {
+        aiChats[idx] = AIChatSummary(
+          id: aiChats[idx].id,
+          title: trimmed,
+          summary: aiChats[idx].summary,
+          updatedAt: aiChats[idx].updatedAt,
+        );
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> deleteAiChat(String chatId) async {
+    try {
+      if (!chatId.startsWith('temp_')) {
+        await api.delete('/ai/chats/${Uri.encodeComponent(chatId)}');
+      }
+      aiChats.removeWhere((c) => c.id == chatId);
+      aiMessagesByChat.remove(chatId);
+      if (activeAiChatId == chatId) {
+        activeAiChatId = aiChats.isNotEmpty ? aiChats.first.id : null;
+        if (activeAiChatId != null) {
+          await loadAiMessages(activeAiChatId!);
+        }
+      }
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> deleteAiMessage(String aiChatId, String messageId) async {
+    try {
+      await api.delete('/ai/messages/${Uri.encodeComponent(messageId)}');
+      aiMessagesByChat[aiChatId]?.removeWhere((m) => m.id == messageId);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<bool> addAiMemory(String content) async {
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) return false;
+    try {
+      final res = await api.post('/ai/memories', body: {'content': trimmed});
+      if (res is Map && res['memory'] is Map) {
+        aiMemories.insert(0, AIMemoryItem.fromJson(Map<String, dynamic>.from(res['memory'])));
+        notifyListeners();
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  Future<void> deleteAiMemory(String memoryId) async {
+    try {
+      await api.delete('/ai/memories/${Uri.encodeComponent(memoryId)}');
+      aiMemories.removeWhere((m) => m.id == memoryId);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> sendAiMessage({
+    required String text,
+    bool useReasoner = false,
+    bool useWebSearch = false,
+    AIAttachmentMeta? attachment,
+  }) async {
+    if (currentUser == null) return;
+    var targetChatId = activeAiChatId;
+    if (targetChatId == null) {
+      targetChatId = await createAiChat(temporary: aiTemporaryMode);
+      if (targetChatId == null) return;
+    }
+
+    final clientId = 'ai_tmp_${const Uuid().v4()}';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final userMsg = ChatMessage(
+      id: clientId,
+      clientId: clientId,
+      chatId: targetChatId,
+      senderId: currentUser!.chatId,
+      text: text.trim(),
+      timestamp: now,
+      aiAttachment: attachment,
+    );
+
+    aiMessagesByChat[targetChatId] = [...(aiMessagesByChat[targetChatId] ?? const []), userMsg];
+    streamingAiChatId = targetChatId;
+    _aiCancelled = false;
+    notifyListeners();
+
+    try {
+      await api.streamSsePost(
+        '/ai/stream',
+        body: {
+          'text': text.trim(),
+          'aiChatId': targetChatId,
+          'clientId': clientId,
+          'useReasoner': useReasoner,
+          'modelKey': aiSelectedModel,
+          'useWebSearch': useWebSearch,
+          if (attachment != null) 'attachment': attachment.toJson(),
+        },
+        isCancelled: () => _aiCancelled,
+        onEvent: (data) {
+          final type = (data['type'] ?? '').toString();
+          final list = List<ChatMessage>.from(aiMessagesByChat[targetChatId] ?? const []);
+          if (type == 'ai_user_message_saved' && data['message'] is Map) {
+            final saved = ChatMessage.fromJson(Map<String, dynamic>.from(data['message']));
+            final idx = list.indexWhere((m) => m.id == clientId || m.clientId == clientId);
+            if (idx != -1) {
+              list[idx] = saved;
+            }
+            if (data['title'] != null) {
+              final cIdx = aiChats.indexWhere((c) => c.id == targetChatId);
+              if (cIdx != -1) {
+                aiChats[cIdx] = AIChatSummary(
+                  id: aiChats[cIdx].id,
+                  title: data['title'].toString(),
+                  summary: aiChats[cIdx].summary,
+                  updatedAt: DateTime.now().millisecondsSinceEpoch,
+                );
+              }
+            }
+          } else if (type == 'ai_response_start' && data['message'] is Map) {
+            final started = ChatMessage.fromJson(Map<String, dynamic>.from(data['message']));
+            list.add(started.copyWith(isStreaming: true));
+          } else if (type == 'ai_response_chunk') {
+            final msgId = (data['messageId'] ?? '').toString();
+            final idx = list.indexWhere((m) => m.id == msgId);
+            if (idx != -1) {
+              list[idx] = list[idx].copyWith(
+                text: data['text']?.toString() ?? list[idx].text,
+                reasoningContent: data['reasoningContent']?.toString() ?? list[idx].reasoningContent,
+                isStreaming: true,
+              );
+            }
+          } else if (type == 'ai_search_status') {
+            final msgId = (data['messageId'] ?? '').toString();
+            final idx = list.indexWhere((m) => m.id == msgId);
+            if (idx != -1) {
+              list[idx] = list[idx].copyWith(searchStatus: data['status']?.toString());
+            }
+          } else if (type == 'ai_search_results' && data['sources'] is List) {
+            final msgId = (data['messageId'] ?? '').toString();
+            final idx = list.indexWhere((m) => m.id == msgId);
+            if (idx != -1) {
+              final sources = (data['sources'] as List)
+                  .whereType<Map>()
+                  .map((e) => AISearchSource.fromJson(Map<String, dynamic>.from(e)))
+                  .toList();
+              list[idx] = list[idx].copyWith(searchSources: sources, searchStatus: 'completed');
+            }
+          } else if (type == 'ai_response_done') {
+            final msgId = (data['messageId'] ?? '').toString();
+            final idx = list.indexWhere((m) => m.id == msgId);
+            if (idx != -1) {
+              list[idx] = list[idx].copyWith(
+                text: data['text']?.toString() ?? list[idx].text,
+                reasoningContent: data['reasoningContent']?.toString() ?? list[idx].reasoningContent,
+                isStreaming: false,
+                streamCompleted: true,
+              );
+            }
+          } else if (type == 'ai_response' && data['message'] is Map) {
+            list.add(ChatMessage.fromJson(Map<String, dynamic>.from(data['message'])));
+          } else if (type == 'ai_error') {
+            showToast((data['message'] ?? 'خطا در سرویس هوش مصنوعی').toString(), type: 'error');
+          } else if (type == 'ai_memories_updated') {
+            unawaited(loadAiData());
+          }
+          aiMessagesByChat[targetChatId!] = list;
+          notifyListeners();
+        },
+      );
+    } on ApiException catch (e) {
+      showToast(e.message, type: 'error');
+    } catch (_) {
+      if (!_aiCancelled) {
+        showToast('ارتباط با سرویس هوش مصنوعی برقرار نشد', type: 'error');
+      }
+    } finally {
+      streamingAiChatId = null;
+      unawaited(loadAiData());
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopAiGeneration() async {
+    _aiCancelled = true;
+    streamingAiChatId = null;
+    notifyListeners();
+    try {
+      await api.post('/ai/stop');
+    } catch (_) {}
+  }
+
+  Future<void> playAudioFile(String chatId, FileMetadata file) async {
+    if (playingAudioFile?.fileId == file.fileId) {
+      if (audioIsPlaying) {
+        await audioPlayer.pause();
+      } else {
+        await audioPlayer.resume();
+      }
+      return;
+    }
+
+    audioLoading = true;
+    playingAudioFile = file;
+    playingAudioChatId = chatId;
+    audioPosition = Duration.zero;
+    audioDuration = Duration(seconds: (file.duration ?? 0).round());
+    notifyListeners();
+
+    try {
+      final bytes = await files.fetchAndDecryptChatFile(chatId: chatId, file: file);
+      if (bytes == null || bytes.isEmpty) {
+        showToast('پخش فایل صوتی ممکن نشد', type: 'error');
+        playingAudioFile = null;
+        audioLoading = false;
+        notifyListeners();
+        return;
+      }
+      final tempFile = await files.ensureLocalTempFile(file.fileName, bytes);
+      await audioPlayer.stop();
+      await audioPlayer.play(DeviceFileSource(tempFile.path));
+    } catch (_) {
+      showToast('خطا در پخش صوت', type: 'error');
+      playingAudioFile = null;
+    } finally {
+      audioLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> stopAudio() async {
+    await audioPlayer.stop();
+    playingAudioFile = null;
+    playingAudioChatId = null;
+    audioIsPlaying = false;
+    audioPosition = Duration.zero;
+    notifyListeners();
+  }
+
+  Future<void> seekAudio(Duration position) async {
+    await audioPlayer.seek(position);
+  }
+}
