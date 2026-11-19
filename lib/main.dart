@@ -1,32 +1,40 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:flutter_localizations/flutter_localizations.dart' show GlobalWidgetsLocalizations;
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'ui/screens/auth_screen.dart';
 import 'ui/screens/home_shell.dart';
+import 'ui/widgets/nova_icons.dart';
 import 'ui/widgets/screen_transition.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const NovaRoomApp());
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
+  runApp(const NovaRoomBootstrap());
 }
 
-class NovaRoomApp extends StatefulWidget {
-  const NovaRoomApp({super.key});
+class NovaRoomBootstrap extends StatefulWidget {
+  const NovaRoomBootstrap({super.key});
 
   @override
-  State<NovaRoomApp> createState() => _NovaRoomAppState();
+  State<NovaRoomBootstrap> createState() => _NovaRoomBootstrapState();
 }
 
-class _NovaRoomAppState extends State<NovaRoomApp> with WidgetsBindingObserver {
+class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindingObserver {
   final AppState _state = AppState();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _state.init();
+    unawaited(_state.init());
   }
 
   @override
@@ -37,13 +45,10 @@ class _NovaRoomAppState extends State<NovaRoomApp> with WidgetsBindingObserver {
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState appLifecycleState) {
-    if (!_state.isAuthenticated) return;
-    if (appLifecycleState == AppLifecycleState.resumed) {
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _state.isAuthenticated) {
       _state.ws.connect();
-      _state.loadChats();
-    } else if (appLifecycleState == AppLifecycleState.paused) {
-      _state.api.post('/presence/offline').catchError((_) {});
+      unawaited(_state.loadChats());
     }
   }
 
@@ -54,62 +59,113 @@ class _NovaRoomAppState extends State<NovaRoomApp> with WidgetsBindingObserver {
       child: AnimatedBuilder(
         animation: _state,
         builder: (context, _) {
-          final systemDark =
-              WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark;
-          final isDark = _state.themeMode == AppThemeMode.dark ||
-              (_state.themeMode == AppThemeMode.system && systemDark);
-          final preset = AppPalette.accentById(_state.accentId);
-          final primary = isDark ? preset.darkColor : preset.color;
+          final platformBrightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
+          final effectiveDark = _state.themeMode == AppThemeMode.dark ||
+              (_state.themeMode == AppThemeMode.system && platformBrightness == Brightness.dark);
 
-          return CupertinoApp(
+          SystemChrome.setSystemUIOverlayStyle(
+            SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness: effectiveDark ? Brightness.light : Brightness.dark,
+              statusBarBrightness: effectiveDark ? Brightness.dark : Brightness.light,
+              systemNavigationBarColor: Colors.transparent,
+              systemNavigationBarIconBrightness: effectiveDark ? Brightness.light : Brightness.dark,
+            ),
+          );
+
+          final materialThemeMode = switch (_state.themeMode) {
+            AppThemeMode.light => ThemeMode.light,
+            AppThemeMode.dark => ThemeMode.dark,
+            AppThemeMode.system => ThemeMode.system,
+          };
+
+          final lightTheme = AppPalette.buildThemeData(
+            isDark: false,
+            accentId: _state.accentId,
+            accentIntensity: _state.accentIntensity,
+            ultraDark: _state.ultraDarkMode,
+            blurEffect: _state.blurEffect,
+            visualEffects: _state.visualEffects,
+          );
+
+          final darkTheme = AppPalette.buildThemeData(
+            isDark: true,
+            accentId: _state.accentId,
+            accentIntensity: _state.accentIntensity,
+            ultraDark: _state.ultraDarkMode,
+            blurEffect: _state.blurEffect,
+            visualEffects: _state.visualEffects,
+          );
+
+          return MaterialApp(
             title: 'NovaRoom',
             debugShowCheckedModeBanner: false,
+            themeMode: materialThemeMode,
+            theme: lightTheme,
+            darkTheme: darkTheme,
             locale: const Locale('fa', 'IR'),
             supportedLocales: const [
               Locale('fa', 'IR'),
               Locale('en', 'US'),
             ],
-            localizationsDelegates: const [
-              GlobalCupertinoLocalizations.delegate,
-              GlobalWidgetsLocalizations.delegate,
-            ],
-            theme: CupertinoThemeData(
-              brightness: isDark ? Brightness.dark : Brightness.light,
-              primaryColor: primary,
-              scaffoldBackgroundColor: isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7),
-              barBackgroundColor: isDark ? const Color(0xD9161618) : const Color(0xD9F9F9FB),
-            ),
-            builder: (ctx, child) {
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            builder: (context, child) {
               return Directionality(
                 textDirection: TextDirection.rtl,
                 child: child ?? const SizedBox.shrink(),
               );
             },
-            home: _buildRoot(),
+            home: _state.isAuthChecking
+                ? const _SplashScreen()
+                : (_state.isAuthenticated ? const HomeShell() : const AuthScreen()),
           );
         },
       ),
     );
   }
+}
 
-  Widget _buildRoot() {
-    if (_state.isAuthChecking) {
-      return CupertinoPageScaffold(
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(CupertinoIcons.chat_bubble_2_fill, size: 52, color: _state.accentColor),
-              const SizedBox(height: 16),
-              const CupertinoActivityIndicator(radius: 13),
-            ],
-          ),
+class _SplashScreen extends StatelessWidget {
+  const _SplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    return Scaffold(
+      backgroundColor: nova.bgPrimary,
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.86, end: 1.0),
+              duration: const Duration(milliseconds: 520),
+              curve: MotionCurves.easeOutBack,
+              builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+              child: NovaLogoIcon(size: 68, color: nova.textPrimary),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'NovaRoom',
+              style: TextStyle(
+                color: nova.textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                fontFamily: 'Nunito',
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.6,
+                color: nova.accent,
+              ),
+            ),
+          ],
         ),
-      );
-    }
-    if (!_state.isAuthenticated) {
-      return const AuthScreen();
-    }
-    return const HomeShell();
+      ),
+    );
   }
 }

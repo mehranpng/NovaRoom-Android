@@ -1,18 +1,21 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/encrypted_avatar.dart';
-import '../widgets/ios_tap_button.dart';
 import '../widgets/media_viewers.dart';
+import '../widgets/nova_icons.dart';
+import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  final ValueChanged<bool>? onEditingChanged;
+
+  const ProfileScreen({super.key, this.onEditingChanged});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -40,17 +43,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
+  void _setEditing(bool editing) {
+    setState(() => _isEditing = editing);
+    widget.onEditingChanged?.call(editing);
+  }
+
   void _enterEditMode() {
     final user = AppScope.read(context).currentUser;
     if (user == null) return;
     _nameCtrl.text = user.name;
     _usernameCtrl.text = user.username;
     _bioCtrl.text = user.bio;
-    setState(() {
-      _isEditing = true;
-      _usernameStatus = 'available';
-      _usernameHint = '';
-    });
+    _usernameStatus = 'available';
+    _usernameHint = '';
+    _setEditing(true);
   }
 
   void _onUsernameChanged(String val) {
@@ -127,7 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bio: _bioCtrl.text.trim(),
       );
       if (mounted) {
-        setState(() => _isEditing = false);
+        _setEditing(false);
         state.showToast('تغییرات پروفایل ذخیره شد', type: 'success');
       }
     } catch (_) {
@@ -142,7 +148,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final picker = ImagePicker();
     final xfile = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1024, imageQuality: 85);
     if (xfile == null || !mounted) return;
-    final bytes = await xfile.readAsBytes();
+    final rawBytes = await xfile.readAsBytes();
+    if (!mounted) return;
+    final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
+      novaPageRoute(
+        fromBottom: true,
+        visualEffects: state.visualEffects,
+        builder: (_) => DrawingCanvasScreen(initialImageBytes: rawBytes),
+      ),
+    );
+    final bytes = edited ?? rawBytes;
     if (!mounted) return;
     if (bytes.length > 3 * 1024 * 1024) {
       state.showToast('حجم تصویر پروفایل نباید بیشتر از ۳ مگابایت باشد', type: 'error');
@@ -178,9 +193,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (user == null || user.avatar.isEmpty) return;
     final Uint8List? bytes = await state.files.fetchAndDecryptAvatar(user.avatar);
     if (!mounted || bytes == null) return;
-    await Navigator.of(context).push(
-      CupertinoPageRoute(
-        fullscreenDialog: true,
+    await Navigator.of(context, rootNavigator: true).push(
+      novaPageRoute(
+        fromBottom: true,
+        visualEffects: state.visualEffects,
         builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: user.name),
       ),
     );
@@ -188,15 +204,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _confirmLogout() {
     final state = AppScope.read(context);
-    showCupertinoDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('خروج از حساب'),
-        content: const Text('آیا می‌خواهید از حساب کاربری خود خارج شوید؟'),
+      builder: (ctx) => AlertDialog(
+        title: const Text('خروج از حساب کاربری'),
+        content: const Text('آیا مطمئن هستید که می‌خواهید از حساب خود خارج شوید؟'),
         actions: [
-          CupertinoDialogAction(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
-          CupertinoDialogAction(
-            isDestructiveAction: true,
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger(context)),
             onPressed: () {
               Navigator.of(ctx).pop();
               state.logout();
@@ -213,253 +229,519 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final state = AppScope.of(context);
     final user = state.currentUser;
     if (user == null) return const SizedBox.shrink();
-    final accent = state.accentColorFor(context);
-    final isChamp = user.isChessChampion || state.chessChampion?.chatId == user.chatId;
 
-    return CupertinoPageScaffold(
-      backgroundColor: AppPalette.bgPrimary(context),
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: AppPalette.glassBar(context),
-        middle: Text(_isEditing ? 'ویرایش پروفایل' : 'پروفایل', style: const TextStyle(fontWeight: FontWeight.w700)),
-        leading: _isEditing
-            ? IosTapButton(
-                onPressed: () => setState(() => _isEditing = false),
-                padding: const EdgeInsets.all(6),
-                child: Text('لغو', style: TextStyle(color: AppPalette.textSecondary(context), fontSize: 15)),
-              )
-            : null,
-        trailing: _isEditing
-            ? IosTapButton(
-                onPressed: _saving ? null : _saveProfile,
-                padding: const EdgeInsets.all(6),
-                child: _saving
-                    ? CupertinoActivityIndicator(color: accent)
-                    : Text('ذخیره', style: TextStyle(color: accent, fontSize: 15, fontWeight: FontWeight.w600)),
-              )
-            : IosTapButton(
-                onPressed: _enterEditMode,
-                padding: const EdgeInsets.all(6),
-                child: Icon(CupertinoIcons.pencil, size: 20, color: accent),
-              ),
-      ),
-      child: SafeArea(
-        bottom: false,
-        child: ScreenTransitionWrapper(
-          key: ValueKey(_isEditing),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 100),
-            children: [
-              Center(
-                child: Column(
-                  children: [
-                    GestureDetector(
-                      onTap: _isEditing ? _pickAndUploadAvatar : _openAvatarViewer,
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          EncryptedAvatar(
-                            avatar: user.avatar,
-                            name: user.name,
-                            size: 96,
-                            isChessChampion: isChamp,
-                          ),
-                          if (_updatingAvatar)
-                            const Positioned.fill(
-                              child: Center(child: CupertinoActivityIndicator()),
-                            ),
-                          if (_isEditing)
-                            Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: accent,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppPalette.bgPrimary(context), width: 2),
-                              ),
-                              child: const Icon(CupertinoIcons.camera_fill, size: 15, color: CupertinoColors.white),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (_isEditing && user.avatar.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      IosTapButton(
-                        onPressed: _updatingAvatar ? null : _removeAvatar,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        backgroundColor: AppPalette.danger(context).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                        child: Text('حذف تصویر پروفایل', style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
-                      ),
-                    ],
-                    if (!_isEditing) ...[
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            user.name,
-                            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: AppPalette.textPrimary(context)),
-                          ),
-                          if (user.verified) ...[
-                            const SizedBox(width: 6),
-                            const VerifiedBadgeIcon(size: 19),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '@${user.username}',
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(fontSize: 14, color: accent),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (_isEditing)
-                _card(
-                  context,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('نام نمایشی', style: TextStyle(fontSize: 12.5, color: AppPalette.textSecondary(context))),
-                      const SizedBox(height: 6),
-                      CupertinoTextField(controller: _nameCtrl, padding: const EdgeInsets.all(11)),
-                      const SizedBox(height: 12),
-                      Text('نام کاربری', style: TextStyle(fontSize: 12.5, color: AppPalette.textSecondary(context))),
-                      const SizedBox(height: 6),
-                      CupertinoTextField(
-                        controller: _usernameCtrl,
-                        textDirection: TextDirection.ltr,
-                        padding: const EdgeInsets.all(11),
-                        onChanged: _onUsernameChanged,
-                      ),
-                      if (_usernameHint.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Text(
-                            _usernameHint,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: _usernameStatus == 'available'
-                                  ? AppPalette.success(context)
-                                  : (_usernameStatus == 'checking'
-                                      ? AppPalette.textSecondary(context)
-                                      : AppPalette.danger(context)),
-                            ),
-                          ),
-                        ),
-                      const SizedBox(height: 12),
-                      Text('بیوگرافی (رمزنگاری شده)', style: TextStyle(fontSize: 12.5, color: AppPalette.textSecondary(context))),
-                      const SizedBox(height: 6),
-                      CupertinoTextField(
-                        controller: _bioCtrl,
-                        minLines: 2,
-                        maxLines: 4,
-                        padding: const EdgeInsets.all(11),
-                      ),
-                    ],
-                  ),
-                )
-              else ...[
-                _card(
-                  context,
-                  Column(
-                    children: [
-                      _infoRow(
-                        context,
-                        icon: CupertinoIcons.at,
-                        title: 'نام کاربری',
-                        value: '@${user.username}',
-                        ltr: true,
-                        onCopy: () {
-                          Clipboard.setData(ClipboardData(text: '@${user.username}'));
-                          state.showToast('نام کاربری کپی شد', type: 'success');
-                        },
-                      ),
-                      if (user.bio.trim().isNotEmpty) ...[
-                        _divider(context),
-                        _infoRow(
-                          context,
-                          icon: CupertinoIcons.doc_text,
-                          title: 'بیوگرافی',
-                          value: user.bio.trim(),
-                          ltr: isLtrText(user.bio),
-                        ),
-                      ],
-                      _divider(context),
-                      _infoRow(
-                        context,
-                        icon: CupertinoIcons.number,
-                        title: 'شناسه کاربری',
-                        value: user.chatId,
-                        ltr: true,
-                        onCopy: () {
-                          Clipboard.setData(ClipboardData(text: user.chatId));
-                          state.showToast('شناسه کپی شد', type: 'success');
-                        },
-                      ),
-                      if (user.registrationDate != null && user.registrationDate!.isNotEmpty) ...[
-                        _divider(context),
-                        _infoRow(
-                          context,
-                          icon: CupertinoIcons.calendar,
-                          title: 'تاریخ عضویت',
-                          value: toPersianDigits(user.registrationDate!),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                IosTapButton(
-                  onPressed: _confirmLogout,
-                  backgroundColor: AppPalette.danger(context).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(16),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(CupertinoIcons.square_arrow_left, color: AppPalette.danger(context), size: 19),
-                      const SizedBox(width: 8),
-                      Text(
-                        'خروج از حساب کاربری',
-                        style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w600, fontSize: 15),
-                      ),
-                    ],
-                  ),
+    final nova = AppPalette.of(context);
+    final pad = MediaQuery.paddingOf(context);
+    final hasMusic = state.playingAudioFile != null;
+    final headerTop = pad.top + (hasMusic ? 60.0 : 8.0);
+    final isChamp = state.chessChampion?.chatId == user.chatId;
+
+    return PopScope(
+      canPop: !_isEditing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isEditing) {
+          _setEditing(false);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: nova.bgPrimary,
+        body: Stack(
+          children: [
+            ListView(
+              padding: EdgeInsets.fromLTRB(16, headerTop + 66, 16, 108 + pad.bottom),
+              children: [
+                _buildHeroCard(nova, user, isChamp),
+                const SizedBox(height: 16),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 240),
+                  switchInCurve: MotionCurves.standard,
+                  child: _isEditing
+                      ? _buildEditForm(nova)
+                      : _buildViewCards(context, state, nova, user),
                 ),
               ],
-            ],
-          ),
+            ),
+            Positioned(
+              top: headerTop,
+              left: 12,
+              right: 12,
+              child: _isEditing
+                  ? Row(
+                      children: [
+                        GlassSurface(
+                          borderRadius: BorderRadius.circular(999),
+                          child: NovaTapButton(
+                            onPressed: () => _setEditing(false),
+                            padding: const EdgeInsets.all(10),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: GlassSurface(
+                            borderRadius: BorderRadius.circular(999),
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                            child: Center(
+                              child: Text(
+                                'ویرایش پروفایل',
+                                style: TextStyle(
+                                  color: nova.textPrimary,
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        GlassSurface(
+                          borderRadius: BorderRadius.circular(999),
+                          child: NovaTapButton(
+                            onPressed: _saving ? null : _saveProfile,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            borderRadius: BorderRadius.circular(999),
+                            color: nova.accent,
+                            child: _saving
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Text(
+                                    'ذخیره',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : GlassSurface(
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                      child: Center(
+                        child: Text(
+                          'پروفایل',
+                          style: TextStyle(
+                            color: nova.textPrimary,
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _card(BuildContext context, Widget child) {
+  Widget _buildHeroCard(NovaColors nova, dynamic user, bool isChamp) {
+    final orbColor = isChamp ? const Color(0xFFF59E0B) : nova.accent;
     return Container(
-      padding: const EdgeInsets.all(14),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppPalette.bgSecondary(context),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppPalette.border(context), width: 0.5),
+        color: nova.bgSecondary,
+        borderRadius: BorderRadius.circular(28),
+        border: Border.all(
+          color: isChamp ? const Color(0x66F59E0B) : nova.borderPrimary,
+          width: 0.8,
+        ),
       ),
-      child: child,
+      child: Stack(
+        children: [
+          Positioned(
+            top: -55,
+            right: -35,
+            child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [orbColor.withValues(alpha: 0.26), orbColor.withValues(alpha: 0.0)],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -65,
+            left: -45,
+            child: Container(
+              width: 190,
+              height: 190,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [orbColor.withValues(alpha: 0.16), orbColor.withValues(alpha: 0.0)],
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+            child: Column(
+              children: [
+                GestureDetector(
+                  onTap: _isEditing ? _pickAndUploadAvatar : _openAvatarViewer,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      EncryptedAvatar(
+                        avatar: user.avatar,
+                        name: user.name,
+                        size: 88,
+                        isChessChampion: isChamp,
+                      ),
+                      if (_updatingAvatar)
+                        Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.45),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Center(
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        user.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 23,
+                          fontWeight: FontWeight.w800,
+                          color: nova.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (user.verified) ...[
+                      const SizedBox(width: 6),
+                      const VerifiedBadge(size: 20),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '@${user.username}',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: nova.textSecondary,
+                    fontFamily: 'Nunito',
+                  ),
+                ),
+                if (_isEditing) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      NovaTapButton(
+                        onPressed: _updatingAvatar ? null : _pickAndUploadAvatar,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        borderRadius: BorderRadius.circular(999),
+                        color: nova.accentSoft,
+                        child: Row(
+                          children: [
+                            Icon(Icons.photo_camera_outlined, size: 16, color: nova.accent),
+                            const SizedBox(width: 6),
+                            Text(
+                              'آپلود تصویر',
+                              style: TextStyle(color: nova.accent, fontSize: 13, fontWeight: FontWeight.w700),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (user.avatar.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        NovaTapButton(
+                          onPressed: _updatingAvatar ? null : _removeAvatar,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          borderRadius: BorderRadius.circular(999),
+                          color: AppPalette.danger(context).withValues(alpha: 0.12),
+                          child: Row(
+                            children: [
+                              Icon(Icons.delete_outline_rounded, size: 16, color: AppPalette.danger(context)),
+                              const SizedBox(width: 6),
+                              Text(
+                                'حذف تصویر',
+                                style: TextStyle(
+                                  color: AppPalette.danger(context),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _divider(BuildContext context) {
+  Widget _buildViewCards(BuildContext context, dynamic state, NovaColors nova, dynamic user) {
+    return Column(
+      key: const ValueKey('view'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        NovaTapButton(
+          onPressed: _enterEditMode,
+          haptic: true,
+          borderRadius: BorderRadius.circular(9999),
+          child: Container(
+            height: 50,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9999),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [nova.accent, AppPalette.darken(nova.accent, 0.1)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: nova.accent.withValues(alpha: 0.3),
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.edit_outlined, color: Colors.white, size: 18),
+                SizedBox(width: 8),
+                Text(
+                  'ویرایش پروفایل',
+                  style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: nova.bgSecondary,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: nova.borderPrimary, width: 0.7),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'اطلاعات حساب',
+                style: TextStyle(color: nova.accent, fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              _infoRow(nova, title: 'نام', value: user.name),
+              Divider(height: 18, thickness: 0.7, color: nova.borderPrimary),
+              _infoRow(
+                nova,
+                title: 'نام کاربری',
+                value: '@${user.username}',
+                ltr: true,
+                onCopy: () {
+                  Clipboard.setData(ClipboardData(text: '@${user.username}'));
+                  state.showToast('نام کاربری کپی شد', type: 'success');
+                },
+              ),
+              Divider(height: 18, thickness: 0.7, color: nova.borderPrimary),
+              _infoRow(
+                nova,
+                title: 'شناسه چت',
+                value: user.chatId,
+                ltr: true,
+                onCopy: () {
+                  Clipboard.setData(ClipboardData(text: user.chatId));
+                  state.showToast('شناسه کپی شد', type: 'success');
+                },
+              ),
+              if (user.registrationDate != null && user.registrationDate!.isNotEmpty) ...[
+                Divider(height: 18, thickness: 0.7, color: nova.borderPrimary),
+                _infoRow(
+                  nova,
+                  title: 'تاریخ عضویت',
+                  value: toPersianDigits(user.registrationDate!),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (user.bio.trim().isNotEmpty) ...[
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: nova.bgSecondary,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: nova.borderPrimary, width: 0.7),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'بیوگرافی',
+                  style: TextStyle(color: nova.accent, fontSize: 12.5, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  user.bio.trim(),
+                  textDirection: isLtrText(user.bio) ? TextDirection.ltr : TextDirection.rtl,
+                  style: TextStyle(color: nova.textPrimary, fontSize: 14.5, height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        NovaTapButton(
+          onPressed: _confirmLogout,
+          haptic: true,
+          color: AppPalette.danger(context).withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(20),
+          child: SizedBox(
+            height: 54,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.logout_rounded, color: AppPalette.danger(context), size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  'خروج از حساب کاربری',
+                  style: TextStyle(
+                    color: AppPalette.danger(context),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEditForm(NovaColors nova) {
     return Container(
-      height: 0.5,
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      color: AppPalette.border(context),
+      key: const ValueKey('edit'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: nova.bgSecondary,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: nova.borderPrimary, width: 0.7),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('نام نمایشی', style: TextStyle(fontSize: 12.5, color: nova.textSecondary, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _nameCtrl,
+            maxLength: 50,
+            decoration: InputDecoration(
+              counterText: '',
+              filled: true,
+              fillColor: nova.inputBg,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9999),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('نام کاربری', style: TextStyle(fontSize: 12.5, color: nova.textSecondary, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _usernameCtrl,
+            textDirection: TextDirection.ltr,
+            maxLength: 32,
+            onChanged: _onUsernameChanged,
+            decoration: InputDecoration(
+              counterText: '',
+              prefixText: '@',
+              filled: true,
+              fillColor: nova.inputBg,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(9999),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          if (_usernameHint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 5, right: 8),
+              child: Text(
+                _usernameHint,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: _usernameStatus == 'available'
+                      ? AppPalette.success(context)
+                      : (_usernameStatus == 'checking' ? nova.textSecondary : AppPalette.danger(context)),
+                ),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('بیوگرافی', style: TextStyle(fontSize: 12.5, color: nova.textSecondary, fontWeight: FontWeight.w600)),
+              Text(
+                '${toPersianDigits(_bioCtrl.text.length)}/۱۵۰',
+                style: TextStyle(fontSize: 11.5, color: nova.textTertiary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            controller: _bioCtrl,
+            maxLength: 150,
+            maxLines: 3,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              counterText: '',
+              hintText: 'چند خط درباره خودتان بنویسید...',
+              hintStyle: TextStyle(color: nova.textTertiary, fontSize: 13.5),
+              filled: true,
+              fillColor: nova.inputBg,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _infoRow(
-    BuildContext context, {
-    required IconData icon,
+    NovaColors nova, {
     required String title,
     required String value,
     bool ltr = false,
@@ -467,27 +749,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppPalette.textSecondary(context)),
-        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary(context))),
+              Text(title, style: TextStyle(fontSize: 11.5, color: nova.textSecondary)),
               const SizedBox(height: 2),
               Text(
                 value,
                 textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-                style: TextStyle(fontSize: 14, color: AppPalette.textPrimary(context)),
+                style: TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  color: nova.textPrimary,
+                  fontFamily: ltr ? 'Nunito' : 'Vazir',
+                ),
               ),
             ],
           ),
         ),
         if (onCopy != null)
-          IosTapButton(
+          NovaTapButton(
             onPressed: onCopy,
-            padding: const EdgeInsets.all(6),
-            child: Icon(CupertinoIcons.doc_on_doc, size: 16, color: AppPalette.textSecondary(context)),
+            padding: const EdgeInsets.all(8),
+            borderRadius: BorderRadius.circular(10),
+            color: nova.bgTertiary.withValues(alpha: 0.7),
+            child: Icon(Icons.copy_rounded, size: 16, color: nova.textSecondary),
           ),
       ],
     );

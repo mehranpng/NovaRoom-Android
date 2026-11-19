@@ -2,20 +2,26 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import '../widgets/chat_wallpaper_layer.dart';
 import '../widgets/encrypted_avatar.dart';
-import '../widgets/ios_tap_button.dart';
 import '../widgets/media_viewers.dart';
+import '../widgets/mini_music_player.dart';
+import '../widgets/nova_icons.dart';
+import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
+import '../widgets/shimmer_skeleton.dart';
+import '../widgets/swipe_to_reply.dart';
 import 'contact_group_info_screen.dart';
 
 class ChatRoomScreen extends StatefulWidget {
@@ -34,6 +40,8 @@ class ChatRoomScreen extends StatefulWidget {
   State<ChatRoomScreen> createState() => _ChatRoomScreenState();
 }
 
+enum _BubbleShape { single, first, middle, last }
+
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _scrollCtrl = ScrollController();
   final _textCtrl = TextEditingController();
@@ -43,20 +51,44 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   ChatMessage? _editingMessage;
   bool _selectionMode = false;
   final Set<String> _selectedIds = {};
+  bool _showScrollToBottom = false;
 
-  bool _isTypingLocal = false;
-  Timer? _typingStopTimer;
   List<AppUser> _groupMembers = [];
   String _mentionQuery = '';
   bool _showMentionOverlay = false;
 
-  static const List<String> _reactionEmojis = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
+  Timer? _typingThrottleTimer;
+  bool _isTypingLocal = false;
+
+  static const List<String> _reactionEmojis = [
+    '👍',
+    '👎',
+    '🤣',
+    '😢',
+    '❤️',
+    '💔',
+    '🙏',
+    '😐',
+    '🫩',
+    '😍',
+    '🤔',
+    '🤯',
+    '🔥',
+    '💯',
+    '✅️',
+    '❌️',
+    '💩',
+    '😡',
+    '😭',
+    '😨',
+  ];
 
   @override
   void initState() {
     super.initState();
     _scrollCtrl.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final state = AppScope.read(context);
       final draft = state.chatDrafts[widget.chatId];
       if (draft != null && draft.isNotEmpty) {
@@ -71,10 +103,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   @override
   void dispose() {
-    _typingStopTimer?.cancel();
+    _scrollCtrl.removeListener(_onScroll);
     _scrollCtrl.dispose();
     _textCtrl.dispose();
     _focusNode.dispose();
+    _typingThrottleTimer?.cancel();
     super.dispose();
   }
 
@@ -82,26 +115,28 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final state = AppScope.read(context);
     try {
       final res = await state.api.get('/chats/${Uri.encodeComponent(widget.chatId)}/members');
-      if (!mounted) return;
-      if (res is Map) {
-        final raw = res['members'];
-        final list = <AppUser>[];
-        if (raw is Map) {
-          raw.forEach((_, v) {
-            if (v is Map) list.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
-          });
-        } else if (raw is List) {
-          for (final v in raw) {
-            if (v is Map) list.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
-          }
+      if (!mounted || res is! Map) return;
+      final raw = res['members'];
+      final list = <AppUser>[];
+      if (raw is Map) {
+        raw.forEach((_, v) {
+          if (v is Map) list.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
+        });
+      } else if (raw is List) {
+        for (final v in raw) {
+          if (v is Map) list.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
         }
-        setState(() => _groupMembers = list);
       }
+      setState(() => _groupMembers = list);
     } catch (_) {}
   }
 
   void _onScroll() {
     if (!_scrollCtrl.hasClients) return;
+    final showFab = _scrollCtrl.offset > 220;
+    if (showFab != _showScrollToBottom) {
+      setState(() => _showScrollToBottom = showFab);
+    }
     if (_scrollCtrl.position.pixels >= _scrollCtrl.position.maxScrollExtent - 140) {
       AppScope.read(context).loadOlderMessages(widget.chatId);
     }
@@ -111,23 +146,23 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final state = AppScope.read(context);
     state.chatDrafts[widget.chatId] = val;
 
-    if (val.trim().isNotEmpty && !_isTypingLocal) {
+    if (!_isTypingLocal && val.trim().isNotEmpty) {
       _isTypingLocal = true;
       state.ws.sendTyping(widget.chatId, true);
     }
-    _typingStopTimer?.cancel();
-    _typingStopTimer = Timer(const Duration(seconds: 3), () {
+    _typingThrottleTimer?.cancel();
+    _typingThrottleTimer = Timer(const Duration(seconds: 3), () {
       if (_isTypingLocal) {
         _isTypingLocal = false;
         state.ws.sendTyping(widget.chatId, false);
       }
     });
 
-    if (widget.chatId.startsWith('grp_') && _groupMembers.isNotEmpty) {
-      final match = RegExp(r'(?:^|\s)@([a-zA-Z0-9_]*)$').firstMatch(val);
-      if (match != null) {
+    if (widget.chatId.startsWith('grp_')) {
+      final m = RegExp(r'(?:^|\s)@([a-zA-Z0-9_]*)$').firstMatch(val);
+      if (m != null) {
         setState(() {
-          _mentionQuery = (match.group(1) ?? '').toLowerCase();
+          _mentionQuery = (m.group(1) ?? '').toLowerCase();
           _showMentionOverlay = true;
         });
       } else if (_showMentionOverlay) {
@@ -138,25 +173,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   void _insertMention(AppUser member) {
-    final text = _textCtrl.text;
-    final updated = text.replaceFirst(RegExp(r'@([a-zA-Z0-9_]*)$'), '@${member.username} ');
+    final cur = _textCtrl.text;
+    final next = cur.replaceFirst(RegExp(r'@([a-zA-Z0-9_]*)$'), '@${member.username} ');
     _textCtrl.value = TextEditingValue(
-      text: updated,
-      selection: TextSelection.collapsed(offset: updated.length),
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
     );
     setState(() => _showMentionOverlay = false);
   }
 
   Future<void> _sendOrSaveEdit() async {
+    final state = AppScope.read(context);
     final text = _textCtrl.text.trim();
     if (text.isEmpty) return;
-    final state = AppScope.read(context);
 
     if (_editingMessage != null) {
       final msgId = _editingMessage!.id;
+      setState(() => _editingMessage = null);
       _textCtrl.clear();
       state.chatDrafts.remove(widget.chatId);
-      setState(() => _editingMessage = null);
       await state.editChatMessage(widget.chatId, msgId, text);
       return;
     }
@@ -173,79 +208,179 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       _showMentionOverlay = false;
     });
     await state.sendChatMessage(chatId: widget.chatId, text: text, replyTo: reply);
+    if (_scrollCtrl.hasClients) {
+      _scrollCtrl.animateTo(
+        0,
+        duration: MotionCurves.fast,
+        curve: MotionCurves.standard,
+      );
+    }
   }
 
-  Future<void> _pickAttachment() async {
-    showCupertinoModalPopup(
+  Future<void> _openAttachmentsSheet(ChatThread chat) async {
+    final state = AppScope.read(context);
+    final nova = AppPalette.of(context);
+
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: const Text('ارسال فایل یا رسانه'),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              final xfile = await ImagePicker().pickImage(source: ImageSource.gallery);
-              if (xfile == null || !mounted) return;
-              final bytes = await xfile.readAsBytes();
-              _showAttachmentPreviewDialog(
-                bytes: bytes,
-                fileName: xfile.name,
-                mimeType: lookupMimeType(xfile.name) ?? 'image/jpeg',
-              );
-            },
-            child: const Text('تصویر از گالری'),
+      backgroundColor: nova.bgSecondary,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: SettingsIconBadge(icon: Icons.photo_library_rounded, backgroundColor: nova.accent, size: 34),
+                title: const Text('تصویر از گالری'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final xfile = await ImagePicker().pickImage(source: ImageSource.gallery);
+                  if (xfile == null || !mounted) return;
+                  final bytes = await xfile.readAsBytes();
+                  _showAttachmentPreviewDialog(
+                    bytes: bytes,
+                    fileName: xfile.name,
+                    mimeType: lookupMimeType(xfile.name) ?? 'image/jpeg',
+                  );
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: const SettingsIconBadge(icon: Icons.camera_alt_rounded, backgroundColor: Color(0xFF0EA5E9), size: 34),
+                title: const Text('دوربین'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final xfile = await ImagePicker().pickImage(source: ImageSource.camera);
+                  if (xfile == null || !mounted) return;
+                  final bytes = await xfile.readAsBytes();
+                  _showAttachmentPreviewDialog(
+                    bytes: bytes,
+                    fileName: xfile.name,
+                    mimeType: lookupMimeType(xfile.name) ?? 'image/jpeg',
+                  );
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: const SettingsIconBadge(icon: Icons.videocam_rounded, backgroundColor: Color(0xFF8B5CF6), size: 34),
+                title: const Text('ویدیو از گالری'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final xfile = await ImagePicker().pickVideo(source: ImageSource.gallery);
+                  if (xfile == null || !mounted) return;
+                  final bytes = await xfile.readAsBytes();
+                  _showAttachmentPreviewDialog(
+                    bytes: bytes,
+                    fileName: xfile.name,
+                    mimeType: lookupMimeType(xfile.name) ?? 'video/mp4',
+                  );
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: const SettingsIconBadge(icon: Icons.brush_rounded, backgroundColor: Color(0xFFEC4899), size: 34),
+                title: const Text('نقاشی و ویرایشگر تصویر'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final pngBytes = await Navigator.of(context).push<Uint8List?>(
+                    novaPageRoute(
+                      fromBottom: true,
+                      visualEffects: state.visualEffects,
+                      builder: (_) => const DrawingCanvasScreen(),
+                    ),
+                  );
+                  if (pngBytes == null || !mounted) return;
+                  _showAttachmentPreviewDialog(
+                    bytes: pngBytes,
+                    fileName: 'drawing_${DateTime.now().millisecondsSinceEpoch}.png',
+                    mimeType: 'image/png',
+                  );
+                },
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: const SettingsIconBadge(icon: Icons.attach_file_rounded, backgroundColor: Color(0xFF22C55E), size: 34),
+                title: const Text('فایل یا آهنگ'),
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final result = await FilePicker.platform.pickFiles(withData: true);
+                  if (result == null || result.files.isEmpty || !mounted) return;
+                  final f = result.files.first;
+                  final bytes = f.bytes ?? (f.path != null ? await File(f.path!).readAsBytes() : null);
+                  if (bytes == null) return;
+                  _showAttachmentPreviewDialog(
+                    bytes: bytes,
+                    fileName: f.name,
+                    mimeType: lookupMimeType(f.name) ?? 'application/octet-stream',
+                  );
+                },
+              ),
+              if (!chat.isOfficialChannel && !chat.isSavedMessages) ...[
+                const Divider(),
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: const SettingsIconBadge(icon: Icons.grid_3x3_rounded, backgroundColor: Color(0xFFF59E0B), size: 34),
+                  title: const Text('شروع بازی دوز (Tic-Tac-Toe)'),
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    try {
+                      await state.api.post('/tictactoe/games', body: {'chatId': widget.chatId});
+                    } catch (_) {
+                      state.showToast('شروع بازی دوز ممکن نشد', type: 'error');
+                    }
+                  },
+                ),
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: const SettingsIconBadge(icon: Icons.extension_rounded, backgroundColor: Color(0xFF0F766E), size: 34),
+                  title: const Text('دعوت به بازی شطرنج (۱۰+۰)'),
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    try {
+                      final createRes = await state.api.post('/chess/games', body: {
+                        'color': 'random',
+                        'timeControl': '10+0',
+                      });
+                      final gameId = (createRes['game']?['id'] ?? '').toString();
+                      if (gameId.isEmpty) return;
+                      if (chat.isGroup) {
+                        await state.api.post(
+                          '/chess/games/${Uri.encodeComponent(gameId)}/invite-group',
+                          body: {'targetChatId': widget.chatId},
+                        );
+                      } else {
+                        await state.api.post(
+                          '/chess/games/${Uri.encodeComponent(gameId)}/invite',
+                          body: {'targetChatId': chat.otherUser.chatId},
+                        );
+                      }
+                      _openChessGame(gameId);
+                    } catch (e) {
+                      state.showToast('ارسال دعوت شطرنج ممکن نشد: $e', type: 'error');
+                    }
+                  },
+                ),
+              ],
+            ],
           ),
-          CupertinoActionSheetAction(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              final xfile = await ImagePicker().pickImage(source: ImageSource.camera);
-              if (xfile == null || !mounted) return;
-              final bytes = await xfile.readAsBytes();
-              _showAttachmentPreviewDialog(
-                bytes: bytes,
-                fileName: xfile.name,
-                mimeType: lookupMimeType(xfile.name) ?? 'image/jpeg',
-              );
-            },
-            child: const Text('دوربین'),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              final xfile = await ImagePicker().pickVideo(source: ImageSource.gallery);
-              if (xfile == null || !mounted) return;
-              final bytes = await xfile.readAsBytes();
-              _showAttachmentPreviewDialog(
-                bytes: bytes,
-                fileName: xfile.name,
-                mimeType: lookupMimeType(xfile.name) ?? 'video/mp4',
-              );
-            },
-            child: const Text('ویدیو از گالری'),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              final result = await FilePicker.platform.pickFiles(withData: true);
-              if (result == null || result.files.isEmpty || !mounted) return;
-              final f = result.files.first;
-              final bytes = f.bytes ?? (f.path != null ? await File(f.path!).readAsBytes() : null);
-              if (bytes == null) return;
-              _showAttachmentPreviewDialog(
-                bytes: bytes,
-                fileName: f.name,
-                mimeType: lookupMimeType(f.name) ?? 'application/octet-stream',
-              );
-            },
-            child: const Text('فایل یا موسیقی'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('انصراف'),
         ),
       ),
     );
+  }
+
+  void _openChessGame(String gameId) {
+    if (widget.onOpenChessGame != null) {
+      widget.onOpenChessGame!(gameId);
+      return;
+    }
+    final state = AppScope.read(context);
+    state.activeChessGameId = gameId;
+    state.closeActiveChat();
+    Navigator.of(context).pop();
+    state.setSelectedTab(1);
   }
 
   void _showAttachmentPreviewDialog({
@@ -255,64 +390,65 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }) {
     final captionCtrl = TextEditingController();
     final state = AppScope.read(context);
-    final accent = state.accentColorFor(context);
+    final nova = AppPalette.of(context);
     final isImage = mimeType.startsWith('image/');
 
-    showCupertinoDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => CupertinoAlertDialog(
+      builder: (ctx) => AlertDialog(
         title: Text(isImage ? 'ارسال تصویر' : 'ارسال فایل'),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (isImage)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 180),
-                    child: Image.memory(bytes, fit: BoxFit.contain),
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppPalette.bgPrimary(ctx),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(CupertinoIcons.doc_fill, color: accent),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-                            Text(formatFileSize(bytes.length), style: TextStyle(fontSize: 11, color: AppPalette.textSecondary(ctx))),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isImage)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 190),
+                  child: Image.memory(bytes, fit: BoxFit.contain),
                 ),
-              const SizedBox(height: 10),
-              CupertinoTextField(
-                controller: captionCtrl,
-                placeholder: 'توضیحات (اختیاری)...',
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: nova.bgTertiary,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.insert_drive_file_rounded, color: nova.accent),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                          Text(formatFileSize(bytes.length), style: TextStyle(fontSize: 11, color: nova.textSecondary)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: captionCtrl,
+              decoration: InputDecoration(
+                hintText: 'توضیحات (اختیاری)...',
+                filled: true,
+                fillColor: nova.inputBg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ],
         ),
         actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('انصراف'),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
+          FilledButton(
             onPressed: () {
               final cap = captionCtrl.text;
               final reply = _replyTo;
@@ -334,196 +470,175 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
-  void _showGamesMenu(ChatThread chat) {
-    final state = AppScope.read(context);
-    showCupertinoModalPopup(
-      context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: const Text('شروع بازی در گفتگو'),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              try {
-                await state.api.post('/tictactoe/games', body: {
-                  'chatId': widget.chatId,
-                });
-              } catch (_) {
-                state.showToast('شروع بازی دوز ممکن نشد', type: 'error');
-              }
-            },
-            child: const Text('⭕ بازی دوز (Tic-Tac-Toe)'),
-          ),
-          CupertinoActionSheetAction(
-            onPressed: () async {
-              Navigator.of(ctx).pop();
-              try {
-                final createRes = await state.api.post('/chess/games', body: {
-                  'color': 'random',
-                  'timeControl': '10+0',
-                });
-                final gameId = (createRes['game']?['id'] ?? '').toString();
-                if (gameId.isEmpty) return;
-                if (chat.isGroup) {
-                  await state.api.post('/chess/games/${Uri.encodeComponent(gameId)}/invite-group', body: {
-                    'targetChatId': widget.chatId,
-                  });
-                } else {
-                  await state.api.post('/chess/games/${Uri.encodeComponent(gameId)}/invite', body: {
-                    'targetChatId': chat.otherUser.chatId,
-                  });
-                }
-                widget.onOpenChessGame?.call(gameId);
-              } catch (e) {
-                state.showToast('ارسال دعوت شطرنج ممکن نشد: $e', type: 'error');
-              }
-            },
-            child: const Text('♟ دعوت به بازی شطرنج (۱۰+۰)'),
-          ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('انصراف'),
-        ),
-      ),
-    );
-  }
-
   void _showMessageMenu(ChatMessage msg, ChatThread chat, bool isMine) {
     final state = AppScope.read(context);
+    final nova = AppPalette.of(context);
     final isOfficial = chat.isOfficialChannel;
-    final canEdit = isMine && msg.text.isNotEmpty && msg.ticTacToe == null && msg.chessInvite == null;
     final canPin = !isOfficial && (chat.isSavedMessages || !chat.isGroup || state.currentUser?.adminLevel != null);
+    final canEdit = isMine && msg.text.isNotEmpty && msg.ticTacToe == null && msg.chessInvite == null;
+    final myReactions = msg.reactions
+        .where((r) => r.userIds.contains(state.currentUser?.chatId))
+        .map((r) => r.emoji)
+        .toSet();
 
-    showCupertinoModalPopup(
+    HapticFeedback.mediumImpact();
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => CupertinoActionSheet(
-        title: Column(
-          children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: _reactionEmojis.map((emoji) {
-                  return IosTapButton(
-                    onPressed: () {
-                      Navigator.of(ctx).pop();
-                      state.toggleReaction(widget.chatId, msg.id, emoji);
-                    },
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    child: Text(emoji, style: const TextStyle(fontSize: 24)),
-                  );
-                }).toList(),
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GlassSurface(
+                borderRadius: BorderRadius.circular(999),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _reactionEmojis.map((emoji) {
+                      final active = myReactions.contains(emoji);
+                      return NovaTapButton(
+                        onPressed: () {
+                          Navigator.of(ctx).pop();
+                          state.toggleReaction(widget.chatId, msg.id, emoji);
+                        },
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                        borderRadius: BorderRadius.circular(999),
+                        color: active ? nova.accentSoft : Colors.transparent,
+                        child: Text(emoji, style: const TextStyle(fontSize: 24)),
+                      );
+                    }).toList(),
+                  ),
+                ),
               ),
-            ),
-          ],
-        ),
-        actions: [
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _editingMessage = null;
-                _replyTo = MessageReply(
-                  id: msg.id,
-                  senderId: msg.senderId,
-                  text: msg.text.isNotEmpty ? msg.text : (msg.file?.fileName ?? 'فایل'),
-                  isQuote: false,
-                );
-              });
-              _focusNode.requestFocus();
-            },
-            child: const Text('پاسخ (Reply)'),
+              const SizedBox(height: 8),
+              Container(
+                decoration: BoxDecoration(
+                  color: nova.bgSecondary,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: nova.borderPrimary, width: 0.7),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.reply_rounded),
+                      title: const Text('پاسخ'),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        setState(() {
+                          _editingMessage = null;
+                          _replyTo = MessageReply(
+                            id: msg.id,
+                            senderId: msg.senderId,
+                            text: msg.text.isNotEmpty ? msg.text : (msg.file?.fileName ?? 'فایل'),
+                            isQuote: false,
+                          );
+                        });
+                        _focusNode.requestFocus();
+                      },
+                    ),
+                    if (msg.text.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(Icons.format_quote_rounded),
+                        title: const Text('نقل‌قول و پاسخ'),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          setState(() {
+                            _editingMessage = null;
+                            _replyTo = MessageReply(
+                              id: msg.id,
+                              senderId: msg.senderId,
+                              text: msg.text,
+                              isQuote: true,
+                            );
+                          });
+                          _focusNode.requestFocus();
+                        },
+                      ),
+                    if (msg.text.isNotEmpty)
+                      ListTile(
+                        leading: const Icon(Icons.copy_rounded),
+                        title: const Text('کپی'),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          Clipboard.setData(ClipboardData(text: msg.text));
+                          state.showToast('متن پیام کپی شد', type: 'success');
+                        },
+                      ),
+                    if (canEdit)
+                      ListTile(
+                        leading: const Icon(Icons.edit_outlined),
+                        title: const Text('ویرایش'),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          setState(() {
+                            _replyTo = null;
+                            _editingMessage = msg;
+                            _textCtrl.text = msg.text;
+                          });
+                          _focusNode.requestFocus();
+                        },
+                      ),
+                    ListTile(
+                      leading: const Icon(Icons.forward_rounded),
+                      title: const Text('فوروارد'),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _showForwardSheet([msg]);
+                      },
+                    ),
+                    if (canPin)
+                      ListTile(
+                        leading: const Icon(Icons.push_pin_outlined),
+                        title: Text(chat.pinnedMessage?.id == msg.id ? 'برداشتن سنجاق' : 'سنجاق کردن'),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          if (chat.pinnedMessage?.id == msg.id) {
+                            state.unpinChatMessage(widget.chatId);
+                          } else {
+                            state.pinChatMessage(widget.chatId, msg.id);
+                          }
+                        },
+                      ),
+                    if (chat.isGroup && isMine)
+                      ListTile(
+                        leading: const Icon(Icons.visibility_outlined),
+                        title: const Text('دیده شده توسط'),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _showSeenByDialog(msg);
+                        },
+                      ),
+                    ListTile(
+                      leading: const Icon(Icons.check_circle_outline_rounded),
+                      title: const Text('انتخاب'),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        setState(() {
+                          _selectionMode = true;
+                          _selectedIds.add(msg.id);
+                        });
+                      },
+                    ),
+                    if (isMine || state.currentUser?.adminLevel == 'admin0')
+                      ListTile(
+                        leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
+                        title: Text('حذف', style: TextStyle(color: AppPalette.danger(context))),
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          state.batchDeleteMessages(widget.chatId, [msg.id]);
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-          if (msg.text.isNotEmpty)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                setState(() {
-                  _editingMessage = null;
-                  _replyTo = MessageReply(
-                    id: msg.id,
-                    senderId: msg.senderId,
-                    text: msg.text,
-                    isQuote: true,
-                  );
-                });
-                _focusNode.requestFocus();
-              },
-              child: const Text('نقل‌قول (Quote)'),
-            ),
-          if (msg.text.isNotEmpty)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                Clipboard.setData(ClipboardData(text: msg.text));
-                state.showToast('متن پیام کپی شد', type: 'success');
-              },
-              child: const Text('کپی متن'),
-            ),
-          if (canEdit)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                setState(() {
-                  _replyTo = null;
-                  _editingMessage = msg;
-                  _textCtrl.text = msg.text;
-                });
-                _focusNode.requestFocus();
-              },
-              child: const Text('ویرایش پیام'),
-            ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _showForwardSheet([msg]);
-            },
-            child: const Text('فوروارد'),
-          ),
-          if (canPin)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                if (chat.pinnedMessage?.id == msg.id) {
-                  state.unpinChatMessage(widget.chatId);
-                } else {
-                  state.pinChatMessage(widget.chatId, msg.id);
-                }
-              },
-              child: Text(chat.pinnedMessage?.id == msg.id ? 'برداشتن پین' : 'پین کردن پیام'),
-            ),
-          if (chat.isGroup && isMine)
-            CupertinoActionSheetAction(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                _showSeenByDialog(msg);
-              },
-              child: const Text('بازدیدکنندگان پیام'),
-            ),
-          CupertinoActionSheetAction(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              setState(() {
-                _selectionMode = true;
-                _selectedIds.add(msg.id);
-              });
-            },
-            child: const Text('انتخاب چندتایی'),
-          ),
-          if (isMine || state.currentUser?.adminLevel == 'admin0')
-            CupertinoActionSheetAction(
-              isDestructiveAction: true,
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                state.batchDeleteMessages(widget.chatId, [msg.id]);
-              },
-              child: const Text('حذف پیام'),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('انصراف'),
         ),
       ),
     );
@@ -537,34 +652,31 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
       if (!mounted) return;
       final viewers = (res is Map && res['seenBy'] is List)
-          ? (res['seenBy'] as List)
-              .whereType<Map>()
-              .map((e) => AppUser.fromJson(Map<String, dynamic>.from(e)))
-              .toList()
+          ? (res['seenBy'] as List).whereType<Map>().map((e) => AppUser.fromJson(Map<String, dynamic>.from(e))).toList()
           : <AppUser>[];
-      showCupertinoDialog(
+      showDialog<void>(
         context: context,
-        builder: (ctx) => CupertinoAlertDialog(
+        builder: (ctx) => AlertDialog(
           title: Text('دیده شده توسط (${toPersianDigits(viewers.length)})'),
-          content: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: viewers.isEmpty
-                ? const Text('هنوز کسی این پیام را ندیده است')
-                : Column(
+          content: viewers.isEmpty
+              ? const Text('هنوز کسی این پیام را ندیده است')
+              : SizedBox(
+                  width: 280,
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: viewers
-                        .map((u) => Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 4),
-                              child: Text('${u.name} (@${u.username})', style: const TextStyle(fontSize: 13)),
+                        .map((u) => ListTile(
+                              dense: true,
+                              contentPadding: EdgeInsets.zero,
+                              leading: EncryptedAvatar(avatar: u.avatar, name: u.name, size: 32),
+                              title: Text(u.name),
+                              subtitle: Text('@${u.username}', textDirection: TextDirection.ltr),
                             ))
                         .toList(),
                   ),
-          ),
+                ),
           actions: [
-            CupertinoDialogAction(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('بستن'),
-            ),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('بستن')),
           ],
         ),
       );
@@ -573,33 +685,43 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   void _showForwardSheet(List<ChatMessage> msgs) {
     final state = AppScope.read(context);
-    showCupertinoModalPopup(
+    final nova = AppPalette.of(context);
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => Container(
-        height: 440,
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-        decoration: BoxDecoration(
-          color: AppPalette.bgSecondary(ctx),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          top: false,
+      backgroundColor: nova.bgSecondary,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: 430,
           child: Column(
             children: [
               Text(
                 'فوروارد ${toPersianDigits(msgs.length)} پیام به...',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppPalette.textPrimary(ctx)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: nova.textPrimary),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Expanded(
-                child: ListView.separated(
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   itemCount: state.chats.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (_, i) {
                     final target = state.chats[i];
                     if (target.isOfficialChannel) return const SizedBox.shrink();
-                    return IosTapButton(
-                      onPressed: () async {
+                    return ListTile(
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      leading: EncryptedAvatar(
+                        avatar: target.otherUser.avatar,
+                        name: target.otherUser.name,
+                        size: 40,
+                        isGroup: target.isGroup,
+                        isSavedMessages: target.isSavedMessages,
+                      ),
+                      title: Text(
+                        target.isSavedMessages ? 'پیام‌های ذخیره شده' : target.otherUser.name,
+                        style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w600),
+                      ),
+                      trailing: Icon(Icons.send_rounded, size: 18, color: nova.accent),
+                      onTap: () async {
                         Navigator.of(ctx).pop();
                         await state.forwardMessages(
                           sourceChatId: widget.chatId,
@@ -611,27 +733,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           _selectedIds.clear();
                         });
                       },
-                      padding: const EdgeInsets.all(10),
-                      backgroundColor: AppPalette.bgPrimary(ctx),
-                      borderRadius: BorderRadius.circular(14),
-                      child: Row(
-                        children: [
-                          EncryptedAvatar(
-                            avatar: target.otherUser.avatar,
-                            name: target.otherUser.name,
-                            size: 38,
-                            isGroup: target.isGroup,
-                            isSavedMessages: target.isSavedMessages,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              target.isSavedMessages ? 'پیام‌های ذخیره شده' : target.otherUser.name,
-                              style: TextStyle(color: AppPalette.textPrimary(ctx), fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
                     );
                   },
                 ),
@@ -643,37 +744,128 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     );
   }
 
+  void _showChatHeaderMenu(ChatThread chat) {
+    final state = AppScope.read(context);
+    final nova = AppPalette.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: nova.bgSecondary,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: Icon(chat.muted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
+                title: Text(chat.muted ? 'باصدا کردن اعلان‌ها' : 'بی‌صدا کردن اعلان‌ها'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  state.toggleMuteChat(widget.chatId);
+                },
+              ),
+              if (!chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel)
+                ListTile(
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  leading: Icon(Icons.block_rounded, color: AppPalette.danger(context)),
+                  title: Text(
+                    state.isUserBlocked(chat.otherUser.chatId) ? 'آنبلاک کردن' : 'بلاک کردن',
+                    style: TextStyle(color: AppPalette.danger(context)),
+                  ),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    state.toggleBlockUser(chat.otherUser);
+                  },
+                ),
+              ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
+                title: Text(
+                  chat.isGroup ? 'خروج / حذف گروه' : 'حذف گفتگو',
+                  style: TextStyle(color: AppPalette.danger(context)),
+                ),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  state.deleteChat(widget.chatId);
+                  Navigator.of(context).pop();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  _BubbleShape _shapeForIndex(List<ChatMessage> messages, int chronologicalIdx) {
+    final cur = messages[chronologicalIdx];
+    if (cur.systemType != null && cur.systemType!.isNotEmpty) return _BubbleShape.single;
+    final prevSame = chronologicalIdx > 0 &&
+        messages[chronologicalIdx - 1].senderId == cur.senderId &&
+        messages[chronologicalIdx - 1].systemType == null &&
+        (cur.timestamp - messages[chronologicalIdx - 1].timestamp).abs() < 300000;
+    final nextSame = chronologicalIdx < messages.length - 1 &&
+        messages[chronologicalIdx + 1].senderId == cur.senderId &&
+        messages[chronologicalIdx + 1].systemType == null &&
+        (messages[chronologicalIdx + 1].timestamp - cur.timestamp).abs() < 300000;
+
+    if (!prevSame && !nextSame) return _BubbleShape.single;
+    if (!prevSame && nextSame) return _BubbleShape.first;
+    if (prevSame && nextSame) return _BubbleShape.middle;
+    return _BubbleShape.last;
+  }
+
+  static final RegExp _emojiRunRegex = RegExp(
+    r'^(?:[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}️]+|\s)+$',
+    unicode: true,
+  );
+
+  bool _isPureEmojiMessage(ChatMessage msg) {
+    if (msg.file != null || msg.ticTacToe != null || msg.chessInvite != null || msg.replyTo != null) {
+      return false;
+    }
+    final t = msg.text.trim();
+    if (t.isEmpty || t.characters.length > 5) return false;
+    return _emojiRunRegex.hasMatch(t);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final accent = state.accentColorFor(context);
+    final nova = AppPalette.of(context);
+    final pad = MediaQuery.paddingOf(context);
+    final hasMusic = state.playingAudioFile != null;
+    final headerTop = pad.top + (hasMusic ? 60.0 : 8.0);
+
     final chat = state.chats.firstWhere(
       (c) => c.id == widget.chatId,
       orElse: () => ChatThread(
         id: widget.chatId,
-        otherUser: const AppUser(chatId: '', username: '', name: 'گفتگو'),
+        otherUser: AppUser(chatId: widget.chatId, username: '', name: 'گفتگو'),
       ),
     );
-    final messages = state.messagesByChat[widget.chatId] ?? const [];
+    final messages = state.messagesByChat[widget.chatId] ?? const <ChatMessage>[];
     final isBlocked = !chat.isGroup && state.isUserBlocked(chat.otherUser.chatId);
-    final isDark = CupertinoTheme.brightnessOf(context) == Brightness.dark;
-    final wallpaper = AppPalette.wallpaperById(state.wallpaperId);
-    final bgColors = isDark ? wallpaper.darkColors : wallpaper.lightColors;
+    final isReadOnly = chat.isOfficialChannel && state.currentUser?.adminLevel != 'admin0';
 
     final typingSet = state.typingUsersByChat[widget.chatId];
     final uploadingSet = state.uploadingUsersByChat[widget.chatId];
-    String subtitle;
-    if (uploadingSet != null && uploadingSet.isNotEmpty) {
-      subtitle = 'در حال ارسال فایل...';
-    } else if (typingSet != null && typingSet.isNotEmpty) {
+    final isActivity = (typingSet != null && typingSet.isNotEmpty) || (uploadingSet != null && uploadingSet.isNotEmpty);
+
+    String subtitle = '';
+    if (typingSet != null && typingSet.isNotEmpty) {
       subtitle = 'در حال نوشتن...';
-    } else if (chat.isSavedMessages) {
-      subtitle = 'فضای ذخیره شخصی';
+    } else if (uploadingSet != null && uploadingSet.isNotEmpty) {
+      subtitle = 'در حال ارسال فایل...';
     } else if (chat.isOfficialChannel) {
-      subtitle = 'کانال رسمی نواروم';
+      subtitle = 'کانال رسمی NovaRoom';
     } else if (chat.isGroup) {
-      subtitle = '${toPersianDigits(chat.participantIds.length)} عضو';
-    } else {
+      subtitle = _groupMembers.isNotEmpty
+          ? '${toPersianDigits(_groupMembers.where((m) => m.online).length)} آنلاین • ${toPersianDigits(_groupMembers.length)} عضو'
+          : 'گروه';
+    } else if (!chat.isSavedMessages) {
       subtitle = formatLastSeenText(
         lastSeen: chat.otherUser.lastSeen,
         lastSeenCategory: chat.otherUser.lastSeenCategory,
@@ -682,413 +874,970 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
     }
 
-    final canWrite = !chat.isOfficialChannel && !isBlocked && !chat.otherUser.blockedByOther;
     final mentionCandidates = _showMentionOverlay
         ? _groupMembers
             .where((m) =>
                 m.chatId != state.currentUser?.chatId &&
-                (m.username.toLowerCase().contains(_mentionQuery) ||
-                    m.name.toLowerCase().contains(_mentionQuery)))
-            .take(6)
+                (m.username.toLowerCase().contains(_mentionQuery) || m.name.toLowerCase().contains(_mentionQuery)))
+            .take(5)
             .toList()
         : const <AppUser>[];
 
-    return CupertinoPageScaffold(
-      navigationBar: _selectionMode
-          ? CupertinoNavigationBar(
-              backgroundColor: AppPalette.glassBar(context),
-              middle: Text('${toPersianDigits(_selectedIds.length)} انتخاب شده'),
-              leading: IosTapButton(
-                onPressed: () => setState(() {
-                  _selectionMode = false;
-                  _selectedIds.clear();
-                }),
-                padding: const EdgeInsets.all(6),
-                child: const Text('لغو'),
+    final pinnedOffset = chat.pinnedMessage != null ? 56.0 : 0.0;
+
+    return PopScope(
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectionMode) {
+          setState(() {
+            _selectionMode = false;
+            _selectedIds.clear();
+          });
+        } else if (didPop) {
+          state.closeActiveChat();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: nova.bgPrimary,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: ChatWallpaperLayer(
+                patternId: state.wallpaperId,
+                intensity: state.wallpaperIntensity,
+                scale: state.wallpaperScale,
               ),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IosTapButton(
-                    onPressed: () {
-                      final selected = messages.where((m) => _selectedIds.contains(m.id)).toList();
-                      if (selected.isNotEmpty) _showForwardSheet(selected);
-                    },
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(CupertinoIcons.arrowshape_turn_up_left, size: 20, color: accent),
-                  ),
-                  IosTapButton(
-                    onPressed: () {
-                      final ids = _selectedIds.toList();
-                      setState(() {
-                        _selectionMode = false;
-                        _selectedIds.clear();
-                      });
-                      state.batchDeleteMessages(widget.chatId, ids);
-                    },
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(CupertinoIcons.trash, size: 20, color: AppPalette.danger(context)),
-                  ),
-                ],
-              ),
-            )
-          : CupertinoNavigationBar(
-              backgroundColor: AppPalette.glassBar(context),
-              leading: IosTapButton(
-                onPressed: () {
-                  state.closeActiveChat();
-                  Navigator.of(context).pop();
-                },
-                padding: const EdgeInsets.all(6),
-                child: Icon(CupertinoIcons.chevron_right, color: accent, size: 22),
-              ),
-              middle: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (chat.isSavedMessages || chat.isOfficialChannel) return;
-                  Navigator.of(context).push(
-                    CupertinoPageRoute(
-                      builder: (_) => ContactGroupInfoScreen(
-                        user: chat.otherUser,
-                        chatId: chat.id,
-                        membershipClosed: chat.membershipClosed,
-                        onOpenChat: widget.onSwitchChat,
-                        onLeftGroup: () => Navigator.of(context).pop(),
-                      ),
-                    ),
-                  );
-                },
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    EncryptedAvatar(
-                      avatar: chat.otherUser.avatar,
-                      name: chat.otherUser.name,
-                      size: 34,
-                      online: chat.otherUser.online && !chat.otherUser.hideOnlineStatus,
-                      showOnlineDot: !chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel,
-                      isGroup: chat.isGroup,
-                      isSavedMessages: chat.isSavedMessages,
-                      isOfficialChannel: chat.isOfficialChannel,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  chat.isSavedMessages ? 'پیام‌های ذخیره شده' : chat.otherUser.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                                ),
+            ),
+            Column(
+              children: [
+                Expanded(
+                  child: Stack(
+                    children: [
+                      messages.isEmpty && state.loadingOlderByChat[widget.chatId] == true
+                          ? const ChatMessagesSkeleton()
+                          : ListView.builder(
+                              controller: _scrollCtrl,
+                              reverse: true,
+                              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                              padding: EdgeInsets.fromLTRB(
+                                10,
+                                headerTop + 68 + pinnedOffset,
+                                10,
+                                14,
                               ),
-                              if (chat.otherUser.verified) ...[
-                                const SizedBox(width: 4),
-                                const VerifiedBadgeIcon(size: 14),
-                              ],
-                            ],
-                          ),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: (typingSet?.isNotEmpty ?? false) || (uploadingSet?.isNotEmpty ?? false)
-                                  ? accent
-                                  : AppPalette.textSecondary(context),
+                              itemCount: messages.length + (state.loadingOlderByChat[widget.chatId] == true ? 1 : 0),
+                              itemBuilder: (ctx, revIdx) {
+                                if (state.loadingOlderByChat[widget.chatId] == true && revIdx == messages.length) {
+                                  return Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Center(child: CircularProgressIndicator(color: nova.accent)),
+                                  );
+                                }
+                                final idx = messages.length - 1 - revIdx;
+                                final msg = messages[idx];
+                                final prev = idx > 0 ? messages[idx - 1] : null;
+                                final showDate = prev == null || !isSameJalaliDay(prev.timestamp, msg.timestamp);
+                                final shape = _shapeForIndex(messages, idx);
+
+                                return Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (showDate) _datePill(nova, msg.timestamp),
+                                    _buildMessageRow(context, state, nova, chat, msg, shape),
+                                  ],
+                                );
+                              },
+                            ),
+                      if (_showScrollToBottom)
+                        Positioned(
+                          right: 14,
+                          bottom: 14,
+                          child: GlassSurface(
+                            borderRadius: BorderRadius.circular(999),
+                            child: NovaTapButton(
+                              onPressed: () {
+                                _scrollCtrl.animateTo(
+                                  0,
+                                  duration: MotionCurves.standardDuration,
+                                  curve: MotionCurves.standard,
+                                );
+                              },
+                              padding: const EdgeInsets.all(10),
+                              borderRadius: BorderRadius.circular(999),
+                              child: Icon(Icons.keyboard_arrow_down_rounded, color: nova.textPrimary, size: 22),
                             ),
                           ),
-                        ],
-                      ),
-                    ),
-                  ],
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              trailing: (!chat.isSavedMessages && !chat.isOfficialChannel)
-                  ? IosTapButton(
-                      onPressed: () => _showGamesMenu(chat),
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(CupertinoIcons.game_controller, size: 21, color: accent),
-                    )
-                  : null,
+                if (mentionCandidates.isNotEmpty)
+                  _buildMentionOverlay(nova, mentionCandidates),
+                _buildComposerArea(context, state, nova, chat, isBlocked, isReadOnly, pad),
+              ],
             ),
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: bgColors,
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+            if (hasMusic)
+              Positioned(
+                top: pad.top + 4,
+                left: 0,
+                right: 0,
+                child: const MiniMusicPlayer(),
+              ),
+            Positioned(
+              top: headerTop,
+              left: 12,
+              right: 12,
+              child: _selectionMode
+                  ? _buildSelectionHeader(state, nova, messages)
+                  : _buildFloatingHeader(context, state, nova, chat, subtitle, isActivity),
+            ),
+            if (chat.pinnedMessage != null)
+              Positioned(
+                top: headerTop + 60,
+                left: 14,
+                right: 14,
+                child: _buildPinnedBar(state, nova, chat),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFloatingHeader(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    ChatThread chat,
+    String subtitle,
+    bool isActivity,
+  ) {
+    return Row(
+      children: [
+        GlassSurface(
+          borderRadius: BorderRadius.circular(999),
+          child: NovaTapButton(
+            onPressed: () {
+              state.closeActiveChat();
+              Navigator.of(context).pop();
+            },
+            padding: const EdgeInsets.all(11),
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 24),
           ),
         ),
-        child: SafeArea(
-          child: ScreenTransitionWrapper(
-            child: Column(
-              children: [
-                if (chat.pinnedMessage != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppPalette.glassBar(context),
-                      border: Border(bottom: BorderSide(color: AppPalette.border(context), width: 0.5)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: GlassSurface(
+            borderRadius: BorderRadius.circular(999),
+            child: NovaTapButton(
+              onPressed: () {
+                if (chat.isSavedMessages || chat.isOfficialChannel) return;
+                Navigator.of(context).push(
+                  novaPageRoute(
+                    visualEffects: state.visualEffects,
+                    builder: (_) => ContactGroupInfoScreen(
+                      user: chat.otherUser,
+                      chatId: chat.id,
+                      membershipClosed: chat.membershipClosed,
+                      onOpenChat: (newId) {
+                        if (widget.onSwitchChat != null) {
+                          widget.onSwitchChat!(newId);
+                        } else {
+                          state.openChat(newId);
+                          Navigator.of(context).pushReplacement(
+                            novaPageRoute(
+                              visualEffects: state.visualEffects,
+                              builder: (_) => ChatRoomScreen(chatId: newId),
+                            ),
+                          );
+                        }
+                      },
+                      onLeftGroup: () => Navigator.of(context).pop(),
                     ),
-                    child: Row(
+                  ),
+                );
+              },
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              borderRadius: BorderRadius.circular(999),
+              child: Row(
+                children: [
+                  EncryptedAvatar(
+                    avatar: chat.otherUser.avatar,
+                    name: chat.otherUser.name,
+                    size: 38,
+                    online: chat.otherUser.online && !chat.otherUser.hideOnlineStatus,
+                    showOnlineDot: !chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel,
+                    isGroup: chat.isGroup,
+                    isSavedMessages: chat.isSavedMessages,
+                    isOfficialChannel: chat.isOfficialChannel,
+                    isChessChampion: chat.otherUser.isChessChampion,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(CupertinoIcons.pin_fill, size: 15, color: accent),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('پیام پین شده', style: TextStyle(fontSize: 11, color: accent, fontWeight: FontWeight.w600)),
-                              Text(
-                                chat.pinnedMessage!.text.isNotEmpty
-                                    ? chat.pinnedMessage!.text
-                                    : (chat.pinnedMessage!.file?.fileName ?? 'فایل'),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                chat.isSavedMessages ? 'پیام‌های ذخیره شده' : chat.otherUser.name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12.5, color: AppPalette.textPrimary(context)),
+                                style: TextStyle(
+                                  color: nova.textPrimary,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (chat.otherUser.verified) ...[
+                              const SizedBox(width: 4),
+                              const VerifiedBadge(size: 14),
+                            ],
+                          ],
+                        ),
+                        if (subtitle.isNotEmpty)
+                          Row(
+                            children: [
+                              if (isActivity) ...[
+                                PulseTypingDots(color: nova.accent, dotSize: 3.5),
+                                const SizedBox(width: 5),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  subtitle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: isActivity || chat.otherUser.online
+                                        ? nova.accent
+                                        : nova.textSecondary,
+                                  ),
+                                ),
                               ),
                             ],
-                          ),
-                        ),
-                        if (chat.isSavedMessages || !chat.isGroup || state.currentUser?.adminLevel != null)
-                          IosTapButton(
-                            onPressed: () => state.unpinChatMessage(widget.chatId),
-                            padding: const EdgeInsets.all(4),
-                            child: Icon(CupertinoIcons.xmark, size: 15, color: AppPalette.textSecondary(context)),
                           ),
                       ],
                     ),
                   ),
-                Expanded(
-                  child: messages.isEmpty
-                      ? Center(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: AppPalette.bgSecondary(context).withValues(alpha: 0.8),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: Text(
-                              'هنوز پیامی ارسال نشده است. گفتگو را شروع کنید!',
-                              style: TextStyle(fontSize: 13.5, color: AppPalette.textSecondary(context)),
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: _scrollCtrl,
-                          reverse: true,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                          itemCount: messages.length + (state.loadingOlderByChat[widget.chatId] == true ? 1 : 0),
-                          itemBuilder: (ctx, revIdx) {
-                            if (state.loadingOlderByChat[widget.chatId] == true && revIdx == messages.length) {
-                              return const Padding(
-                                padding: EdgeInsets.all(12),
-                                child: Center(child: CupertinoActivityIndicator()),
-                              );
-                            }
-                            final idx = messages.length - 1 - revIdx;
-                            final msg = messages[idx];
-                            final prevMsg = idx > 0 ? messages[idx - 1] : null;
-                            final showDateChip = prevMsg == null ||
-                                formatChatDateLabel(prevMsg.timestamp) != formatChatDateLabel(msg.timestamp);
-                            final isMine = msg.senderId == state.currentUser?.chatId;
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (!chat.isSavedMessages && !chat.isOfficialChannel)
+          GlassSurface(
+            borderRadius: BorderRadius.circular(999),
+            child: NovaTapButton(
+              onPressed: () => _showChatHeaderMenu(chat),
+              padding: const EdgeInsets.all(11),
+              borderRadius: BorderRadius.circular(999),
+              child: Icon(Icons.more_vert_rounded, color: nova.textPrimary, size: 22),
+            ),
+          )
+        else
+          const SizedBox(width: 44),
+      ],
+    );
+  }
 
-                            return Column(
-                              children: [
-                                if (showDateChip)
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 10),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppPalette.bgSecondary(ctx).withValues(alpha: 0.85),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        formatChatDateLabel(msg.timestamp),
-                                        style: TextStyle(fontSize: 11.5, color: AppPalette.textSecondary(ctx)),
-                                      ),
-                                    ),
-                                  ),
-                                if (msg.systemType == 'member_joined')
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(vertical: 6),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: AppPalette.bgSecondary(ctx).withValues(alpha: 0.7),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        msg.text,
-                                        style: TextStyle(fontSize: 12, color: AppPalette.textSecondary(ctx)),
-                                      ),
-                                    ),
-                                  )
-                                else
-                                  _buildMessageRow(ctx, state, chat, msg, isMine, accent),
-                              ],
-                            );
-                          },
-                        ),
+  Widget _buildSelectionHeader(AppState state, NovaColors nova, List<ChatMessage> messages) {
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(999),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: Row(
+        children: [
+          NovaTapButton(
+            onPressed: () {
+              setState(() {
+                _selectionMode = false;
+                _selectedIds.clear();
+              });
+            },
+            padding: const EdgeInsets.all(8),
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.close_rounded, color: nova.textPrimary, size: 21),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              '${toPersianDigits(_selectedIds.length)} پیام انتخاب شده',
+              style: TextStyle(color: nova.textPrimary, fontSize: 14.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+          NovaTapButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () {
+                    final selectedTexts = messages
+                        .where((m) => _selectedIds.contains(m.id) && m.text.isNotEmpty)
+                        .map((m) => m.text)
+                        .join('\n');
+                    if (selectedTexts.isNotEmpty) {
+                      Clipboard.setData(ClipboardData(text: selectedTexts));
+                      state.showToast('متن‌ها کپی شدند', type: 'success');
+                    }
+                    setState(() {
+                      _selectionMode = false;
+                      _selectedIds.clear();
+                    });
+                  },
+            padding: const EdgeInsets.all(8),
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.copy_rounded, color: nova.textPrimary, size: 20),
+          ),
+          NovaTapButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () {
+                    final selectedMsgs = messages.where((m) => _selectedIds.contains(m.id)).toList();
+                    _showForwardSheet(selectedMsgs);
+                  },
+            padding: const EdgeInsets.all(8),
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.forward_rounded, color: nova.textPrimary, size: 20),
+          ),
+          NovaTapButton(
+            onPressed: _selectedIds.isEmpty
+                ? null
+                : () {
+                    final ids = _selectedIds.toList();
+                    setState(() {
+                      _selectionMode = false;
+                      _selectedIds.clear();
+                    });
+                    state.batchDeleteMessages(widget.chatId, ids);
+                  },
+            padding: const EdgeInsets.all(8),
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context), size: 21),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPinnedBar(AppState state, NovaColors nova, ChatThread chat) {
+    final pinned = chat.pinnedMessage!;
+    final canUnpin = !chat.isOfficialChannel &&
+        (chat.isSavedMessages || !chat.isGroup || state.currentUser?.adminLevel != null);
+
+    return GlassSurface(
+      borderRadius: BorderRadius.circular(18),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 28,
+            decoration: BoxDecoration(
+              color: nova.accent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.push_pin_rounded, size: 15, color: nova.accent),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'پیام سنجاق شده',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: nova.accent),
                 ),
-                if (mentionCandidates.isNotEmpty)
-                  Container(
-                    constraints: const BoxConstraints(maxHeight: 170),
-                    decoration: BoxDecoration(
-                      color: AppPalette.bgSecondary(context),
-                      border: Border(top: BorderSide(color: AppPalette.border(context), width: 0.5)),
-                    ),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: mentionCandidates.length,
-                      itemBuilder: (ctx, i) {
-                        final m = mentionCandidates[i];
-                        return IosTapButton(
-                          onPressed: () => _insertMention(m),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          child: Row(
-                            children: [
-                              EncryptedAvatar(avatar: m.avatar, name: m.name, size: 28),
-                              const SizedBox(width: 10),
-                              Text(m.name, style: TextStyle(fontSize: 13.5, color: AppPalette.textPrimary(ctx))),
-                              const SizedBox(width: 6),
-                              Text('@${m.username}', style: TextStyle(fontSize: 12, color: AppPalette.textSecondary(ctx))),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                if (!canWrite)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: AppPalette.glassBar(context),
-                      border: Border(top: BorderSide(color: AppPalette.border(context), width: 0.5)),
-                    ),
-                    child: Text(
-                      chat.isOfficialChannel
-                          ? 'فقط مدیران امکان ارسال پیام در کانال رسمی را دارند'
-                          : 'امکان ارسال پیام در این گفتگو وجود ندارد',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: AppPalette.textSecondary(context)),
-                    ),
-                  )
-                else
-                  _buildComposer(context, accent),
+                Text(
+                  pinned.text.isNotEmpty ? pinned.text : 'فایل یا رسانه',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: nova.textPrimary),
+                ),
               ],
             ),
+          ),
+          if (canUnpin)
+            NovaTapButton(
+              onPressed: () => state.unpinChatMessage(widget.chatId),
+              padding: const EdgeInsets.all(6),
+              borderRadius: BorderRadius.circular(999),
+              child: Icon(Icons.close_rounded, size: 17, color: nova.textSecondary),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _datePill(NovaColors nova, int timestamp) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: nova.isDark ? 0.56 : 0.44),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            formatChatDateLabel(timestamp),
+            style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildComposer(BuildContext context, Color accent) {
-    final hasText = _textCtrl.text.trim().isNotEmpty;
-    return Container(
-      decoration: BoxDecoration(
-        color: AppPalette.glassBar(context),
-        border: Border(top: BorderSide(color: AppPalette.border(context), width: 0.5)),
+  Widget _buildMessageRow(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    ChatThread chat,
+    ChatMessage msg,
+    _BubbleShape shape,
+  ) {
+    if (msg.systemType != null && msg.systemType!.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              msg.text,
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final isMine = msg.senderId == state.currentUser?.chatId;
+    final selected = _selectedIds.contains(msg.id);
+    final hasTail = shape == _BubbleShape.single || shape == _BubbleShape.last;
+    final showSenderName = chat.isGroup &&
+        !isMine &&
+        (shape == _BubbleShape.single || shape == _BubbleShape.first) &&
+        msg.senderName != null &&
+        msg.senderName!.isNotEmpty;
+    final showGroupAvatar = chat.isGroup && !isMine && hasTail;
+    final pureEmoji = _isPureEmojiMessage(msg);
+
+    final topGap = (shape == _BubbleShape.first || shape == _BubbleShape.single) ? 6.0 : 2.0;
+
+    final radius = isMine
+        ? BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: Radius.circular(shape == _BubbleShape.middle || shape == _BubbleShape.last ? 6 : 18),
+            bottomLeft: const Radius.circular(18),
+            bottomRight: Radius.circular(
+              shape == _BubbleShape.single || shape == _BubbleShape.last ? 4 : 6,
+            ),
+          )
+        : BorderRadius.only(
+            topLeft: Radius.circular(shape == _BubbleShape.middle || shape == _BubbleShape.last ? 6 : 18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(
+              shape == _BubbleShape.single || shape == _BubbleShape.last ? 4 : 6,
+            ),
+            bottomRight: const Radius.circular(18),
+          );
+
+    final bubbleColor = isMine ? nova.accent : nova.incomingBubble;
+
+    Widget bubbleContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showSenderName)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            child: Text(
+              msg.senderName!,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppPalette.senderColor(context, msg.senderId),
+              ),
+            ),
+          ),
+        if (msg.forwardedFrom != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              'فوروارد شده از ${msg.forwardedFrom!.name}',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontStyle: FontStyle.italic,
+                color: isMine ? Colors.white.withValues(alpha: 0.85) : nova.accent,
+              ),
+            ),
+          ),
+        if (msg.replyTo != null)
+          Container(
+            margin: const EdgeInsets.only(bottom: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: isMine ? Colors.white.withValues(alpha: 0.18) : nova.bgTertiary,
+              borderRadius: BorderRadius.circular(10),
+              border: Border(
+                right: BorderSide(color: isMine ? Colors.white : nova.accent, width: 3),
+              ),
+            ),
+            child: Text(
+              msg.replyTo!.text,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: isMine ? Colors.white : nova.textPrimary,
+              ),
+            ),
+          ),
+        if (msg.file != null)
+          Padding(
+            padding: EdgeInsets.only(bottom: msg.text.isNotEmpty ? 6 : 2),
+            child: _EncryptedFileBubble(
+              chatId: widget.chatId,
+              file: msg.file!,
+              isMine: isMine,
+              uploadPhase: msg.uploadPhase,
+              uploadProgress: msg.uploadProgress,
+            ),
+          ),
+        if (msg.chessInvite != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: _ChessInviteBubble(
+              invite: msg.chessInvite!,
+              isMine: isMine,
+              accent: nova.accent,
+              onOpenGame: _openChessGame,
+            ),
+          ),
+        if (msg.ticTacToe != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: _TicTacToeBubble(
+              chatId: widget.chatId,
+              messageId: msg.id,
+              game: msg.ticTacToe!,
+              currentUserId: state.currentUser?.chatId ?? '',
+              isMine: isMine,
+              onUpdated: (next) {
+                final list = state.messagesByChat[widget.chatId];
+                if (list != null) {
+                  final i = list.indexWhere((m) => m.id == msg.id);
+                  if (i != -1) {
+                    list[i] = list[i].copyWith(ticTacToe: next);
+                    state.refreshUi();
+                  }
+                }
+              },
+            ),
+          ),
+        if (msg.text.isNotEmpty)
+          Text(
+            msg.text,
+            textDirection: isLtrText(msg.text) ? TextDirection.ltr : TextDirection.rtl,
+            style: pureEmoji
+                ? TextStyle(fontSize: msg.text.characters.length == 1 ? 56 : 42, height: 1.15)
+                : TextStyle(
+                    color: isMine ? Colors.white : nova.textPrimary,
+                    fontSize: state.messageFontSize,
+                    height: 1.45,
+                  ),
+          ),
+        if (msg.reactions.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 5,
+            runSpacing: 4,
+            children: msg.reactions.map((r) {
+              final reactedByMe = r.userIds.contains(state.currentUser?.chatId);
+              return NovaTapButton(
+                onPressed: () => state.toggleReaction(widget.chatId, msg.id, r.emoji),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                borderRadius: BorderRadius.circular(999),
+                color: reactedByMe
+                    ? (isMine ? Colors.white.withValues(alpha: 0.28) : nova.accentSoft)
+                    : (isMine ? Colors.white.withValues(alpha: 0.14) : nova.bgTertiary),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(r.emoji, style: const TextStyle(fontSize: 13)),
+                    const SizedBox(width: 4),
+                    Text(
+                      toPersianDigits(r.userIds.length),
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: isMine ? Colors.white : (reactedByMe ? nova.accent : nova.textSecondary),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+        const SizedBox(height: 3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (msg.edited)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 4),
+                child: Text(
+                  'ویرایش شده',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: pureEmoji
+                        ? nova.textSecondary
+                        : (isMine ? Colors.white70 : nova.textTertiary),
+                  ),
+                ),
+              ),
+            if (chat.isOfficialChannel && msg.seenCount > 0) ...[
+              Icon(Icons.visibility_outlined, size: 12, color: isMine ? Colors.white70 : nova.textTertiary),
+              const SizedBox(width: 2),
+              Text(
+                toPersianDigits(msg.seenCount),
+                style: TextStyle(fontSize: 10.5, color: isMine ? Colors.white70 : nova.textTertiary),
+              ),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              formatChatListTime(msg.timestamp),
+              style: TextStyle(
+                fontSize: 10.5,
+                color: pureEmoji
+                    ? nova.textSecondary
+                    : (isMine ? Colors.white70 : nova.textTertiary),
+              ),
+            ),
+            if (isMine && !chat.isOfficialChannel) ...[
+              const SizedBox(width: 4),
+              TelegramCheckmark(
+                status: msg.deliveryStatus == 'sending' ? 'sending' : (msg.seen ? 'seen' : 'sent'),
+                color: pureEmoji ? nova.accent : Colors.white.withValues(alpha: 0.85),
+                size: 13.5,
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+
+    final Widget styledBubble = pureEmoji
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: bubbleContent,
+          )
+        : Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                decoration: BoxDecoration(
+                  color: bubbleColor,
+                  gradient: isMine
+                      ? LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [nova.accent, AppPalette.darken(nova.accent, 0.08)],
+                        )
+                      : null,
+                  borderRadius: radius,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: nova.isDark ? 0.25 : 0.06),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: bubbleContent,
+              ),
+              if (hasTail)
+                Positioned(
+                  bottom: 0,
+                  right: isMine ? -6 : null,
+                  left: isMine ? null : -6,
+                  child: CustomPaint(
+                    size: const Size(10, 16),
+                    painter: _BubbleTailPainter(
+                      color: isMine ? AppPalette.darken(nova.accent, 0.07) : nova.incomingBubble,
+                      isMine: isMine,
+                    ),
+                  ),
+                ),
+            ],
+          );
+
+    return SwipeToReply(
+      enabled: !_selectionMode,
+      onReply: () {
+        setState(() {
+          _editingMessage = null;
+          _replyTo = MessageReply(
+            id: msg.id,
+            senderId: msg.senderId,
+            text: msg.text.isNotEmpty ? msg.text : (msg.file?.fileName ?? 'فایل'),
+            isQuote: false,
+          );
+        });
+        _focusNode.requestFocus();
+      },
+      child: Padding(
+        padding: EdgeInsets.only(top: topGap, left: 4, right: 4),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Row(
+            mainAxisAlignment: isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (_selectionMode)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8, bottom: 8),
+                  child: Icon(
+                    selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                    color: selected ? nova.accent : nova.textTertiary,
+                    size: 22,
+                  ),
+                ),
+              if (chat.isGroup && !isMine)
+                SizedBox(
+                  width: 38,
+                  child: showGroupAvatar
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: EncryptedAvatar(
+                            avatar: null,
+                            name: msg.senderName ?? '?',
+                            size: 32,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              GestureDetector(
+                onTap: () {
+                  if (_selectionMode) {
+                    setState(() {
+                      if (selected) {
+                        _selectedIds.remove(msg.id);
+                      } else if (_selectedIds.length < 30) {
+                        _selectedIds.add(msg.id);
+                      }
+                    });
+                  } else {
+                    _showMessageMenu(msg, chat, isMine);
+                  }
+                },
+                onLongPress: () {
+                  if (!_selectionMode) {
+                    HapticFeedback.mediumImpact();
+                    setState(() {
+                      _selectionMode = true;
+                      _selectedIds.add(msg.id);
+                    });
+                  }
+                },
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: styledBubble,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+    );
+  }
+
+  Widget _buildMentionOverlay(NovaColors nova, List<AppUser> candidates) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      decoration: BoxDecoration(
+        color: nova.bgSecondary,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: nova.borderSecondary, width: 0.7),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 14),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: candidates.map((m) {
+          return ListTile(
+            dense: true,
+            leading: EncryptedAvatar(avatar: m.avatar, name: m.name, size: 32),
+            title: Text(m.name, style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w600)),
+            trailing: Text('@${m.username}', textDirection: TextDirection.ltr, style: TextStyle(color: nova.accent, fontSize: 12)),
+            onTap: () => _insertMention(m),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildComposerArea(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    ChatThread chat,
+    bool isBlocked,
+    bool isReadOnly,
+    EdgeInsets pad,
+  ) {
+    if (isBlocked) {
+      return Container(
+        padding: EdgeInsets.fromLTRB(16, 12, 16, pad.bottom + 12),
+        color: nova.bgSecondary,
+        child: Center(
+          child: Text(
+            'امکان ارسال پیام وجود ندارد',
+            style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+    }
+    if (isReadOnly) {
+      return Container(
+        padding: EdgeInsets.fromLTRB(16, 10, 16, pad.bottom + 12),
+        color: nova.bgSecondary,
+        child: NovaTapButton(
+          onPressed: () => state.toggleMuteChat(widget.chatId),
+          color: nova.accentSoft,
+          borderRadius: BorderRadius.circular(9999),
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Center(
+            child: Text(
+              chat.muted ? 'باصدا کردن اعلان‌ها' : 'بی‌صدا کردن اعلان‌ها',
+              style: TextStyle(color: nova.accent, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final hasText = _textCtrl.text.trim().isNotEmpty;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(10, 4, 10, pad.bottom + 10),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (_replyTo != null || _editingMessage != null)
-            Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppPalette.bgSecondary(context),
-                borderRadius: BorderRadius.circular(10),
-                border: Border(right: BorderSide(color: accent, width: 3)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _editingMessage != null
-                              ? 'ویرایش پیام'
-                              : (_replyTo!.isQuote ? 'نقل‌قول' : 'پاسخ'),
-                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: accent),
-                        ),
-                        Text(
-                          _editingMessage?.text ?? _replyTo?.text ?? '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12.5, color: AppPalette.textSecondary(context)),
-                        ),
-                      ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: GlassSurface(
+                borderRadius: BorderRadius.circular(18),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 3,
+                      height: 28,
+                      decoration: BoxDecoration(color: nova.accent, borderRadius: BorderRadius.circular(999)),
                     ),
-                  ),
-                  IosTapButton(
-                    onPressed: () {
-                      setState(() {
-                        _replyTo = null;
-                        if (_editingMessage != null) {
-                          _editingMessage = null;
-                          _textCtrl.clear();
-                        }
-                      });
-                    },
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(CupertinoIcons.xmark, size: 16, color: AppPalette.textSecondary(context)),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _editingMessage != null
+                                ? 'در حال ویرایش'
+                                : (_replyTo!.isQuote ? 'در حال پاسخ به نقل‌قول' : 'در حال پاسخ'),
+                            style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: nova.accent),
+                          ),
+                          Text(
+                            _editingMessage != null ? _editingMessage!.text : _replyTo!.text,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: nova.textPrimary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    NovaTapButton(
+                      onPressed: () {
+                        setState(() {
+                          _replyTo = null;
+                          if (_editingMessage != null) {
+                            _editingMessage = null;
+                            _textCtrl.clear();
+                          }
+                        });
+                      },
+                      padding: const EdgeInsets.all(6),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Icon(Icons.close_rounded, size: 18, color: nova.textSecondary),
+                    ),
+                  ],
+                ),
               ),
             ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              IosTapButton(
-                onPressed: _pickAttachment,
-                padding: const EdgeInsets.all(9),
-                backgroundColor: AppPalette.bgSecondary(context),
-                borderRadius: BorderRadius.circular(20),
-                child: Icon(CupertinoIcons.paperclip, size: 20, color: AppPalette.textSecondary(context)),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: CupertinoTextField(
-                  controller: _textCtrl,
-                  focusNode: _focusNode,
-                  placeholder: 'پیام خود را بنویسید...',
-                  minLines: 1,
-                  maxLines: 5,
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: AppPalette.bgSecondary(context),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppPalette.border(context), width: 0.6),
-                  ),
-                  onChanged: _onTextChanged,
+              GlassSurface(
+                borderRadius: BorderRadius.circular(999),
+                child: NovaTapButton(
+                  onPressed: () => _openAttachmentsSheet(chat),
+                  padding: const EdgeInsets.all(11),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Icon(Icons.attach_file_rounded, color: nova.textPrimary, size: 22),
                 ),
               ),
               const SizedBox(width: 8),
-              IosTapButton(
+              Expanded(
+                child: GlassSurface(
+                  borderRadius: BorderRadius.circular(25),
+                  child: TextField(
+                    controller: _textCtrl,
+                    focusNode: _focusNode,
+                    minLines: 1,
+                    maxLines: 5,
+                    onChanged: _onTextChanged,
+                    style: TextStyle(color: nova.textPrimary, fontSize: state.messageFontSize),
+                    decoration: InputDecoration(
+                      hintText: 'پیام...',
+                      hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14.5),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              NovaTapButton(
                 onPressed: hasText ? _sendOrSaveEdit : null,
-                disabled: !hasText,
-                padding: const EdgeInsets.all(10),
-                backgroundColor: hasText ? accent : AppPalette.bgTertiary(context),
-                borderRadius: BorderRadius.circular(22),
-                child: Icon(
-                  _editingMessage != null ? CupertinoIcons.checkmark : CupertinoIcons.arrow_up,
-                  size: 19,
-                  color: hasText ? CupertinoColors.white : AppPalette.textTertiary(context),
+                haptic: true,
+                borderRadius: BorderRadius.circular(999),
+                child: AnimatedContainer(
+                  duration: MotionCurves.fast,
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: hasText ? nova.accent : nova.glassElevated,
+                    shape: BoxShape.circle,
+                    border: hasText ? null : Border.all(color: nova.glassBorder, width: 0.7),
+                  ),
+                  child: Icon(
+                    _editingMessage != null ? Icons.check_rounded : Icons.arrow_upward_rounded,
+                    color: hasText ? Colors.white : nova.textTertiary,
+                    size: 22,
+                  ),
                 ),
               ),
             ],
@@ -1097,216 +1846,39 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       ),
     );
   }
+}
 
-  Widget _buildMessageRow(
-    BuildContext context,
-    dynamic state,
-    ChatThread chat,
-    ChatMessage msg,
-    bool isMine,
-    Color accent,
-  ) {
-    final selected = _selectedIds.contains(msg.id);
-    final bubbleBg = isMine ? accent : AppPalette.incomingBubble(context);
-    final textColor = isMine ? CupertinoColors.white : AppPalette.textPrimary(context);
-    final subColor = isMine ? const Color(0xCCFFFFFF) : AppPalette.textSecondary(context);
+class _BubbleTailPainter extends CustomPainter {
+  final Color color;
+  final bool isMine;
 
-    String senderLabel = '';
-    if (chat.isGroup && !isMine) {
-      final matched = _groupMembers.where((m) => m.chatId == msg.senderId).toList();
-      senderLabel = msg.senderName ?? (matched.isNotEmpty ? matched.first.name : '');
+  const _BubbleTailPainter({required this.color, required this.isMine});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final path = Path();
+    if (isMine) {
+      path.moveTo(0, size.height);
+      path.quadraticBezierTo(size.width * 0.55, size.height, size.width, size.height);
+      path.quadraticBezierTo(size.width * 0.35, size.height * 0.6, size.width * 0.25, 0);
+      path.lineTo(0, 0);
+      path.close();
+    } else {
+      path.moveTo(size.width, size.height);
+      path.quadraticBezierTo(size.width * 0.45, size.height, 0, size.height);
+      path.quadraticBezierTo(size.width * 0.65, size.height * 0.6, size.width * 0.75, 0);
+      path.lineTo(size.width, 0);
+      path.close();
     }
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _selectionMode
-          ? () {
-              setState(() {
-                if (selected) {
-                  _selectedIds.remove(msg.id);
-                  if (_selectedIds.isEmpty) _selectionMode = false;
-                } else {
-                  _selectedIds.add(msg.id);
-                }
-              });
-            }
-          : null,
-      onLongPress: () {
-        if (_selectionMode) return;
-        _showMessageMenu(msg, chat, isMine);
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 3),
-        padding: _selectionMode ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2) : EdgeInsets.zero,
-        decoration: _selectionMode && selected
-            ? BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(14),
-              )
-            : null,
-        child: Row(
-          mainAxisAlignment: isMine ? MainAxisAlignment.start : MainAxisAlignment.end,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (_selectionMode) ...[
-              Icon(
-                selected ? CupertinoIcons.checkmark_circle_fill : CupertinoIcons.circle,
-                size: 20,
-                color: selected ? accent : AppPalette.textTertiary(context),
-              ),
-              const SizedBox(width: 6),
-            ],
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: bubbleBg,
-                  borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(18),
-                    topRight: const Radius.circular(18),
-                    bottomLeft: Radius.circular(isMine ? 18 : 5),
-                    bottomRight: Radius.circular(isMine ? 5 : 18),
-                  ),
-                  border: isMine ? null : Border.all(color: AppPalette.border(context), width: 0.4),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (senderLabel.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 3),
-                        child: Text(
-                          senderLabel,
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: accent),
-                        ),
-                      ),
-                    if (msg.forwardedFrom != null)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(
-                          'فوروارد از ${msg.forwardedFrom!.displayName}',
-                          style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: subColor),
-                        ),
-                      ),
-                    if (msg.replyTo != null)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: isMine ? const Color(0x26FFFFFF) : AppPalette.bgPrimary(context),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border(
-                            right: BorderSide(color: isMine ? CupertinoColors.white : accent, width: 2.5),
-                          ),
-                        ),
-                        child: Text(
-                          msg.replyTo!.text,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 12, color: isMine ? CupertinoColors.white : AppPalette.textSecondary(context)),
-                        ),
-                      ),
-                    if (msg.ticTacToe != null)
-                      _TicTacToeBubble(
-                        chatId: widget.chatId,
-                        messageId: msg.id,
-                        game: msg.ticTacToe!,
-                        currentUserId: state.currentUser?.chatId ?? '',
-                        isMine: isMine,
-                        onUpdated: (next) {
-                          final list = state.messagesByChat[widget.chatId];
-                          if (list != null) {
-                            final idx = list.indexWhere((m) => m.id == msg.id);
-                            if (idx != -1) {
-                              list[idx] = list[idx].copyWith(ticTacToe: next);
-                              state.notifyListeners();
-                            }
-                          }
-                        },
-                      )
-                    else if (msg.chessInvite != null)
-                      _ChessInviteBubble(
-                        invite: msg.chessInvite!,
-                        isMine: isMine,
-                        accent: accent,
-                        onOpenGame: widget.onOpenChessGame,
-                      )
-                    else if (msg.file != null)
-                      _EncryptedFileBubble(
-                        chatId: widget.chatId,
-                        file: msg.file!,
-                        isMine: isMine,
-                        uploadPhase: msg.uploadPhase,
-                        uploadProgress: msg.uploadProgress,
-                      ),
-                    if (msg.text.isNotEmpty && msg.ticTacToe == null && msg.chessInvite == null)
-                      Padding(
-                        padding: EdgeInsets.only(top: msg.file != null ? 6 : 0),
-                        child: Text(
-                          msg.text,
-                          textDirection: isLtrText(msg.text) ? TextDirection.ltr : TextDirection.rtl,
-                          style: TextStyle(
-                            fontSize: state.messageFontSize,
-                            height: 1.4,
-                            color: textColor,
-                          ),
-                        ),
-                      ),
-                    if (msg.reactions.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 4,
-                        runSpacing: 4,
-                        children: msg.reactions.map((r) {
-                          final reactedByMe = r.userIds.contains(state.currentUser?.chatId);
-                          return IosTapButton(
-                            onPressed: () => state.toggleReaction(widget.chatId, msg.id, r.emoji),
-                            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                            backgroundColor: reactedByMe
-                                ? (isMine ? const Color(0x44FFFFFF) : accent.withValues(alpha: 0.16))
-                                : (isMine ? const Color(0x22FFFFFF) : AppPalette.bgPrimary(context)),
-                            borderRadius: BorderRadius.circular(12),
-                            child: Text(
-                              '${r.emoji} ${toPersianDigits(r.count > 0 ? r.count : r.userIds.length)}',
-                              style: TextStyle(fontSize: 11.5, color: textColor),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ],
-                    const SizedBox(height: 3),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (msg.edited) ...[
-                          Text('ویرایش شده • ', style: TextStyle(fontSize: 10, color: subColor)),
-                        ],
-                        Text(
-                          formatTimeHm(msg.timestamp),
-                          style: TextStyle(fontSize: 10.5, color: subColor),
-                        ),
-                        if (isMine) ...[
-                          const SizedBox(width: 4),
-                          Icon(
-                            msg.deliveryStatus == 'sending'
-                                ? CupertinoIcons.clock
-                                : (msg.seen ? CupertinoIcons.checkmark_alt_circle_fill : CupertinoIcons.checkmark_alt),
-                            size: 13,
-                            color: subColor,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+    canvas.drawPath(path, paint);
   }
+
+  @override
+  bool shouldRepaint(covariant _BubbleTailPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.isMine != isMine;
 }
 
 class _EncryptedFileBubble extends StatefulWidget {
@@ -1379,8 +1951,9 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
     if (!mounted) return;
     setState(() => _loading = false);
     await Navigator.of(context).push(
-      CupertinoPageRoute(
-        fullscreenDialog: true,
+      novaPageRoute(
+        fromBottom: true,
+        visualEffects: state.visualEffects,
         builder: (_) => VideoMediaViewerScreen(file: temp, title: widget.file.fileName),
       ),
     );
@@ -1398,23 +1971,22 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
     }
     final savedFile = await state.files.ensureLocalTempFile(widget.file.fileName, bytes);
     if (!mounted) return;
-    if (widget.file.mimeType.startsWith('text/') || widget.file.fileName.endsWith('.txt') || widget.file.fileName.endsWith('.json')) {
+    if (widget.file.mimeType.startsWith('text/') ||
+        widget.file.fileName.endsWith('.txt') ||
+        widget.file.fileName.endsWith('.json')) {
       final content = utf8.decode(bytes, allowMalformed: true);
-      showCupertinoDialog(
+      showDialog<void>(
         context: context,
-        builder: (ctx) => CupertinoAlertDialog(
+        builder: (ctx) => AlertDialog(
           title: Text(widget.file.fileName),
-          content: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 260),
-              child: SingleChildScrollView(
-                child: Text(content, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12)),
-              ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 260),
+            child: SingleChildScrollView(
+              child: Text(content, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12)),
             ),
           ),
           actions: [
-            CupertinoDialogAction(onPressed: () => Navigator.of(ctx).pop(), child: const Text('بستن')),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('بستن')),
           ],
         ),
       );
@@ -1426,21 +1998,21 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final accent = state.accentColorFor(context);
-    final fg = widget.isMine ? CupertinoColors.white : AppPalette.textPrimary(context);
-    final sub = widget.isMine ? const Color(0xCCFFFFFF) : AppPalette.textSecondary(context);
+    final nova = AppPalette.of(context);
+    final fg = widget.isMine ? Colors.white : nova.textPrimary;
+    final sub = widget.isMine ? Colors.white70 : nova.textSecondary;
 
     if (widget.uploadPhase != null) {
       return Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: widget.isMine ? const Color(0x26FFFFFF) : AppPalette.bgPrimary(context),
+          color: widget.isMine ? Colors.white.withValues(alpha: 0.16) : nova.bgTertiary,
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CupertinoActivityIndicator(color: fg, radius: 9),
+            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: fg)),
             const SizedBox(width: 8),
             Text(
               widget.uploadPhase == 'encrypting'
@@ -1458,8 +2030,9 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
         onTap: () {
           if (_imageBytes != null) {
             Navigator.of(context).push(
-              CupertinoPageRoute(
-                fullscreenDialog: true,
+              novaPageRoute(
+                fromBottom: true,
+                visualEffects: state.visualEffects,
                 builder: (_) => ImageMediaViewerScreen(bytes: _imageBytes!, title: widget.file.fileName),
               ),
             );
@@ -1468,7 +2041,7 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
           }
         },
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(14),
           child: _imageBytes != null
               ? ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 280, minWidth: 160),
@@ -1477,14 +2050,14 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
               : Container(
                   width: 210,
                   height: 150,
-                  color: widget.isMine ? const Color(0x22FFFFFF) : AppPalette.bgPrimary(context),
+                  color: widget.isMine ? Colors.white.withValues(alpha: 0.16) : nova.bgTertiary,
                   child: Center(
                     child: _loading
-                        ? CupertinoActivityIndicator(color: fg)
+                        ? CircularProgressIndicator(strokeWidth: 2.2, color: fg)
                         : Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(_failed ? CupertinoIcons.exclamationmark_triangle : CupertinoIcons.photo, color: fg, size: 28),
+                              Icon(_failed ? Icons.warning_amber_rounded : Icons.image_outlined, color: fg, size: 28),
                               const SizedBox(height: 6),
                               Text(_failed ? 'تلاش مجدد' : 'مشاهده تصویر', style: TextStyle(color: fg, fontSize: 12)),
                             ],
@@ -1498,11 +2071,11 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
     if (widget.file.isAudio) {
       final isThisPlaying = state.playingAudioFile?.fileId == widget.file.fileId && state.audioIsPlaying;
       final isThisLoading = state.playingAudioFile?.fileId == widget.file.fileId && state.audioLoading;
-      return IosTapButton(
+      return NovaTapButton(
         onPressed: () => state.playAudioFile(widget.chatId, widget.file),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        backgroundColor: widget.isMine ? const Color(0x24FFFFFF) : AppPalette.bgPrimary(context),
-        borderRadius: BorderRadius.circular(12),
+        color: widget.isMine ? Colors.white.withValues(alpha: 0.18) : nova.bgTertiary,
+        borderRadius: BorderRadius.circular(14),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1510,31 +2083,33 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: widget.isMine ? CupertinoColors.white : accent,
+                color: widget.isMine ? Colors.white : nova.accent,
                 shape: BoxShape.circle,
               ),
               child: isThisLoading
-                  ? CupertinoActivityIndicator(radius: 9, color: widget.isMine ? accent : CupertinoColors.white)
+                  ? Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: widget.isMine ? nova.accent : Colors.white,
+                      ),
+                    )
                   : Icon(
-                      isThisPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
-                      size: 18,
-                      color: widget.isMine ? accent : CupertinoColors.white,
+                      isThisPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                      color: widget.isMine ? nova.accent : Colors.white,
+                      size: 20,
                     ),
             ),
             const SizedBox(width: 10),
-            Flexible(
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 165),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(widget.file.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600)),
                   Text(
-                    widget.file.title?.isNotEmpty == true ? widget.file.title! : widget.file.fileName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: fg),
-                  ),
-                  Text(
-                    '${formatFileSize(widget.file.fileSize)}${widget.file.duration != null ? ' • ${formatDurationSec(widget.file.duration)}' : ''}',
-                    style: TextStyle(fontSize: 11, color: sub),
+                    '${formatFileSize(widget.file.fileSize)}${widget.file.duration != null ? ' • ${formatDurationSec(widget.file.duration!)}' : ''}',
+                    style: TextStyle(color: sub, fontSize: 11),
                   ),
                 ],
               ),
@@ -1545,24 +2120,33 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
     }
 
     if (widget.file.isVideo) {
-      return IosTapButton(
-        onPressed: _loading ? null : _openVideo,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        backgroundColor: widget.isMine ? const Color(0x24FFFFFF) : AppPalette.bgPrimary(context),
-        borderRadius: BorderRadius.circular(12),
+      return NovaTapButton(
+        onPressed: _openVideo,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        color: widget.isMine ? Colors.white.withValues(alpha: 0.18) : nova.bgTertiary,
+        borderRadius: BorderRadius.circular(14),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _loading
-                ? CupertinoActivityIndicator(color: fg)
-                : Icon(CupertinoIcons.play_rectangle_fill, size: 30, color: fg),
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(color: widget.isMine ? Colors.white : nova.accent, shape: BoxShape.circle),
+              child: _loading
+                  ? Padding(
+                      padding: const EdgeInsets.all(9),
+                      child: CircularProgressIndicator(strokeWidth: 2, color: widget.isMine ? nova.accent : Colors.white),
+                    )
+                  : Icon(Icons.play_arrow_rounded, color: widget.isMine ? nova.accent : Colors.white, size: 22),
+            ),
             const SizedBox(width: 10),
-            Flexible(
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 165),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(widget.file.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: fg)),
-                  Text(formatFileSize(widget.file.fileSize), style: TextStyle(fontSize: 11, color: sub)),
+                  Text(widget.file.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600)),
+                  Text('ویدیو • ${formatFileSize(widget.file.fileSize)}', style: TextStyle(color: sub, fontSize: 11)),
                 ],
               ),
             ),
@@ -1571,24 +2155,33 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
       );
     }
 
-    return IosTapButton(
-      onPressed: _loading ? null : _saveOrInspectFile,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      backgroundColor: widget.isMine ? const Color(0x24FFFFFF) : AppPalette.bgPrimary(context),
-      borderRadius: BorderRadius.circular(12),
+    return NovaTapButton(
+      onPressed: _saveOrInspectFile,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      color: widget.isMine ? Colors.white.withValues(alpha: 0.18) : nova.bgTertiary,
+      borderRadius: BorderRadius.circular(14),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _loading
-              ? CupertinoActivityIndicator(color: fg)
-              : Icon(CupertinoIcons.doc_fill, size: 26, color: fg),
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: widget.isMine ? Colors.white : nova.accent, borderRadius: BorderRadius.circular(10)),
+            child: _loading
+                ? Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: widget.isMine ? nova.accent : Colors.white),
+                  )
+                : Icon(Icons.insert_drive_file_rounded, color: widget.isMine ? nova.accent : Colors.white, size: 19),
+          ),
           const SizedBox(width: 10),
-          Flexible(
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 165),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(widget.file.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: fg)),
-                Text(formatFileSize(widget.file.fileSize), style: TextStyle(fontSize: 11, color: sub)),
+                Text(widget.file.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w600)),
+                Text(formatFileSize(widget.file.fileSize), style: TextStyle(color: sub, fontSize: 11)),
               ],
             ),
           ),
@@ -1613,21 +2206,22 @@ class _ChessInviteBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = isMine ? CupertinoColors.white : AppPalette.textPrimary(context);
-    final sub = isMine ? const Color(0xCCFFFFFF) : AppPalette.textSecondary(context);
+    final nova = AppPalette.of(context);
+    final fg = isMine ? Colors.white : nova.textPrimary;
+    final sub = isMine ? Colors.white70 : nova.textSecondary;
 
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: isMine ? const Color(0x22FFFFFF) : AppPalette.bgPrimary(context),
-        borderRadius: BorderRadius.circular(12),
+        color: isMine ? Colors.white.withValues(alpha: 0.14) : nova.bgTertiary,
+        borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Text('♟', style: TextStyle(fontSize: 22, color: fg)),
+              Text('♟', style: TextStyle(fontSize: 24, color: fg)),
               const SizedBox(width: 8),
               Expanded(
                 child: Column(
@@ -1637,17 +2231,14 @@ class _ChessInviteBubble extends StatelessWidget {
                       invite.shared ? 'بازی شطرنج' : 'دعوت به بازی شطرنج',
                       style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: fg),
                     ),
-                    Text(
-                      'زمان: ${toPersianDigits(invite.timeControl)}',
-                      style: TextStyle(fontSize: 12, color: sub),
-                    ),
+                    Text('زمان: ${toPersianDigits(invite.timeControl)}', style: TextStyle(fontSize: 12, color: sub)),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          IosTapButton(
+          NovaTapButton(
             onPressed: () async {
               final state = AppScope.read(context);
               if (!invite.shared && !isMine) {
@@ -1657,16 +2248,16 @@ class _ChessInviteBubble extends StatelessWidget {
               }
               onOpenGame?.call(invite.gameId);
             },
-            backgroundColor: isMine ? CupertinoColors.white : accent,
-            borderRadius: BorderRadius.circular(10),
+            color: isMine ? Colors.white : accent,
+            borderRadius: BorderRadius.circular(9999),
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Center(
               child: Text(
                 invite.shared ? 'مشاهده بازی' : (isMine ? 'ورود به میز بازی' : 'قبول دعوت و بازی'),
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: isMine ? accent : CupertinoColors.white,
+                  fontWeight: FontWeight.w700,
+                  color: isMine ? accent : Colors.white,
                 ),
               ),
             ),
@@ -1726,14 +2317,15 @@ class _TicTacToeBubbleState extends State<_TicTacToeBubble> {
   @override
   Widget build(BuildContext context) {
     final g = widget.game;
+    final nova = AppPalette.of(context);
     final isX = g.playerX == widget.currentUserId;
     final isO = g.playerO == widget.currentUserId;
     final mySymbol = isX ? 'X' : (isO ? 'O' : null);
     final canJoinAsO = g.status == 'playing' && g.playerO == null && !isX && g.turn == 'O';
     final isMyTurn = g.status == 'playing' && (mySymbol == g.turn || canJoinAsO);
 
-    final fg = widget.isMine ? CupertinoColors.white : AppPalette.textPrimary(context);
-    final sub = widget.isMine ? const Color(0xCCFFFFFF) : AppPalette.textSecondary(context);
+    final fg = widget.isMine ? Colors.white : nova.textPrimary;
+    final sub = widget.isMine ? Colors.white70 : nova.textSecondary;
 
     final turnName = g.turn == 'X' ? g.playerXName : (g.playerOName ?? 'حریف');
     final winnerName = g.winner == 'X' ? g.playerXName : (g.playerOName ?? 'حریف');
@@ -1742,14 +2334,14 @@ class _TicTacToeBubbleState extends State<_TicTacToeBubble> {
         : (isMyTurn ? 'نوبت شما (${canJoinAsO ? 'O' : mySymbol})' : 'نوبت $turnName');
 
     return SizedBox(
-      width: 210,
+      width: 204,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('⭕ بازی دوز', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: fg)),
+              Text('دوز', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: fg)),
               Text(statusText, style: TextStyle(fontSize: 11.5, color: sub)),
             ],
           ),
@@ -1759,29 +2351,29 @@ class _TicTacToeBubbleState extends State<_TicTacToeBubble> {
             physics: const NeverScrollableScrollPhysics(),
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
-              mainAxisSpacing: 6,
-              crossAxisSpacing: 6,
+              mainAxisSpacing: 5,
+              crossAxisSpacing: 5,
             ),
             itemCount: 9,
             itemBuilder: (ctx, i) {
               final cell = i < g.board.length ? g.board[i] : '';
               final isWinCell = g.winLine?.contains(i) == true;
               final cellBg = isWinCell
-                  ? const Color(0xFF34C759)
-                  : (widget.isMine ? const Color(0x28FFFFFF) : AppPalette.bgPrimary(ctx));
-              return IosTapButton(
+                  ? const Color(0xFF22C55E)
+                  : (widget.isMine ? Colors.white.withValues(alpha: 0.18) : nova.bgTertiary);
+              return NovaTapButton(
                 onPressed: (isMyTurn && cell.isEmpty && !_busy) ? () => _tapCell(i) : null,
-                backgroundColor: cellBg,
-                borderRadius: BorderRadius.circular(10),
+                color: cellBg,
+                borderRadius: BorderRadius.circular(12),
                 child: Center(
                   child: Text(
                     cell == 'X' ? '✕' : (cell == 'O' ? '◯' : ''),
                     style: TextStyle(
                       fontSize: 22,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w800,
                       color: isWinCell
-                          ? CupertinoColors.white
-                          : (cell == 'X' ? const Color(0xFFFF9F0A) : const Color(0xFF5AC8FA)),
+                          ? Colors.white
+                          : (cell == 'X' ? const Color(0xFFE11D48) : nova.accent),
                     ),
                   ),
                 ),

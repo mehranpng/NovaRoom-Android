@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local AI agent files
+AGENT.md
+.agents/
+
+# Local reference repositories
+telegram/

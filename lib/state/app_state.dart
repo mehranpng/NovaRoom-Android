@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
@@ -36,6 +36,9 @@ class AppState extends ChangeNotifier {
   String? playingAudioChatId;
   bool audioIsPlaying = false;
   bool audioLoading = false;
+  bool audioLoop = false;
+  double audioSpeed = 1.0;
+  double audioVolume = 1.0;
   Duration audioPosition = Duration.zero;
   Duration audioDuration = Duration.zero;
 
@@ -50,8 +53,14 @@ class AppState extends ChangeNotifier {
 
   AppThemeMode themeMode = AppThemeMode.system;
   String accentId = 'blue';
-  String wallpaperId = 'default';
-  double messageFontSize = 15.0;
+  AccentIntensity accentIntensity = AccentIntensity.high;
+  bool ultraDarkMode = true;
+  bool blurEffect = true;
+  bool visualEffects = true;
+  String wallpaperId = 'topography';
+  double wallpaperIntensity = 50.0;
+  double wallpaperScale = 60.0;
+  double messageFontSize = 16.0;
 
   bool notifyMessages = true;
   bool notifyChess = true;
@@ -100,16 +109,23 @@ class AppState extends ChangeNotifier {
   }
 
   Color get accentColor {
-    final preset = AppPalette.accentById(accentId);
     final brightness = WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final dark = themeMode == AppThemeMode.dark ||
         (themeMode == AppThemeMode.system && brightness == Brightness.dark);
-    return dark ? preset.darkColor : preset.color;
+    return AppPalette.resolveAccent(
+      accentId: accentId,
+      isDark: dark,
+      intensity: accentIntensity,
+    );
   }
 
   Color accentColorFor(BuildContext context) {
-    final preset = AppPalette.accentById(accentId);
-    return CupertinoTheme.brightnessOf(context) == Brightness.dark ? preset.darkColor : preset.color;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AppPalette.resolveAccent(
+      accentId: accentId,
+      isDark: dark,
+      intensity: accentIntensity,
+    );
   }
 
   void _bindE2eeFetchers() {
@@ -422,8 +438,18 @@ class AppState extends ChangeNotifier {
         ? AppThemeMode.dark
         : (t == 'light' ? AppThemeMode.light : AppThemeMode.system);
     accentId = prefs.getString('novaroom_accent_id') ?? 'blue';
-    wallpaperId = prefs.getString('novaroom_wallpaper_id') ?? 'default';
-    messageFontSize = prefs.getDouble('novaroom_message_font_size') ?? 15.0;
+    final ai = prefs.getString('novaroom_accent_intensity') ?? 'high';
+    accentIntensity = ai == 'low'
+        ? AccentIntensity.low
+        : (ai == 'medium' ? AccentIntensity.medium : AccentIntensity.high);
+    ultraDarkMode = prefs.getBool('novaroom_ultra_dark') ?? true;
+    blurEffect = prefs.getBool('novaroom_blur_effect') ?? true;
+    visualEffects = prefs.getBool('novaroom_visual_effects') ?? true;
+    final rawWallpaper = prefs.getString('novaroom_wallpaper_id') ?? 'topography';
+    wallpaperId = AppPalette.wallpaperById(rawWallpaper).id;
+    wallpaperIntensity = (prefs.getDouble('novaroom_wallpaper_intensity') ?? 50.0).clamp(0.0, 100.0);
+    wallpaperScale = (prefs.getDouble('novaroom_wallpaper_scale') ?? 60.0).clamp(50.0, 200.0);
+    messageFontSize = (prefs.getDouble('novaroom_message_font_size') ?? 16.0).clamp(12.0, 20.0);
   }
 
   Future<void> setThemeMode(AppThemeMode mode) async {
@@ -440,6 +466,34 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setAccentIntensity(AccentIntensity intensity) async {
+    accentIntensity = intensity;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_accent_intensity', intensity.name);
+    notifyListeners();
+  }
+
+  Future<void> setUltraDarkMode(bool enabled) async {
+    ultraDarkMode = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_ultra_dark', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setBlurEffect(bool enabled) async {
+    blurEffect = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_blur_effect', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setVisualEffects(bool enabled) async {
+    visualEffects = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_visual_effects', enabled);
+    notifyListeners();
+  }
+
   Future<void> setWallpaperId(String id) async {
     wallpaperId = id;
     final prefs = await SharedPreferences.getInstance();
@@ -447,8 +501,22 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setWallpaperIntensity(double value) async {
+    wallpaperIntensity = value.clamp(0.0, 100.0);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('novaroom_wallpaper_intensity', wallpaperIntensity);
+    notifyListeners();
+  }
+
+  Future<void> setWallpaperScale(double value) async {
+    wallpaperScale = value.clamp(50.0, 200.0);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('novaroom_wallpaper_scale', wallpaperScale);
+    notifyListeners();
+  }
+
   Future<void> setMessageFontSize(double size) async {
-    messageFontSize = size.clamp(12.0, 22.0);
+    messageFontSize = size.clamp(12.0, 20.0);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('novaroom_message_font_size', messageFontSize);
     notifyListeners();
@@ -476,6 +544,10 @@ class AppState extends ChangeNotifier {
   void dismissToast() {
     _toastTimer?.cancel();
     currentToast = null;
+    notifyListeners();
+  }
+
+  void refreshUi() {
     notifyListeners();
   }
 
@@ -1577,6 +1649,9 @@ class AppState extends ChangeNotifier {
       }
       final tempFile = await files.ensureLocalTempFile(file.fileName, bytes);
       await audioPlayer.stop();
+      await audioPlayer.setReleaseMode(audioLoop ? ReleaseMode.loop : ReleaseMode.release);
+      await audioPlayer.setPlaybackRate(audioSpeed);
+      await audioPlayer.setVolume(audioVolume);
       await audioPlayer.play(DeviceFileSource(tempFile.path));
     } catch (_) {
       showToast('خطا در پخش صوت', type: 'error');
@@ -1585,6 +1660,39 @@ class AppState extends ChangeNotifier {
       audioLoading = false;
       notifyListeners();
     }
+  }
+
+  Future<void> toggleAudioPlayPause() async {
+    if (playingAudioFile == null) return;
+    if (audioIsPlaying) {
+      await audioPlayer.pause();
+    } else {
+      await audioPlayer.resume();
+    }
+  }
+
+  Future<void> setAudioSpeed(double speed) async {
+    audioSpeed = speed;
+    try {
+      await audioPlayer.setPlaybackRate(speed);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> setAudioLoop(bool loop) async {
+    audioLoop = loop;
+    try {
+      await audioPlayer.setReleaseMode(loop ? ReleaseMode.loop : ReleaseMode.release);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> setAudioVolume(double volume) async {
+    audioVolume = volume.clamp(0.0, 1.0);
+    try {
+      await audioPlayer.setVolume(audioVolume);
+    } catch (_) {}
+    notifyListeners();
   }
 
   Future<void> stopAudio() async {

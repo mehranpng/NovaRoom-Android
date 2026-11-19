@@ -1,13 +1,14 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/models.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/encrypted_avatar.dart';
-import '../widgets/ios_tap_button.dart';
+import '../widgets/nova_icons.dart';
+import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
 
 class NewChatScreen extends StatefulWidget {
@@ -162,50 +163,51 @@ class _NewChatScreenState extends State<NewChatScreen> {
 
   void _showJoinPreviewSheet(GroupPreview preview, String fallbackCode) {
     final state = AppScope.read(context);
-    final accent = state.accentColorFor(context);
-    showCupertinoModalPopup(
+    final nova = AppPalette.of(context);
+    showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        decoration: BoxDecoration(
-          color: AppPalette.bgSecondary(ctx),
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: SafeArea(
-          top: false,
+      backgroundColor: nova.bgSecondary,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               EncryptedAvatar(
                 avatar: preview.avatar,
                 name: preview.name,
-                size: 72,
+                size: 78,
                 isGroup: true,
               ),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    preview.name,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: AppPalette.textPrimary(ctx),
+                  Flexible(
+                    child: Text(
+                      preview.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        color: nova.textPrimary,
+                      ),
                     ),
                   ),
                   if (preview.verified) ...[
                     const SizedBox(width: 6),
-                    const VerifiedBadgeIcon(size: 18),
+                    const VerifiedBadge(size: 18),
                   ],
                 ],
               ),
               const SizedBox(height: 6),
               Text(
-                '${toPersianDigits(preview.totalMembers)} عضو • ${toPersianDigits(preview.onlineMembers)} آنلاین',
-                style: TextStyle(fontSize: 13, color: AppPalette.textSecondary(ctx)),
+                '${toPersianDigits(preview.onlineMembers)} آنلاین • ${toPersianDigits(preview.totalMembers)} عضو',
+                style: TextStyle(fontSize: 13.5, color: nova.textSecondary),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
               if (preview.isBanned)
                 Text(
                   'امکان عضویت شما در این گروه وجود ندارد',
@@ -214,25 +216,28 @@ class _NewChatScreenState extends State<NewChatScreen> {
               else if (preview.membershipClosed)
                 Text(
                   'عضویت جدید در این گروه بسته شده است',
-                  style: TextStyle(color: AppPalette.textSecondary(ctx), fontSize: 14),
+                  style: TextStyle(color: nova.textSecondary, fontSize: 14),
                 )
               else
                 Row(
                   children: [
                     Expanded(
-                      child: IosTapButton(
+                      child: NovaTapButton(
                         onPressed: () => Navigator.of(ctx).pop(),
-                        backgroundColor: AppPalette.bgTertiary(ctx),
-                        borderRadius: BorderRadius.circular(14),
+                        color: nova.bgTertiary,
+                        borderRadius: BorderRadius.circular(9999),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         child: Center(
-                          child: Text('انصراف', style: TextStyle(color: AppPalette.textPrimary(ctx))),
+                          child: Text(
+                            'انصراف',
+                            style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w600),
+                          ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: IosTapButton(
+                      child: NovaTapButton(
                         onPressed: () async {
                           Navigator.of(ctx).pop();
                           final cid = await state.joinGroup(preview.inviteCode ?? fallbackCode);
@@ -240,13 +245,13 @@ class _NewChatScreenState extends State<NewChatScreen> {
                             Navigator.of(context).pop(cid);
                           }
                         },
-                        backgroundColor: accent,
-                        borderRadius: BorderRadius.circular(14),
+                        color: nova.accent,
+                        borderRadius: BorderRadius.circular(9999),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         child: const Center(
                           child: Text(
                             'عضویت در گروه',
-                            style: TextStyle(color: CupertinoColors.white, fontWeight: FontWeight.w600),
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                           ),
                         ),
                       ),
@@ -260,53 +265,99 @@ class _NewChatScreenState extends State<NewChatScreen> {
     );
   }
 
+  InputDecoration _pillInput(NovaColors nova, String hint, {Widget? prefix}) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14),
+      prefixIcon: prefix,
+      filled: true,
+      fillColor: nova.inputBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(9999),
+        borderSide: BorderSide(color: nova.borderSecondary, width: 0.7),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(9999),
+        borderSide: BorderSide(color: nova.borderPrimary, width: 0.7),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(9999),
+        borderSide: BorderSide(color: nova.accent, width: 1.4),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final accent = state.accentColorFor(context);
+    final nova = AppPalette.of(context);
     final groupLimit = state.currentUser?.adminLevel != null ? 30 : 2;
 
-    return CupertinoPageScaffold(
-      backgroundColor: AppPalette.bgPrimary(context),
-      navigationBar: CupertinoNavigationBar(
-        backgroundColor: AppPalette.glassBar(context),
-        middle: const Text('گفتگو یا گروه جدید'),
-        leading: IosTapButton(
-          onPressed: () => Navigator.of(context).pop(),
-          padding: const EdgeInsets.all(6),
-          child: Icon(CupertinoIcons.chevron_right, color: accent, size: 22),
-        ),
-      ),
-      child: SafeArea(
-        child: ScreenTransitionWrapper(
+    return Scaffold(
+      backgroundColor: nova.bgPrimary,
+      body: ScreenTransitionWrapper(
+        child: SafeArea(
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: CupertinoSlidingSegmentedControl<String>(
-                    groupValue: _mode,
-                    children: const {
-                      'chat': Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('چت خصوصی', style: TextStyle(fontSize: 13)),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                child: Row(
+                  children: [
+                    GlassSurface(
+                      borderRadius: BorderRadius.circular(999),
+                      child: NovaTapButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        padding: const EdgeInsets.all(10),
+                        borderRadius: BorderRadius.circular(999),
+                        child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
                       ),
-                      'group': Padding(
-                        padding: EdgeInsets.symmetric(vertical: 7),
-                        child: Text('گروه', style: TextStyle(fontSize: 13)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GlassSurface(
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: Center(
+                          child: Text(
+                            _mode == 'chat' ? 'گفتگوی جدید' : 'ساخت یا عضویت در گروه',
+                            style: TextStyle(
+                              color: nova.textPrimary,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                       ),
-                    },
-                    onValueChanged: (v) {
-                      if (v != null) setState(() => _mode = v);
-                    },
+                    ),
+                    const SizedBox(width: 52),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: nova.bgTertiary,
+                    borderRadius: BorderRadius.circular(9999),
+                  ),
+                  child: Row(
+                    children: [
+                      _modeTab(nova, 'chat', 'چت خصوصی'),
+                      _modeTab(nova, 'group', 'گروه'),
+                    ],
                   ),
                 ),
               ),
               Expanded(
-                child: _mode == 'chat'
-                    ? _buildDirectSearch(context, state, accent)
-                    : _buildGroupTab(context, state, accent, groupLimit),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  switchInCurve: MotionCurves.standard,
+                  child: _mode == 'chat'
+                      ? _buildDirectSearch(context, state, nova)
+                      : _buildGroupTab(context, state, nova, groupLimit),
+                ),
               ),
             ],
           ),
@@ -315,27 +366,68 @@ class _NewChatScreenState extends State<NewChatScreen> {
     );
   }
 
-  Widget _buildDirectSearch(BuildContext context, dynamic state, Color accent) {
+  Widget _modeTab(NovaColors nova, String id, String label) {
+    final active = _mode == id;
+    return Expanded(
+      child: NovaTapButton(
+        onPressed: () => setState(() => _mode = id),
+        borderRadius: BorderRadius.circular(9999),
+        child: AnimatedContainer(
+          duration: MotionCurves.fast,
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? nova.bgSecondary : Colors.transparent,
+            borderRadius: BorderRadius.circular(9999),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: nova.isDark ? 0.3 : 0.08),
+                      blurRadius: 8,
+                    ),
+                  ]
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+              color: active ? nova.accent : nova.textSecondary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDirectSearch(BuildContext context, dynamic state, NovaColors nova) {
     return Column(
+      key: const ValueKey('direct'),
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: CupertinoSearchTextField(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: TextField(
             controller: _searchCtrl,
-            placeholder: 'جستجو با @نام_کاربری (حداقل ۳ حرف)',
             onChanged: _onSearchChanged,
+            textDirection: TextDirection.ltr,
+            decoration: _pillInput(
+              nova,
+              'جستجو با نام کاربری...',
+              prefix: Icon(Icons.search_rounded, color: nova.textSecondary, size: 20),
+            ),
           ),
         ),
         Expanded(
           child: _searchingUsers
-              ? const Center(child: CupertinoActivityIndicator())
+              ? Center(child: CircularProgressIndicator(color: nova.accent))
               : _searchResults.isEmpty
                   ? Center(
                       child: Text(
                         _searchCtrl.text.trim().length < 3
-                            ? 'نام کاربری شخص مورد نظر را وارد کنید'
+                            ? 'حداقل ۳ کاراکتر از نام کاربری را وارد کنید'
                             : 'کاربری یافت نشد',
-                        style: TextStyle(color: AppPalette.textSecondary(context), fontSize: 14),
+                        style: TextStyle(color: nova.textSecondary, fontSize: 14),
                       ),
                     )
                   : ListView.separated(
@@ -344,7 +436,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (ctx, i) {
                         final user = _searchResults[i];
-                        return IosTapButton(
+                        return NovaTapButton(
                           onPressed: () async {
                             final nav = Navigator.of(context);
                             final cid = await state.openDirectChatWithUser(user);
@@ -353,9 +445,8 @@ class _NewChatScreenState extends State<NewChatScreen> {
                             }
                           },
                           padding: const EdgeInsets.all(12),
-                          backgroundColor: AppPalette.bgSecondary(ctx),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(color: AppPalette.border(ctx), width: 0.5),
+                          color: nova.bgSecondary,
+                          borderRadius: BorderRadius.circular(18),
                           child: Row(
                             children: [
                               EncryptedAvatar(
@@ -380,13 +471,13 @@ class _NewChatScreenState extends State<NewChatScreen> {
                                             style: TextStyle(
                                               fontSize: 15,
                                               fontWeight: FontWeight.w600,
-                                              color: AppPalette.textPrimary(ctx),
+                                              color: nova.textPrimary,
                                             ),
                                           ),
                                         ),
                                         if (user.verified) ...[
                                           const SizedBox(width: 4),
-                                          const VerifiedBadgeIcon(size: 15),
+                                          const VerifiedBadge(size: 14),
                                         ],
                                       ],
                                     ),
@@ -394,15 +485,12 @@ class _NewChatScreenState extends State<NewChatScreen> {
                                     Text(
                                       '@${user.username}',
                                       textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: AppPalette.textSecondary(ctx),
-                                      ),
+                                      style: TextStyle(fontSize: 13, color: nova.textSecondary),
                                     ),
                                   ],
                                 ),
                               ),
-                              Icon(CupertinoIcons.chevron_back, size: 18, color: AppPalette.textTertiary(ctx)),
+                              Icon(Icons.chevron_left_rounded, size: 20, color: nova.textTertiary),
                             ],
                           ),
                         );
@@ -413,16 +501,19 @@ class _NewChatScreenState extends State<NewChatScreen> {
     );
   }
 
-  Widget _buildGroupTab(BuildContext context, dynamic state, Color accent, int groupLimit) {
+  Widget _buildGroupTab(BuildContext context, dynamic state, NovaColors nova, int groupLimit) {
+    final limitReached = _ownedGroups.length >= groupLimit;
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      key: const ValueKey('group'),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
       children: [
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppPalette.bgSecondary(context),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppPalette.border(context), width: 0.5),
+            color: nova.bgSecondary,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: nova.borderPrimary, width: 0.7),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -432,92 +523,87 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 children: [
                   Text(
                     'ساخت گروه جدید',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppPalette.textPrimary(context)),
+                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: nova.textPrimary),
                   ),
                   Text(
-                    'سقف: ${toPersianDigits(_ownedGroups.length)}/${toPersianDigits(groupLimit)}',
-                    style: TextStyle(fontSize: 12, color: AppPalette.textSecondary(context)),
+                    '${toPersianDigits(_ownedGroups.length)} / ${toPersianDigits(groupLimit)}',
+                    style: TextStyle(fontSize: 12.5, color: nova.textSecondary),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-              CupertinoTextField(
+              TextField(
                 controller: _groupNameCtrl,
-                placeholder: 'نام گروه (حداقل ۳ کاراکتر)',
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                decoration: BoxDecoration(
-                  color: AppPalette.bgPrimary(context),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppPalette.border(context), width: 0.6),
-                ),
+                enabled: !limitReached,
+                decoration: _pillInput(nova, 'نام گروه (حداقل ۳ کاراکتر)'),
               ),
               if (_groupError.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(_groupError, style: TextStyle(color: AppPalette.danger(context), fontSize: 12)),
+                Text(_groupError, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
               ],
               const SizedBox(height: 12),
-              IosTapButton(
-                onPressed: _creatingGroup ? null : _handleCreateGroup,
-                disabled: _creatingGroup,
-                backgroundColor: accent,
-                borderRadius: BorderRadius.circular(12),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+              NovaTapButton(
+                onPressed: (_creatingGroup || limitReached) ? null : _handleCreateGroup,
+                color: nova.accent,
+                borderRadius: BorderRadius.circular(9999),
+                padding: const EdgeInsets.symmetric(vertical: 13),
                 child: Center(
                   child: _creatingGroup
-                      ? const CupertinoActivityIndicator(color: CupertinoColors.white)
-                      : const Text(
-                          'ایجاد گروه',
-                          style: TextStyle(color: CupertinoColors.white, fontWeight: FontWeight.w600),
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(
+                          limitReached ? 'سقف تعداد گروه پر شده' : 'ساخت گروه',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                         ),
                 ),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppPalette.bgSecondary(context),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: AppPalette.border(context), width: 0.5),
+            color: nova.bgSecondary,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: nova.borderPrimary, width: 0.7),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'عضویت با لینک یا کد دعوت',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppPalette.textPrimary(context)),
+                'عضویت با لینک دعوت',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: nova.textPrimary),
               ),
               const SizedBox(height: 12),
-              CupertinoTextField(
+              TextField(
                 controller: _inviteCtrl,
-                placeholder: 'novaroom://group/... یا کد دعوت',
                 textDirection: TextDirection.ltr,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                decoration: BoxDecoration(
-                  color: AppPalette.bgPrimary(context),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppPalette.border(context), width: 0.6),
-                ),
+                decoration: _pillInput(nova, 'novaroom://group/... یا کد دعوت'),
               ),
               if (_joinError.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(_joinError, style: TextStyle(color: AppPalette.danger(context), fontSize: 12)),
+                Text(_joinError, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
               ],
               const SizedBox(height: 12),
-              IosTapButton(
+              NovaTapButton(
                 onPressed: _joiningGroup ? null : _handlePreviewAndJoin,
-                disabled: _joiningGroup,
-                backgroundColor: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(12),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                color: nova.accentSoft,
+                borderRadius: BorderRadius.circular(9999),
+                padding: const EdgeInsets.symmetric(vertical: 13),
                 child: Center(
                   child: _joiningGroup
-                      ? CupertinoActivityIndicator(color: accent)
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: nova.accent),
+                        )
                       : Text(
                           'بررسی و عضویت',
-                          style: TextStyle(color: accent, fontWeight: FontWeight.w600),
+                          style: TextStyle(color: nova.accent, fontWeight: FontWeight.w700),
                         ),
                 ),
               ),
@@ -525,23 +611,26 @@ class _NewChatScreenState extends State<NewChatScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        Text(
-          'گروه‌های ساخته شده توسط شما',
-          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppPalette.textSecondary(context)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            'گروه‌های ساخته شده توسط شما',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: nova.textSecondary),
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         if (_loadingOwnedGroups)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CupertinoActivityIndicator()),
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Center(child: CircularProgressIndicator(color: nova.accent)),
           )
         else if (_ownedGroups.isEmpty)
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             child: Text(
               'هنوز گروهی نساخته‌اید',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppPalette.textTertiary(context), fontSize: 13),
+              style: TextStyle(color: nova.textTertiary, fontSize: 13.5),
             ),
           )
         else
@@ -551,19 +640,18 @@ class _NewChatScreenState extends State<NewChatScreen> {
             final link = (g['inviteLink'] ?? '').toString();
             return Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: IosTapButton(
+              child: NovaTapButton(
                 onPressed: () async {
                   final nav = Navigator.of(context);
                   await state.openChat(gId);
                   if (mounted) nav.pop(gId);
                 },
                 padding: const EdgeInsets.all(12),
-                backgroundColor: AppPalette.bgSecondary(context),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppPalette.border(context), width: 0.5),
+                color: nova.bgSecondary,
+                borderRadius: BorderRadius.circular(18),
                 child: Row(
                   children: [
-                    EncryptedAvatar(name: gName, size: 42, isGroup: true),
+                    EncryptedAvatar(name: gName, size: 44, isGroup: true),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
@@ -571,20 +659,21 @@ class _NewChatScreenState extends State<NewChatScreen> {
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: AppPalette.textPrimary(context),
+                          color: nova.textPrimary,
                         ),
                       ),
                     ),
-                    IosTapButton(
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: link));
-                        state.showToast('لینک دعوت کپی شد', type: 'success');
-                      },
-                      padding: const EdgeInsets.all(8),
-                      backgroundColor: accent.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Icon(CupertinoIcons.doc_on_doc, size: 16, color: accent),
-                    ),
+                    if (link.isNotEmpty)
+                      NovaTapButton(
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(text: link));
+                          state.showToast('لینک دعوت کپی شد', type: 'success');
+                        },
+                        padding: const EdgeInsets.all(8),
+                        color: nova.accentSoft,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Icon(Icons.copy_rounded, size: 17, color: nova.accent),
+                      ),
                   ],
                 ),
               ),

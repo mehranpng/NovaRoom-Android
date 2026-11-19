@@ -160,3 +160,23 @@ String formatDeletionRemaining(int scheduledForMs, int nowMs) {
   }
   return toPersianDigits('${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}');
 }
+
+bool isSameJalaliDay(int aMs, int bMs) {
+  final a = toTehranTime(aMs);
+  final b = toTehranTime(bMs);
+  return a.year == b.year && a.month == b.month && a.day == b.day;
+}
+
+String formatChatListTime(int timestampMs) {
+  if (timestampMs <= 0) return '';
+  final now = toTehranTime(DateTime.now().millisecondsSinceEpoch);
+  final dt = toTehranTime(timestampMs);
+  if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
+    return formatTimeHm(timestampMs);
+  }
+  final yesterday = now.subtract(const Duration(days: 1));
+  if (dt.year == yesterday.year && dt.month == yesterday.month && dt.day == yesterday.day) {
+    return 'دیروز';
+  }
+  return formatJalaliDate(timestampMs);
+}

@@ -1,9 +1,10 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
-import '../widgets/ios_tap_button.dart';
+import '../widgets/nova_icons.dart';
+import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
 
 enum _AuthMode { login, register, resetPassword }
@@ -307,60 +308,37 @@ class _AuthScreenState extends State<AuthScreen> {
   void _showServerSettingsDialog() {
     final state = AppScope.read(context);
     final ctrl = TextEditingController(text: state.api.baseUrl);
-    showCupertinoDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => CupertinoAlertDialog(
-        title: const Text('آدرس سرور بک‌اند'),
-        content: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Column(
-            children: [
-              const Text(
-                'آدرس سرور خود را وارد کنید (مثلاً https://domain.com/api یا http://10.0.2.2:8000)',
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              CupertinoTextField(
-                controller: ctrl,
-                textDirection: TextDirection.ltr,
-                placeholder: 'https://...',
-                keyboardType: TextInputType.url,
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  IosTapButton(
-                    onPressed: () => ctrl.text = 'http://10.0.2.2:8000',
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    backgroundColor: AppPalette.bgTertiary(ctx),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const Text('Emulator 10.0.2.2', style: TextStyle(fontSize: 11)),
-                  ),
-                  IosTapButton(
-                    onPressed: () => ctrl.text = 'http://127.0.0.1:8000',
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    backgroundColor: AppPalette.bgTertiary(ctx),
-                    borderRadius: BorderRadius.circular(8),
-                    child: const Text('127.0.0.1:8000', style: TextStyle(fontSize: 11)),
-                  ),
-                ],
-              ),
-            ],
+      builder: (ctx) => AlertDialog(
+        title: const Text('آدرس سرور'),
+        content: TextField(
+          controller: ctrl,
+          textDirection: TextDirection.ltr,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+            hintText: 'https://novaroom.ir',
+            filled: true,
+            fillColor: AppPalette.of(context).inputBg,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(16),
+              borderSide: BorderSide.none,
+            ),
           ),
         ),
         actions: [
-          CupertinoDialogAction(
+          TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('انصراف'),
           ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
+          FilledButton(
             onPressed: () async {
-              await state.setServerBaseUrl(ctrl.text);
+              final url = ctrl.text.trim();
+              if (url.isNotEmpty) {
+                await state.setServerBaseUrl(url);
+                state.showToast('آدرس سرور به‌روزرسانی شد', type: 'success');
+              }
               if (ctx.mounted) Navigator.of(ctx).pop();
-              state.showToast('آدرس سرور ذخیره شد', type: 'success');
             },
             child: const Text('ذخیره'),
           ),
@@ -369,486 +347,475 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  void _cycleThemeMode() {
+    final state = AppScope.read(context);
+    final next = switch (state.themeMode) {
+      AppThemeMode.system => AppThemeMode.light,
+      AppThemeMode.light => AppThemeMode.dark,
+      AppThemeMode.dark => AppThemeMode.system,
+    };
+    state.setThemeMode(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final accent = state.accentColorFor(context);
+    final nova = AppPalette.of(context);
 
-    return CupertinoPageScaffold(
-      backgroundColor: AppPalette.bgPrimary(context),
-      child: SafeArea(
-        child: Stack(
-          children: [
-            Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: ScreenTransitionWrapper(
-                    key: ValueKey(_mode),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          margin: const EdgeInsets.only(bottom: 16),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.14),
-                            shape: BoxShape.circle,
+    final bgColors = nova.isDark
+        ? const [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF0B0F19)]
+        : [
+            nova.accent.withValues(alpha: 0.14),
+            nova.accent.withValues(alpha: 0.24),
+            nova.bgPrimary,
+          ];
+
+    final themeIcon = switch (state.themeMode) {
+      AppThemeMode.system => Icons.brightness_auto_rounded,
+      AppThemeMode.light => Icons.light_mode_rounded,
+      AppThemeMode.dark => Icons.dark_mode_rounded,
+    };
+
+    return Scaffold(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: bgColors,
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: GlassSurface(
+                  borderRadius: BorderRadius.circular(28),
+                  padding: const EdgeInsets.fromLTRB(26, 20, 26, 28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: nova.isDark ? 0.5 : 0.12),
+                      blurRadius: 32,
+                      offset: const Offset(0, 14),
+                    ),
+                  ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          NovaTapButton(
+                            onPressed: _showServerSettingsDialog,
+                            padding: const EdgeInsets.all(9),
+                            borderRadius: BorderRadius.circular(999),
+                            color: nova.bgTertiary.withValues(alpha: 0.7),
+                            child: Icon(Icons.dns_rounded, size: 19, color: nova.textSecondary),
                           ),
-                          child: Icon(
-                            CupertinoIcons.chat_bubble_2_fill,
-                            size: 36,
-                            color: accent,
-                          ),
-                        ),
-                        Text(
-                          'نواروم',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                            color: AppPalette.textPrimary(context),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _mode == _AuthMode.login
-                              ? 'برای ادامه وارد حساب کاربری خود شوید'
-                              : (_mode == _AuthMode.register
-                                  ? 'ثبت‌نام با لینک دعوت اختصاصی'
-                                  : 'تغییر رمز عبور با لینک بازیابی'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: AppPalette.textSecondary(context),
-                          ),
-                        ),
-                        const SizedBox(height: 20),
-                        CupertinoSlidingSegmentedControl<_AuthMode>(
-                          groupValue: _mode,
-                          children: const {
-                            _AuthMode.login: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              child: Text('ورود', style: TextStyle(fontSize: 13)),
+                          NovaTapButton(
+                            onPressed: _cycleThemeMode,
+                            padding: const EdgeInsets.all(9),
+                            borderRadius: BorderRadius.circular(999),
+                            color: nova.bgTertiary.withValues(alpha: 0.7),
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 220),
+                              child: Icon(
+                                themeIcon,
+                                key: ValueKey(state.themeMode),
+                                size: 19,
+                                color: nova.textPrimary,
+                              ),
                             ),
-                            _AuthMode.register: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              child: Text('ثبت‌نام', style: TextStyle(fontSize: 13)),
-                            ),
-                            _AuthMode.resetPassword: Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                              child: Text('بازیابی رمز', style: TextStyle(fontSize: 13)),
-                            ),
-                          },
-                          onValueChanged: (val) {
-                            if (val == null) return;
-                            setState(() {
-                              _mode = val;
-                              _error = '';
-                              _resetDone = false;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 22),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: AppPalette.bgSecondary(context),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: AppPalette.border(context), width: 0.5),
                           ),
-                          child: _mode == _AuthMode.login
-                              ? _buildLoginForm(context, accent)
-                              : (_mode == _AuthMode.register
-                                  ? _buildRegisterForm(context, accent)
-                                  : _buildResetForm(context, accent)),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Center(
+                        child: NovaLogoIcon(size: 56, color: nova.textPrimary),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        'نواروم',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: nova.textPrimary,
                         ),
-                        const SizedBox(height: 16),
-                        IosTapButton(
-                          onPressed: _showServerSettingsDialog,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          backgroundColor: AppPalette.bgSecondary(context),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppPalette.border(context), width: 0.5),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(CupertinoIcons.globe, size: 16, color: accent),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  'سرور: ${state.api.baseUrl}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textDirection: TextDirection.ltr,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppPalette.textSecondary(context),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        switch (_mode) {
+                          _AuthMode.login => 'برای ادامه وارد شوید',
+                          _AuthMode.register => 'ساخت حساب کاربری جدید',
+                          _AuthMode.resetPassword => 'بازیابی رمز عبور',
+                        },
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: nova.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      AnimatedSize(
+                        duration: MotionCurves.standardDuration,
+                        curve: MotionCurves.standard,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          child: _error.isEmpty
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  key: ValueKey(_error),
+                                  padding: const EdgeInsets.only(bottom: 14),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: AppPalette.danger(context).withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: AppPalette.danger(context).withValues(alpha: 0.3),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      _error,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: AppPalette.danger(context),
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
                         ),
-                      ],
-                    ),
+                      ),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 240),
+                        switchInCurve: MotionCurves.standard,
+                        child: switch (_mode) {
+                          _AuthMode.login => _buildLoginForm(nova),
+                          _AuthMode.register => _buildRegisterForm(nova),
+                          _AuthMode.resetPassword => _buildResetForm(nova),
+                        },
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-            Positioned(
-              top: 12,
-              left: 16,
-              child: IosTapButton(
-                onPressed: () {
-                  final next = state.themeMode == AppThemeMode.dark
-                      ? AppThemeMode.light
-                      : (state.themeMode == AppThemeMode.light
-                          ? AppThemeMode.system
-                          : AppThemeMode.dark);
-                  state.setThemeMode(next);
-                },
-                padding: const EdgeInsets.all(10),
-                backgroundColor: AppPalette.bgSecondary(context),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppPalette.border(context), width: 0.5),
-                child: Icon(
-                  state.themeMode == AppThemeMode.dark
-                      ? CupertinoIcons.moon_fill
-                      : (state.themeMode == AppThemeMode.light
-                          ? CupertinoIcons.sun_max_fill
-                          : CupertinoIcons.circle_lefthalf_fill),
-                  size: 18,
-                  color: AppPalette.textPrimary(context),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildLoginForm(BuildContext context, Color accent) {
+  InputDecoration _pillDecoration(NovaColors nova, String hint, {Widget? suffix, TextDirection? hintDir}) {
+    return InputDecoration(
+      hintText: hint,
+      hintTextDirection: hintDir,
+      hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14),
+      filled: true,
+      fillColor: nova.inputBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      suffixIcon: suffix,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(9999),
+        borderSide: BorderSide(color: nova.borderSecondary, width: 0.8),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(9999),
+        borderSide: BorderSide(color: nova.borderPrimary, width: 0.8),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(9999),
+        borderSide: BorderSide(color: nova.accent, width: 1.5),
+      ),
+    );
+  }
+
+  Widget _primaryPillButton({
+    required NovaColors nova,
+    required String label,
+    required VoidCallback? onPressed,
+  }) {
+    return NovaTapButton(
+      onPressed: _loading ? null : onPressed,
+      borderRadius: BorderRadius.circular(9999),
+      child: Container(
+        height: 50,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(9999),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [nova.accent, AppPalette.darken(nova.accent, 0.1)],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: nova.accent.withValues(alpha: 0.34),
+              blurRadius: 16,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        alignment: Alignment.center,
+        child: _loading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+              )
+            : Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildLoginForm(NovaColors nova) {
     return Column(
+      key: const ValueKey('login'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _fieldLabel(context, 'نام کاربری یا ایمیل'),
-        CupertinoTextField(
+        TextField(
           controller: _identifierCtrl,
-          placeholder: 'username',
           textDirection: TextDirection.ltr,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          prefix: Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Icon(CupertinoIcons.person, size: 18, color: AppPalette.textSecondary(context)),
-          ),
-          decoration: _inputDecoration(context),
-          onChanged: (_) => setState(() => _error = ''),
+          textInputAction: TextInputAction.next,
+          decoration: _pillDecoration(nova, 'نام کاربری یا ایمیل'),
         ),
-        const SizedBox(height: 14),
-        _fieldLabel(context, 'رمز عبور'),
-        CupertinoTextField(
+        const SizedBox(height: 12),
+        TextField(
           controller: _passwordCtrl,
-          placeholder: '••••••••',
           obscureText: _obscurePassword,
           textDirection: TextDirection.ltr,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          prefix: Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Icon(CupertinoIcons.lock, size: 18, color: AppPalette.textSecondary(context)),
-          ),
-          suffix: IosTapButton(
-            onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(
-              _obscurePassword ? CupertinoIcons.eye : CupertinoIcons.eye_slash,
-              size: 18,
-              color: AppPalette.textSecondary(context),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submitLogin(),
+          decoration: _pillDecoration(
+            nova,
+            'رمز عبور',
+            suffix: IconButton(
+              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                color: nova.textSecondary,
+                size: 20,
+              ),
             ),
           ),
-          decoration: _inputDecoration(context),
-          onChanged: (_) => setState(() => _error = ''),
-          onSubmitted: (_) => _submitLogin(),
         ),
-        if (_error.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _errorBox(context, _error),
-        ],
         const SizedBox(height: 18),
-        IosTapButton(
-          onPressed: _loading ? null : _submitLogin,
-          disabled: _loading,
-          backgroundColor: accent,
-          borderRadius: BorderRadius.circular(14),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Center(
-            child: _loading
-                ? const CupertinoActivityIndicator(color: CupertinoColors.white)
-                : const Text(
-                    'ورود به حساب',
-                    style: TextStyle(
-                      color: CupertinoColors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-          ),
+        _primaryPillButton(nova: nova, label: 'ورود', onPressed: _submitLogin),
+        const SizedBox(height: 14),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () => setState(() {
+                _mode = _AuthMode.register;
+                _error = '';
+              }),
+              child: Text('ثبت‌نام با لینک دعوت', style: TextStyle(color: nova.accent, fontSize: 13)),
+            ),
+            Text('•', style: TextStyle(color: nova.textTertiary)),
+            TextButton(
+              onPressed: () => setState(() {
+                _mode = _AuthMode.resetPassword;
+                _error = '';
+              }),
+              child: Text('تغییر رمز با لینک', style: TextStyle(color: nova.textSecondary, fontSize: 13)),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _buildRegisterForm(BuildContext context, Color accent) {
+  Widget _buildRegisterForm(NovaColors nova) {
     return Column(
+      key: const ValueKey('register'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _fieldLabel(context, 'لینک یا کد دعوت'),
         Row(
           children: [
             Expanded(
-              child: CupertinoTextField(
+              child: TextField(
                 controller: _regTokenCtrl,
-                placeholder: 'https://.../register/...',
                 textDirection: TextDirection.ltr,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                decoration: _inputDecoration(context),
+                decoration: _pillDecoration(nova, 'لینک یا توکن دعوت'),
               ),
             ),
             const SizedBox(width: 8),
-            IosTapButton(
+            NovaTapButton(
               onPressed: _regTokenChecking ? null : _verifyRegisterToken,
-              backgroundColor: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              borderRadius: BorderRadius.circular(9999),
+              color: nova.accentSoft,
               child: _regTokenChecking
-                  ? CupertinoActivityIndicator(radius: 9, color: accent)
-                  : Text('بررسی', style: TextStyle(color: accent, fontWeight: FontWeight.w600, fontSize: 13)),
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: nova.accent),
+                    )
+                  : Text(
+                      'بررسی',
+                      style: TextStyle(color: nova.accent, fontSize: 13, fontWeight: FontWeight.w700),
+                    ),
             ),
           ],
         ),
         if (_regTokenValid == true)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text('لینک معتبر است', style: TextStyle(color: AppPalette.success(context), fontSize: 12)),
+            padding: const EdgeInsets.only(top: 6, right: 12),
+            child: Text(
+              'لینک دعوت معتبر است',
+              style: TextStyle(color: AppPalette.success(context), fontSize: 12),
+            ),
           ),
-        const SizedBox(height: 12),
-        _fieldLabel(context, 'نام نمایشی'),
-        CupertinoTextField(
+        const SizedBox(height: 10),
+        TextField(
           controller: _regNameCtrl,
-          placeholder: 'نام شما',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: _inputDecoration(context),
+          decoration: _pillDecoration(nova, 'نام نمایشی'),
         ),
-        const SizedBox(height: 12),
-        _fieldLabel(context, 'نام کاربری'),
-        CupertinoTextField(
+        const SizedBox(height: 10),
+        TextField(
           controller: _regUsernameCtrl,
-          placeholder: 'username',
           textDirection: TextDirection.ltr,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: _inputDecoration(context),
           onChanged: _onRegUsernameChanged,
+          decoration: _pillDecoration(nova, 'نام کاربری (انگلیسی)'),
         ),
         if (_usernameHint.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(top: 6, right: 12),
             child: Text(
               _usernameHint,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 color: _usernameStatus == 'available'
                     ? AppPalette.success(context)
-                    : (_usernameStatus == 'checking'
-                        ? AppPalette.textSecondary(context)
-                        : AppPalette.danger(context)),
+                    : (_usernameStatus == 'checking' ? nova.textSecondary : AppPalette.danger(context)),
               ),
             ),
           ),
-        const SizedBox(height: 12),
-        _fieldLabel(context, 'رمز عبور (حداقل ۸ کاراکتر)'),
-        CupertinoTextField(
+        const SizedBox(height: 10),
+        TextField(
           controller: _regPasswordCtrl,
           obscureText: true,
           textDirection: TextDirection.ltr,
-          placeholder: '••••••••',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: _inputDecoration(context),
+          decoration: _pillDecoration(nova, 'رمز عبور (حداقل ۸ کاراکتر)'),
         ),
-        const SizedBox(height: 12),
-        _fieldLabel(context, 'تکرار رمز عبور'),
-        CupertinoTextField(
+        const SizedBox(height: 10),
+        TextField(
           controller: _regConfirmCtrl,
           obscureText: true,
           textDirection: TextDirection.ltr,
-          placeholder: '••••••••',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: _inputDecoration(context),
+          decoration: _pillDecoration(nova, 'تکرار رمز عبور'),
         ),
-        if (_error.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _errorBox(context, _error),
-        ],
         const SizedBox(height: 16),
-        IosTapButton(
-          onPressed: _loading ? null : _submitRegister,
-          disabled: _loading,
-          backgroundColor: accent,
-          borderRadius: BorderRadius.circular(14),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Center(
-            child: _loading
-                ? const CupertinoActivityIndicator(color: CupertinoColors.white)
-                : const Text(
-                    'ساخت حساب کاربری',
-                    style: TextStyle(
-                      color: CupertinoColors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-          ),
+        _primaryPillButton(nova: nova, label: 'ثبت‌نام', onPressed: _submitRegister),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () => setState(() {
+            _mode = _AuthMode.login;
+            _error = '';
+          }),
+          child: Text('بازگشت به صفحه ورود', style: TextStyle(color: nova.textSecondary, fontSize: 13)),
         ),
       ],
     );
   }
 
-  Widget _buildResetForm(BuildContext context, Color accent) {
+  Widget _buildResetForm(NovaColors nova) {
     if (_resetDone) {
       return Column(
+        key: const ValueKey('reset-done'),
         children: [
-          Icon(CupertinoIcons.checkmark_circle_fill, size: 48, color: AppPalette.success(context)),
-          const SizedBox(height: 10),
+          Icon(Icons.check_circle_rounded, color: AppPalette.success(context), size: 52),
+          const SizedBox(height: 12),
           Text(
-            'رمز عبور با موفقیت تغییر کرد',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppPalette.textPrimary(context)),
+            'رمز عبور با موفقیت تغییر یافت.',
+            style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
           ),
-          const SizedBox(height: 14),
-          IosTapButton(
+          const SizedBox(height: 16),
+          _primaryPillButton(
+            nova: nova,
+            label: 'ورود به حساب',
             onPressed: () => setState(() {
               _mode = _AuthMode.login;
               _resetDone = false;
+              _error = '';
             }),
-            backgroundColor: accent,
-            borderRadius: BorderRadius.circular(14),
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
-            child: const Text('بازگشت به ورود', style: TextStyle(color: CupertinoColors.white, fontWeight: FontWeight.w600)),
           ),
         ],
       );
     }
 
     return Column(
+      key: const ValueKey('reset'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _fieldLabel(context, 'لینک یا توکن تغییر رمز'),
         Row(
           children: [
             Expanded(
-              child: CupertinoTextField(
+              child: TextField(
                 controller: _resetTokenCtrl,
-                placeholder: 'https://.../reset-password/...',
                 textDirection: TextDirection.ltr,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                decoration: _inputDecoration(context),
+                decoration: _pillDecoration(nova, 'لینک یا توکن تغییر رمز'),
               ),
             ),
             const SizedBox(width: 8),
-            IosTapButton(
+            NovaTapButton(
               onPressed: _loading ? null : _verifyResetToken,
-              backgroundColor: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Text('بررسی', style: TextStyle(color: accent, fontWeight: FontWeight.w600, fontSize: 13)),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+              borderRadius: BorderRadius.circular(9999),
+              color: nova.accentSoft,
+              child: Text(
+                'بررسی',
+                style: TextStyle(color: nova.accent, fontSize: 13, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
         if (_resetTokenValid == true && _resetUsername.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text('تغییر رمز برای @$_resetUsername', style: TextStyle(color: accent, fontSize: 12)),
+            padding: const EdgeInsets.only(top: 6, right: 12),
+            child: Text(
+              'حساب: @$_resetUsername',
+              style: TextStyle(color: AppPalette.success(context), fontSize: 12),
+            ),
           ),
-        const SizedBox(height: 12),
-        _fieldLabel(context, 'رمز عبور جدید'),
-        CupertinoTextField(
+        const SizedBox(height: 10),
+        TextField(
           controller: _resetPasswordCtrl,
           obscureText: true,
           textDirection: TextDirection.ltr,
-          placeholder: '••••••••',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: _inputDecoration(context),
+          decoration: _pillDecoration(nova, 'رمز عبور جدید'),
         ),
-        const SizedBox(height: 12),
-        _fieldLabel(context, 'تکرار رمز عبور جدید'),
-        CupertinoTextField(
+        const SizedBox(height: 10),
+        TextField(
           controller: _resetConfirmCtrl,
           obscureText: true,
           textDirection: TextDirection.ltr,
-          placeholder: '••••••••',
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-          decoration: _inputDecoration(context),
+          decoration: _pillDecoration(nova, 'تکرار رمز عبور جدید'),
         ),
-        if (_error.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          _errorBox(context, _error),
-        ],
         const SizedBox(height: 16),
-        IosTapButton(
-          onPressed: _loading ? null : _submitResetPassword,
-          disabled: _loading,
-          backgroundColor: accent,
-          borderRadius: BorderRadius.circular(14),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          child: Center(
-            child: _loading
-                ? const CupertinoActivityIndicator(color: CupertinoColors.white)
-                : const Text(
-                    'ذخیره رمز جدید',
-                    style: TextStyle(color: CupertinoColors.white, fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-          ),
+        _primaryPillButton(nova: nova, label: 'ذخیره رمز جدید', onPressed: _submitResetPassword),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () => setState(() {
+            _mode = _AuthMode.login;
+            _error = '';
+          }),
+          child: Text('بازگشت به صفحه ورود', style: TextStyle(color: nova.textSecondary, fontSize: 13)),
         ),
       ],
-    );
-  }
-
-  Widget _fieldLabel(BuildContext context, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w500,
-          color: AppPalette.textSecondary(context),
-        ),
-      ),
-    );
-  }
-
-  BoxDecoration _inputDecoration(BuildContext context) {
-    return BoxDecoration(
-      color: AppPalette.bgPrimary(context),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: AppPalette.border(context), width: 0.7),
-    );
-  }
-
-  Widget _errorBox(BuildContext context, String msg) {
-    final danger = AppPalette.danger(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: danger.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Text(
-        msg,
-        style: TextStyle(color: danger, fontSize: 13),
-        textAlign: TextAlign.center,
-      ),
     );
   }
 }

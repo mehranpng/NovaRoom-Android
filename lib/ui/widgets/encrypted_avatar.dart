@@ -1,8 +1,9 @@
 import 'dart:typed_data';
 
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'nova_icons.dart';
 import 'screen_transition.dart';
 
 class EncryptedAvatar extends StatefulWidget {
@@ -15,6 +16,7 @@ class EncryptedAvatar extends StatefulWidget {
   final bool isSavedMessages;
   final bool isOfficialChannel;
   final bool isChessChampion;
+  final String? heroTag;
 
   const EncryptedAvatar({
     super.key,
@@ -27,6 +29,7 @@ class EncryptedAvatar extends StatefulWidget {
     this.isSavedMessages = false,
     this.isOfficialChannel = false,
     this.isChessChampion = false,
+    this.heroTag,
   });
 
   @override
@@ -71,11 +74,11 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
   }
 
   static const List<List<Color>> _gradients = [
-    [Color(0xFF007AFF), Color(0xFF5856D6)],
-    [Color(0xFF34C759), Color(0xFF00A896)],
-    [Color(0xFFFF9500), Color(0xFFFF3B30)],
-    [Color(0xFFAF52DE), Color(0xFFFF2D55)],
-    [Color(0xFF5AC8FA), Color(0xFF007AFF)],
+    [Color(0xFF2563EB), Color(0xFF7C3AED)],
+    [Color(0xFF16A34A), Color(0xFF0F766E)],
+    [Color(0xFFEA580C), Color(0xFFDC2626)],
+    [Color(0xFFC026D3), Color(0xFFDB2777)],
+    [Color(0xFF0891B2), Color(0xFF2563EB)],
   ];
 
   String _initials(String name) {
@@ -90,6 +93,7 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
 
   @override
   Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
     final grad = _gradients[widget.name.hashCode.abs() % _gradients.length];
     final radius = BorderRadius.circular(widget.size / 2);
 
@@ -100,35 +104,13 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
         height: widget.size,
         decoration: BoxDecoration(
           borderRadius: radius,
-          gradient: const LinearGradient(
-            colors: [Color(0xFF0A84FF), Color(0xFF5E5CE6)],
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
+            colors: [nova.accent, AppPalette.darken(nova.accent, 0.16)],
           ),
         ),
-        child: Icon(
-          CupertinoIcons.bookmark_fill,
-          color: CupertinoColors.white,
-          size: widget.size * 0.48,
-        ),
-      );
-    } else if (widget.isOfficialChannel) {
-      circle = Container(
-        width: widget.size,
-        height: widget.size,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: const LinearGradient(
-            colors: [Color(0xFF007AFF), Color(0xFF32ADE6)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: Icon(
-          CupertinoIcons.speaker_2_fill,
-          color: CupertinoColors.white,
-          size: widget.size * 0.48,
-        ),
+        child: Icon(Icons.bookmark_rounded, color: Colors.white, size: widget.size * 0.48),
       );
     } else if (_bytes != null) {
       circle = ClipRRect(
@@ -138,99 +120,93 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
           width: widget.size,
           height: widget.size,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _fallbackCircle(grad, radius),
+          gaplessPlayback: true,
+        ),
+      );
+    } else if (widget.isOfficialChannel) {
+      circle = Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [nova.accent, const Color(0xFF7C3AED)],
+          ),
+        ),
+        child: Center(
+          child: NovaLogoIcon(size: widget.size * 0.56, color: Colors.white),
         ),
       );
     } else {
-      circle = _fallbackCircle(grad, radius);
+      circle = Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: grad,
+          ),
+        ),
+        child: Center(
+          child: widget.isGroup
+              ? Icon(Icons.groups_rounded, color: Colors.white, size: widget.size * 0.48)
+              : Text(
+                  _initials(widget.name),
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: widget.size * 0.36,
+                    fontFamily: 'Nunito',
+                  ),
+                ),
+        ),
+      );
     }
 
-    return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          circle,
-          if (widget.isChessChampion)
-            Positioned(
-              top: -4,
-              right: -2,
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFD60A),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppPalette.bgSecondary(context), width: 1.5),
-                ),
-                child: Icon(
-                  CupertinoIcons.rosette,
-                  size: widget.size * 0.24,
-                  color: const Color(0xFF5C4300),
+    if (widget.heroTag != null && widget.heroTag!.isNotEmpty) {
+      circle = Hero(tag: widget.heroTag!, child: circle);
+    }
+
+    Widget core = circle;
+    if (widget.isChessChampion) {
+      core = ChessChampionDecoration(
+        size: widget.size,
+        animate: nova.visualEffects,
+        child: circle,
+      );
+    }
+
+    if (!widget.showOnlineDot && !widget.online) {
+      return core;
+    }
+
+    final dotSize = (widget.size * 0.25).clamp(9.0, 14.0);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        core,
+        if (widget.online)
+          Positioned(
+            right: widget.isChessChampion ? widget.size * 0.2 : 0,
+            bottom: widget.isChessChampion ? widget.size * 0.14 : 0,
+            child: Container(
+              width: dotSize,
+              height: dotSize,
+              decoration: BoxDecoration(
+                color: const Color(0xFF22C55E),
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: nova.bgPrimary,
+                  width: 2.0,
                 ),
               ),
             ),
-          if (widget.showOnlineDot && widget.online)
-            Positioned(
-              bottom: 0,
-              left: 0,
-              child: Container(
-                width: widget.size * 0.28,
-                height: widget.size * 0.28,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF34C759),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppPalette.bgSecondary(context), width: 2),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _fallbackCircle(List<Color> grad, BorderRadius radius) {
-    return Container(
-      width: widget.size,
-      height: widget.size,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        gradient: LinearGradient(
-          colors: grad,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      alignment: Alignment.center,
-      child: widget.isGroup
-          ? Icon(
-              CupertinoIcons.person_2_fill,
-              color: CupertinoColors.white,
-              size: widget.size * 0.45,
-            )
-          : Text(
-              _initials(widget.name),
-              style: TextStyle(
-                color: CupertinoColors.white,
-                fontSize: widget.size * 0.38,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-    );
-  }
-}
-
-class VerifiedBadgeIcon extends StatelessWidget {
-  final double size;
-
-  const VerifiedBadgeIcon({super.key, this.size = 16});
-
-  @override
-  Widget build(BuildContext context) {
-    return Icon(
-      CupertinoIcons.checkmark_seal_fill,
-      size: size,
-      color: const Color(0xFF0A84FF),
+          ),
+      ],
     );
   }
 }
