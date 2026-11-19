@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import 'nova_icons.dart';
 import 'screen_transition.dart';
+import 'telegram_icons.dart';
 
 class EncryptedAvatar extends StatefulWidget {
   final String? avatar;
@@ -17,6 +18,7 @@ class EncryptedAvatar extends StatefulWidget {
   final bool isOfficialChannel;
   final bool isChessChampion;
   final String? heroTag;
+  final Color? onlineBorderColor;
 
   const EncryptedAvatar({
     super.key,
@@ -30,6 +32,7 @@ class EncryptedAvatar extends StatefulWidget {
     this.isOfficialChannel = false,
     this.isChessChampion = false,
     this.heroTag,
+    this.onlineBorderColor,
   });
 
   @override
@@ -107,10 +110,19 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [nova.accent, AppPalette.darken(nova.accent, 0.16)],
+            colors: [
+              AppPalette.lighten(nova.accent, 0.08),
+              AppPalette.darken(nova.accent, 0.14),
+            ],
           ),
         ),
-        child: Icon(Icons.bookmark_rounded, color: Colors.white, size: widget.size * 0.48),
+        child: Center(
+          child: TgAssetIcon(
+            TgAssets.chatsSaved,
+            size: widget.size * 0.54,
+            color: Colors.white,
+          ),
+        ),
       );
     } else if (_bytes != null) {
       circle = ClipRRect(
@@ -153,7 +165,7 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
         ),
         child: Center(
           child: widget.isGroup
-              ? Icon(Icons.groups_rounded, color: Colors.white, size: widget.size * 0.48)
+              ? TgGroupBadgeIcon(size: widget.size * 0.50, color: Colors.white)
               : Text(
                   _initials(widget.name),
                   style: TextStyle(
@@ -197,11 +209,11 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
               width: dotSize,
               height: dotSize,
               decoration: BoxDecoration(
-                color: const Color(0xFF22C55E),
+                color: const Color(0xFF4CD964),
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: nova.bgPrimary,
-                  width: 2.0,
+                  color: widget.onlineBorderColor ?? nova.bgPrimary,
+                  width: 2.2,
                 ),
               ),
             ),

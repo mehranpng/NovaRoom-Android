@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'telegram_icons.dart';
 
 class NovaLogoIcon extends StatelessWidget {
   final double size;
@@ -858,12 +859,53 @@ class TelegramCheckmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (status == 'sending') {
-      return Icon(Icons.schedule_rounded, size: size - 1, color: color);
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: TgSendingClockIcon(size: size - 2.5, color: color),
+      );
     }
-    return Icon(
-      status == 'seen' ? Icons.done_all_rounded : Icons.done_rounded,
-      size: size,
-      color: color,
+    if (status == 'seen') {
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: SizedBox(
+          width: size * 1.32,
+          height: size * 0.82,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                child: TgAssetIcon(
+                  TgAssets.listCheck,
+                  width: size * 0.94,
+                  height: size * 0.80,
+                  color: color,
+                ),
+              ),
+              Positioned(
+                left: size * 0.37,
+                top: 0,
+                child: TgAssetIcon(
+                  TgAssets.listHalfCheck,
+                  width: size * 0.94,
+                  height: size * 0.80,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: TgAssetIcon(
+        TgAssets.listCheck,
+        width: size * 0.94,
+        height: size * 0.80,
+        color: color,
+      ),
     );
   }
 }

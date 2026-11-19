@@ -65,48 +65,59 @@ class _ShimmerBoxState extends State<ShimmerBox> with SingleTickerProviderStateM
 
 class ChatListSkeleton extends StatelessWidget {
   final int count;
+  final double topPadding;
 
-  const ChatListSkeleton({super.key, this.count = 8});
+  const ChatListSkeleton({super.key, this.count = 8, this.topPadding = 64});
 
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.only(top: 108, bottom: 108),
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: count,
-      itemBuilder: (context, index) {
-        final titleW = (index % 3 == 0 ? 150.0 : (index % 2 == 0 ? 118.0 : 172.0));
-        final subW = (index % 2 == 0 ? 200.0 : 155.0);
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(
-            children: [
-              const ShimmerBox(
-                width: 54,
-                height: 54,
-                borderRadius: BorderRadius.all(Radius.circular(27)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        ShimmerBox(width: titleW, height: 14),
-                        const ShimmerBox(width: 36, height: 11),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    ShimmerBox(width: subW, height: 12),
-                  ],
+    final nova = AppPalette.of(context);
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: ListView.separated(
+        padding: EdgeInsets.only(top: topPadding, bottom: 108),
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: count,
+        separatorBuilder: (context, _) => Divider(
+          height: 0.6,
+          thickness: 0.6,
+          indent: 78,
+          color: nova.borderPrimary,
+        ),
+        itemBuilder: (context, index) {
+          final titleW = (index % 3 == 0 ? 150.0 : (index % 2 == 0 ? 118.0 : 172.0));
+          final subW = (index % 2 == 0 ? 200.0 : 155.0);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
+            child: Row(
+              children: [
+                const ShimmerBox(
+                  width: 54,
+                  height: 54,
+                  borderRadius: BorderRadius.all(Radius.circular(27)),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          ShimmerBox(width: titleW, height: 14),
+                          const ShimmerBox(width: 36, height: 11),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ShimmerBox(width: subW, height: 12),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }
