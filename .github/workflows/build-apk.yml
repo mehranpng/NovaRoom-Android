@@ -37,9 +37,19 @@ jobs:
             ~/.pub-cache
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-pub-gradle-${{ hashFiles('**/pubspec.lock', '**/*.gradle*', '**/gradle-wrapper.properties') }}
+            ~/.android/build-cache
+          key: ${{ runner.os }}-pub-gradle-arm64-${{ hashFiles('**/pubspec.lock', '**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: |
+            ${{ runner.os }}-pub-gradle-arm64-
             ${{ runner.os }}-pub-gradle-
+
+      - name: Tune Gradle for CI
+        run: |
+          sed -i 's/-Xmx2G/-Xmx4G/g' android/gradle.properties
+          sed -i 's/org.gradle.daemon=false/org.gradle.daemon=true/g' android/gradle.properties
+          sed -i 's/org.gradle.workers.max=2/org.gradle.workers.max=4/g' android/gradle.properties
+          echo "org.gradle.parallel=true" >> android/gradle.properties
+          echo "org.gradle.caching=true" >> android/gradle.properties
 
       - name: Install dependencies
         run: flutter pub get
@@ -49,7 +59,7 @@ jobs:
 
       - name: Build Debug APK
         if: ${{ github.event.inputs.build_type != 'release' }}
-        run: flutter build apk --debug
+        run: flutter build apk --debug --target-platform android-arm64
 
       - name: Build Release APK
         if: ${{ github.event.inputs.build_type == 'release' }}

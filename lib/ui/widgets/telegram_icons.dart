@@ -219,7 +219,7 @@ class TgCloseIcon extends StatelessWidget {
   final double size;
   final Color? color;
 
-  const TgCloseIcon({super.key, this.size = 20, this.color});
+  const TgCloseIcon({super.key, this.size = 30, this.color});
 
   static final Path _path = Path()
     ..moveTo(52.1213, 19.8787)

@@ -472,7 +472,7 @@ class AppPalette {
       scaffoldBackgroundColor: nova.bgPrimary,
       fontFamily: 'Vazir',
       fontFamilyFallback: const ['Nunito', 'sans-serif'],
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory,
       dividerColor: nova.borderPrimary,
       dividerTheme: DividerThemeData(
         color: nova.borderPrimary,

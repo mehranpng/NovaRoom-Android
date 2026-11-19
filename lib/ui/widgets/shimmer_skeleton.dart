@@ -71,24 +71,17 @@ class ChatListSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final nova = AppPalette.of(context);
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: ListView.separated(
+      child: ListView.builder(
         padding: EdgeInsets.only(top: topPadding, bottom: 108),
         physics: const NeverScrollableScrollPhysics(),
         itemCount: count,
-        separatorBuilder: (context, _) => Divider(
-          height: 0.6,
-          thickness: 0.6,
-          indent: 78,
-          color: nova.borderPrimary,
-        ),
         itemBuilder: (context, index) {
           final titleW = (index % 3 == 0 ? 150.0 : (index % 2 == 0 ? 118.0 : 172.0));
           final subW = (index % 2 == 0 ? 200.0 : 155.0);
           return Padding(
-            padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
+            padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
             child: Row(
               children: [
                 const ShimmerBox(

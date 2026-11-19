@@ -94,6 +94,10 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
     return clean[0].toUpperCase();
   }
 
+  bool _hasPersianOrArabic(String text) {
+    return RegExp(r'[\u0590-\u08FF\uFB50-\uFEFF]').hasMatch(text);
+  }
+
   @override
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
@@ -172,7 +176,8 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
                     fontSize: widget.size * 0.36,
-                    fontFamily: 'Nunito',
+                    fontFamily: _hasPersianOrArabic(widget.name) ? 'Vazir' : 'Nunito',
+                    fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
                   ),
                 ),
         ),
