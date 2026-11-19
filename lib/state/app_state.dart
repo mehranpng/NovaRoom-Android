@@ -46,6 +46,7 @@ class AppState extends ChangeNotifier {
   bool isAuthChecking = true;
   bool isAuthenticated = false;
   bool wsConnected = false;
+  bool chatsLoading = false;
 
   AppUser? currentUser;
   String? activeChatId;
@@ -566,17 +567,23 @@ class AppState extends ChangeNotifier {
 
       currentUser = AppUser.fromJson(userMap);
       isAuthenticated = true;
+      isAuthChecking = false;
+      initialized = true;
+      chatsLoading = chats.isEmpty;
       ws.connect();
+      notifyListeners();
 
-      await Future.wait([
-        loadChats(),
-        loadPins(),
-        loadBlockedUsers(),
-        loadNotificationSettings(),
-        loadLoginEvents(),
-        loadChessChampion(),
-        loadAiData(),
-      ]);
+      unawaited(
+        Future.wait([
+          loadChats(),
+          loadPins(),
+          loadBlockedUsers(),
+          loadNotificationSettings(),
+          loadLoginEvents(),
+          loadChessChampion(),
+          loadAiData(),
+        ]),
+      );
     } catch (_) {
       isAuthenticated = false;
       currentUser = null;
@@ -762,6 +769,10 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadChats() async {
+    if (chats.isEmpty && !chatsLoading) {
+      chatsLoading = true;
+      notifyListeners();
+    }
     try {
       final res = await api.get('/chats');
       if (res is! List) return;
@@ -802,7 +813,13 @@ class AppState extends ChangeNotifier {
       chats = parsed;
       _sortChats();
       notifyListeners();
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (chatsLoading) {
+        chatsLoading = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> loadPins() async {

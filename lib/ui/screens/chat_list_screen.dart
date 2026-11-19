@@ -60,12 +60,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
           (rune >= 0xFE70 && rune <= 0xFEFF)) {
         return TextDirection.rtl;
       }
-      if ((rune >= 0x0041 && rune <= 0x005A) ||
-          (rune >= 0x0061 && rune <= 0x007A)) {
-        return TextDirection.ltr;
-      }
     }
-    return TextDirection.rtl;
+    return TextDirection.ltr;
   }
 
   void _handleScroll() {
@@ -397,10 +393,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         : (gameInvite.isNotEmpty ? gameInvite : mediaTag);
 
     final spans = <TextSpan>[];
-    var hasPersianMeta = false;
-    var prefixName = '';
     if (isMe && !chat.isOfficialChannel) {
-      hasPersianMeta = true;
       spans.add(
         TextSpan(
           text: 'شما: ',
@@ -408,7 +401,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ),
       );
     } else if (chat.isGroup && last.senderName != null && last.senderName!.isNotEmpty) {
-      prefixName = last.senderName!;
       spans.add(
         TextSpan(
           text: '${last.senderName}: ',
@@ -417,18 +409,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
       );
     }
     if (mediaTag.isNotEmpty && cleanText.isNotEmpty) {
-      hasPersianMeta = true;
       spans.add(
         TextSpan(
           text: '$mediaTag · ',
           style: TextStyle(color: nova.accent, fontWeight: FontWeight.w400),
         ),
       );
-    }
-    if (gameInvite.isNotEmpty && cleanText.isEmpty) {
-      hasPersianMeta = true;
-    } else if (isStandaloneSpecial && last.file != null && (last.file!.isImage || last.file!.isVideo || last.file!.isAudio)) {
-      hasPersianMeta = true;
     }
     spans.add(
       TextSpan(
@@ -439,14 +425,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
       ),
     );
 
-    final effectiveDir = hasPersianMeta
-        ? TextDirection.rtl
-        : _detectTextDirection(prefixName.isNotEmpty ? '$prefixName $bodyText' : bodyText);
-
     return RichText(
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      textDirection: effectiveDir,
+      textDirection: TextDirection.rtl,
       textAlign: TextAlign.left,
       text: TextSpan(
         style: TextStyle(
@@ -502,26 +484,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 ? Row(
                     key: const ValueKey('search-bar'),
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: NovaTapButton(
-                          onPressed: () {
-                            _searchFocus.unfocus();
-                            setState(() {
-                              _searchOpen = false;
-                              _query = '';
-                              _searchCtrl.clear();
-                            });
-                          },
-                          padding: const EdgeInsets.all(8),
-                          borderRadius: BorderRadius.circular(999),
-                          child: TgCloseIcon(
-                            size: 32,
-                            color: nova.textPrimary,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: TextField(
                           controller: _searchCtrl,
@@ -533,6 +496,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                           style: TextStyle(color: nova.textPrimary, fontSize: 16.5),
                           decoration: InputDecoration(
                             hintText: 'جستجو...',
+                            hintTextDirection: TextDirection.rtl,
                             hintStyle: TextStyle(color: nova.textTertiary, fontSize: 16),
                             border: InputBorder.none,
                             isDense: true,
@@ -540,27 +504,25 @@ class _ChatListScreenState extends State<ChatListScreen> {
                           ),
                         ),
                       ),
-                      if (_query.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: NovaTapButton(
-                            onPressed: () {
-                              setState(() {
-                                _query = '';
-                                _searchCtrl.clear();
-                              });
-                            },
-                            padding: const EdgeInsets.all(10),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Icon(
-                              Icons.backspace_outlined,
-                              size: 18,
-                              color: nova.textSecondary,
-                            ),
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: NovaTapButton(
+                          onPressed: () {
+                            _searchFocus.unfocus();
+                            setState(() {
+                              _searchOpen = false;
+                              _query = '';
+                              _searchCtrl.clear();
+                            });
+                          },
+                          padding: const EdgeInsets.all(10),
+                          borderRadius: BorderRadius.circular(999),
+                          child: TgCloseIcon(
+                            size: 24,
+                            color: nova.textPrimary.withValues(alpha: 0.86),
                           ),
-                        )
-                      else
-                        const SizedBox(width: 12),
+                        ),
+                      ),
                     ],
                   )
                 : Row(
@@ -653,7 +615,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       backgroundColor: nova.bgPrimary,
       body: Stack(
         children: [
-          if (!state.initialized && state.chats.isEmpty)
+          if ((state.chatsLoading || !state.initialized) && state.chats.isEmpty)
             ChatListSkeleton(topPadding: topBarTotalHeight)
           else if (visibleChats.isEmpty)
             Center(
@@ -694,15 +656,18 @@ class _ChatListScreenState extends State<ChatListScreen> {
           else
             Directionality(
               textDirection: TextDirection.ltr,
-              child: ListView.builder(
-                controller: _scrollController,
-                physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
-                padding: EdgeInsets.only(
-                  top: topBarTotalHeight,
-                  bottom: 100 + pad.bottom,
-                ),
-                itemCount: visibleChats.length,
-                itemBuilder: (context, index) {
+              child: RepaintBoundary(
+                child: ListView.builder(
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+                  itemExtent: 72.0,
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(800),
+                  padding: EdgeInsets.only(
+                    top: topBarTotalHeight,
+                    bottom: 100 + pad.bottom,
+                  ),
+                  itemCount: visibleChats.length,
+                  itemBuilder: (context, index) {
                   final chat = visibleChats[index];
                   final isPinned = state.pinnedChatIds.contains(chat.id);
                   final rowBg = isPinned ? pinnedBg : nova.bgPrimary;
@@ -751,50 +716,55 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      if (chat.isOfficialChannel)
-                                        Padding(
-                                          padding: const EdgeInsets.only(right: 5),
-                                          child: TgChannelBadgeIcon(
-                                            size: 16,
-                                            color: nova.textPrimary.withValues(alpha: 0.85),
-                                          ),
-                                        )
-                                      else if (chat.isGroup)
-                                        Padding(
-                                          padding: const EdgeInsets.only(right: 5),
-                                          child: TgGroupBadgeIcon(
-                                            size: 16,
-                                            color: nova.textPrimary.withValues(alpha: 0.78),
-                                          ),
-                                        ),
-                                      Flexible(
-                                        child: Text(
-                                          chat.otherUser.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textDirection: _detectTextDirection(chat.otherUser.name),
-                                          textAlign: TextAlign.left,
-                                          style: TextStyle(
-                                            color: nova.textPrimary,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w600,
-                                            height: 1.25,
-                                          ),
+                                      Expanded(
+                                        child: Row(
+                                          children: [
+                                            if (chat.isOfficialChannel)
+                                              Padding(
+                                                padding: const EdgeInsets.only(right: 5),
+                                                child: TgChannelBadgeIcon(
+                                                  size: 16,
+                                                  color: nova.textPrimary.withValues(alpha: 0.85),
+                                                ),
+                                              )
+                                            else if (chat.isGroup)
+                                              Padding(
+                                                padding: const EdgeInsets.only(right: 5),
+                                                child: TgGroupBadgeIcon(
+                                                  size: 16,
+                                                  color: nova.textPrimary.withValues(alpha: 0.78),
+                                                ),
+                                              ),
+                                            Flexible(
+                                              child: Text(
+                                                chat.otherUser.name,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                textDirection: TextDirection.rtl,
+                                                textAlign: TextAlign.left,
+                                                style: TextStyle(
+                                                  color: nova.textPrimary,
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w600,
+                                                  height: 1.25,
+                                                ),
+                                              ),
+                                            ),
+                                            if (chat.otherUser.verified) ...[
+                                              const SizedBox(width: 4),
+                                              const VerifiedBadge(size: 14.5),
+                                            ],
+                                            if (chat.muted) ...[
+                                              const SizedBox(width: 5),
+                                              TgAssetIcon(
+                                                TgAssets.listMute,
+                                                size: 13,
+                                                color: nova.textTertiary,
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                                      if (chat.otherUser.verified) ...[
-                                        const SizedBox(width: 4),
-                                        const VerifiedBadge(size: 14.5),
-                                      ],
-                                      if (chat.muted) ...[
-                                        const SizedBox(width: 5),
-                                        TgAssetIcon(
-                                          TgAssets.listMute,
-                                          size: 13,
-                                          color: nova.textTertiary,
-                                        ),
-                                      ],
-                                      const Spacer(),
                                       const SizedBox(width: 8),
                                       if (isMeLast && !chat.isSavedMessages && !chat.isOfficialChannel) ...[
                                         TelegramCheckmark(
@@ -893,6 +863,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 },
               ),
             ),
+          ),
           Positioned(
             top: 0,
             left: 0,
