@@ -4,6 +4,15 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Build type (debug or release)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
 
 jobs:
   build:
@@ -38,7 +47,12 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Build Debug APK
+        if: ${{ github.event.inputs.build_type != 'release' }}
+        run: flutter build apk --debug
+
       - name: Build Release APK
+        if: ${{ github.event.inputs.build_type == 'release' }}
         run: flutter build apk --release --split-per-abi
 
       - name: Upload APKs
