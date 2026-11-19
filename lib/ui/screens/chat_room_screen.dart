@@ -747,52 +747,163 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void _showChatHeaderMenu(ChatThread chat) {
     final state = AppScope.read(context);
     final nova = AppPalette.of(context);
+    final notifyMode = state.getChatNotifyMode(widget.chatId);
+    final isMuted = notifyMode == 'muted';
+    final isGroupNotifications = chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel;
+    var showNotificationsMenu = false;
+
+    final animDuration = state.visualEffects ? const Duration(milliseconds: 240) : Duration.zero;
+    final switchDuration = state.visualEffects ? const Duration(milliseconds: 240) : Duration.zero;
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: nova.bgSecondary,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                leading: Icon(chat.muted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
-                title: Text(chat.muted ? 'باصدا کردن اعلان‌ها' : 'بی‌صدا کردن اعلان‌ها'),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  state.toggleMuteChat(widget.chatId);
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            child: AnimatedSize(
+              duration: animDuration,
+              curve: MotionCurves.standard,
+              alignment: Alignment.topCenter,
+              clipBehavior: Clip.hardEdge,
+              child: AnimatedSwitcher(
+                duration: switchDuration,
+                switchInCurve: const Interval(0.5, 1.0, curve: Curves.easeOutCubic),
+                switchOutCurve: const Interval(0.5, 1.0, curve: Curves.easeInCubic),
+                layoutBuilder: (currentChild, previousChildren) {
+                  return Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      ...previousChildren,
+                      ?currentChild,
+                    ],
+                  );
                 },
-              ),
-              if (!chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel)
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  leading: Icon(Icons.block_rounded, color: AppPalette.danger(context)),
-                  title: Text(
-                    state.isUserBlocked(chat.otherUser.chatId) ? 'آنبلاک کردن' : 'بلاک کردن',
-                    style: TextStyle(color: AppPalette.danger(context)),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    state.toggleBlockUser(chat.otherUser);
-                  },
-                ),
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
-                title: Text(
-                  chat.isGroup ? 'خروج / حذف گروه' : 'حذف گفتگو',
-                  style: TextStyle(color: AppPalette.danger(context)),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  state.deleteChat(widget.chatId);
-                  Navigator.of(context).pop();
+                transitionBuilder: (child, anim) {
+                  return FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.04),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  );
                 },
+                child: showNotificationsMenu
+                    ? Column(
+                        key: const ValueKey('room-notifications-menu'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            leading: const Icon(Icons.arrow_back_rounded),
+                            title: const Text('بازگشت'),
+                            onTap: () => setSheetState(() => showNotificationsMenu = false),
+                          ),
+                          ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            leading: const Icon(Icons.notifications_active_outlined),
+                            title: const Text('همه پیام‌ها'),
+                            trailing: notifyMode == 'all' ? Icon(Icons.check_rounded, color: nova.accent) : null,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              state.setChatNotifyMode(widget.chatId, 'all');
+                            },
+                          ),
+                          ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            leading: const Icon(Icons.alternate_email_rounded),
+                            title: const Text('فقط منشن و پاسخ'),
+                            trailing: notifyMode == 'mentions' ? Icon(Icons.check_rounded, color: nova.accent) : null,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              state.setChatNotifyMode(widget.chatId, 'mentions');
+                            },
+                          ),
+                          ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            leading: const Icon(Icons.notifications_off_outlined),
+                            title: const Text('بی‌صدا'),
+                            trailing: notifyMode == 'muted' ? Icon(Icons.check_rounded, color: nova.accent) : null,
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              state.setChatNotifyMode(widget.chatId, 'muted');
+                            },
+                          ),
+                        ],
+                      )
+                    : Column(
+                        key: const ValueKey('room-main-menu'),
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isGroupNotifications)
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+                              leading: const Icon(Icons.notifications_outlined),
+                              title: const Text('اعلان‌ها'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    notifyMode == 'muted'
+                                        ? 'بی‌صدا'
+                                        : (notifyMode == 'mentions' ? 'فقط منشن و پاسخ' : 'همه پیام‌ها'),
+                                    style: TextStyle(color: nova.textSecondary, fontSize: 13),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Icon(Icons.chevron_left_rounded, color: nova.textTertiary, size: 20),
+                                  ),
+                                ],
+                              ),
+                              onTap: () => setSheetState(() => showNotificationsMenu = true),
+                            )
+                          else
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              leading: Icon(isMuted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
+                              title: Text(isMuted ? 'باصدا کردن اعلان‌ها' : 'بی‌صدا کردن اعلان‌ها'),
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                state.setChatNotifyMode(widget.chatId, isMuted ? 'all' : 'muted');
+                              },
+                            ),
+                          if (!chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel)
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              leading: Icon(Icons.block_rounded, color: AppPalette.danger(context)),
+                              title: Text(
+                                state.isUserBlocked(chat.otherUser.chatId) ? 'آنبلاک کردن' : 'بلاک کردن',
+                                style: TextStyle(color: AppPalette.danger(context)),
+                              ),
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                state.toggleBlockUser(chat.otherUser);
+                              },
+                            ),
+                          ListTile(
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
+                            title: Text(
+                              chat.isGroup ? 'خروج / حذف گروه' : 'حذف گفتگو',
+                              style: TextStyle(color: AppPalette.danger(context)),
+                            ),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              state.deleteChat(widget.chatId);
+                              Navigator.of(context).pop();
+                            },
+                          ),
+                        ],
+                      ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1715,17 +1826,18 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
     }
     if (isReadOnly) {
+      final isMuted = state.getChatNotifyMode(widget.chatId) == 'muted';
       return Container(
         padding: EdgeInsets.fromLTRB(16, 10, 16, pad.bottom + 12),
         color: nova.bgSecondary,
         child: NovaTapButton(
-          onPressed: () => state.toggleMuteChat(widget.chatId),
+          onPressed: () => state.setChatNotifyMode(widget.chatId, isMuted ? 'all' : 'muted'),
           color: nova.accentSoft,
           borderRadius: BorderRadius.circular(9999),
           padding: const EdgeInsets.symmetric(vertical: 11),
           child: Center(
             child: Text(
-              chat.muted ? 'باصدا کردن اعلان‌ها' : 'بی‌صدا کردن اعلان‌ها',
+              isMuted ? 'باصدا کردن اعلان‌ها' : 'بی‌صدا کردن اعلان‌ها',
               style: TextStyle(color: nova.accent, fontWeight: FontWeight.w700),
             ),
           ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -408,13 +409,16 @@ class _AuthScreenState extends State<AuthScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          NovaTapButton(
-                            onPressed: _showServerSettingsDialog,
-                            padding: const EdgeInsets.all(9),
-                            borderRadius: BorderRadius.circular(999),
-                            color: nova.bgTertiary.withValues(alpha: 0.7),
-                            child: Icon(Icons.dns_rounded, size: 19, color: nova.textSecondary),
-                          ),
+                          if (!kReleaseMode)
+                            NovaTapButton(
+                              onPressed: _showServerSettingsDialog,
+                              padding: const EdgeInsets.all(9),
+                              borderRadius: BorderRadius.circular(999),
+                              color: nova.bgTertiary.withValues(alpha: 0.7),
+                              child: Icon(Icons.dns_rounded, size: 19, color: nova.textSecondary),
+                            )
+                          else
+                            const SizedBox.shrink(),
                           NovaTapButton(
                             onPressed: _cycleThemeMode,
                             padding: const EdgeInsets.all(9),

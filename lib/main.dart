@@ -101,6 +101,7 @@ class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindi
           return MaterialApp(
             title: 'NovaRoom',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const _NovaScrollBehavior(),
             themeMode: materialThemeMode,
             theme: lightTheme,
             darkTheme: darkTheme,
@@ -123,6 +124,15 @@ class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindi
         },
       ),
     );
+  }
+}
+
+class _NovaScrollBehavior extends MaterialScrollBehavior {
+  const _NovaScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return const BouncingScrollPhysics();
   }
 }
 

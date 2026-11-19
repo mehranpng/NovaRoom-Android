@@ -51,7 +51,7 @@ class AppState extends ChangeNotifier {
 
   AppUser? currentUser;
   String? activeChatId;
-  int selectedTabIndex = 2;
+  int selectedTabIndex = 0;
 
   AppThemeMode themeMode = AppThemeMode.system;
   String accentId = 'blue';
@@ -67,6 +67,7 @@ class AppState extends ChangeNotifier {
   bool notifyMessages = true;
   bool notifyChess = true;
   bool notifyChessOnline = true;
+  Map<String, String> chatNotifyModes = {};
 
   List<ChatThread> chats = [];
   List<String> pinnedChatIds = [];
@@ -193,7 +194,7 @@ class AppState extends ChangeNotifier {
 
       final idx = chats.indexWhere((c) => c.id == chatId);
       final isMe = msg.senderId == currentUser?.chatId;
-      final isViewing = activeChatId == chatId && selectedTabIndex == 2;
+      final isViewing = activeChatId == chatId && selectedTabIndex == 0;
 
       if (idx != -1) {
         final old = chats[idx];
@@ -647,7 +648,7 @@ class AppState extends ChangeNotifier {
 
       currentUser = AppUser.fromJson(userMap);
       isAuthenticated = true;
-      selectedTabIndex = 2;
+      selectedTabIndex = 0;
       ws.connect();
       notifyListeners();
 
@@ -704,7 +705,7 @@ class AppState extends ChangeNotifier {
       await api.setToken(token);
       currentUser = AppUser.fromJson(userMap);
       isAuthenticated = true;
-      selectedTabIndex = 2;
+      selectedTabIndex = 0;
       ws.connect();
       notifyListeners();
       unawaited(loadChats());
@@ -856,18 +857,40 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> toggleMuteChat(String chatId) async {
-    final idx = chats.indexWhere((c) => c.id == chatId);
-    if (idx == -1) return;
-    final nextMuted = !chats[idx].muted;
-    chats[idx] = chats[idx].copyWith(muted: nextMuted);
+    final current = getChatNotifyMode(chatId);
+    await setChatNotifyMode(chatId, current == 'muted' ? 'all' : 'muted');
+  }
+
+  String getChatNotifyMode(String chatId) => chatNotifyModes[chatId] ?? 'all';
+
+  Future<void> setChatNotifyMode(String chatId, String mode) async {
+    if (chatId.isEmpty) return;
+    final previous = Map<String, String>.from(chatNotifyModes);
+    if (mode == 'all') {
+      chatNotifyModes.remove(chatId);
+    } else {
+      chatNotifyModes[chatId] = mode;
+    }
     notifyListeners();
     try {
-      await api.put('/profile/me/notifications/chats/${Uri.encodeComponent(chatId)}', body: {
-        'muted': nextMuted,
+      final res = await api.put('/profile/me/notifications/chats/${Uri.encodeComponent(chatId)}', body: {
+        'mode': mode,
       });
+      if (res is Map && res['chatModes'] is Map) {
+        final parsed = <String, String>{};
+        (res['chatModes'] as Map).forEach((k, v) {
+          final m = v?.toString() ?? '';
+          if (m == 'muted' || m == 'mentions') {
+            parsed[k.toString()] = m;
+          }
+        });
+        chatNotifyModes = parsed;
+        notifyListeners();
+      }
     } catch (_) {
-      chats[idx] = chats[idx].copyWith(muted: !nextMuted);
+      chatNotifyModes = previous;
       notifyListeners();
+      showToast('خطا در ذخیره تنظیمات اعلان', type: 'error');
     }
   }
 
@@ -918,7 +941,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> openChat(String chatId) async {
     activeChatId = chatId;
-    selectedTabIndex = 2;
+    selectedTabIndex = 0;
     ws.sendActiveChat(chatId);
     final idx = chats.indexWhere((c) => c.id == chatId);
     if (idx != -1) {
@@ -1303,6 +1326,17 @@ class AppState extends ChangeNotifier {
         notifyMessages = res['enabled'] != false;
         notifyChess = res['chess'] != false;
         notifyChessOnline = res['chessOnline'] != false;
+        final rawModes = res['chatModes'];
+        if (rawModes is Map) {
+          final parsed = <String, String>{};
+          rawModes.forEach((k, v) {
+            final m = v?.toString() ?? '';
+            if (m == 'muted' || m == 'mentions') {
+              parsed[k.toString()] = m;
+            }
+          });
+          chatNotifyModes = parsed;
+        }
         notifyListeners();
       }
     } catch (_) {}

@@ -14,6 +14,7 @@ import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
 import '../widgets/shimmer_skeleton.dart';
 import '../widgets/telegram_icons.dart';
+import 'ai_chat_screen.dart';
 import 'chat_room_screen.dart';
 import 'new_chat_screen.dart';
 
@@ -283,6 +284,16 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
   }
 
+  Future<void> _openAiChat() async {
+    final state = AppScope.read(context);
+    await Navigator.of(context, rootNavigator: true).push(
+      novaPageRoute(
+        builder: (_) => const AiChatScreen(),
+        visualEffects: state.visualEffects,
+      ),
+    );
+  }
+
   Future<void> _openNewChat() async {
     final state = AppScope.read(context);
     final chatId = await Navigator.of(context, rootNavigator: true).push<String>(
@@ -307,119 +318,236 @@ class _ChatListScreenState extends State<ChatListScreen> {
             ? 'گروه'
             : (chat.otherUser.username.isNotEmpty ? '@${chat.otherUser.username}' : ''));
 
+    final notifyMode = state.getChatNotifyMode(chat.id);
+    final isMuted = notifyMode == 'muted';
+    final isGroupNotifications = chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel;
+    var showNotificationsMenu = false;
+
+    final animDuration = state.visualEffects ? const Duration(milliseconds: 240) : Duration.zero;
+    final switchDuration = state.visualEffects ? const Duration(milliseconds: 240) : Duration.zero;
+
     showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       backgroundColor: nova.bgSecondary,
       showDragHandle: true,
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
-                    child: Row(
-                      children: [
-                        EncryptedAvatar(
-                          avatar: chat.otherUser.avatar,
-                          name: chat.otherUser.name,
-                          size: 42,
-                          isGroup: chat.isGroup,
-                          isSavedMessages: chat.isSavedMessages,
-                          isOfficialChannel: chat.isOfficialChannel,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                chat.otherUser.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textDirection: _detectTextDirection(chat.otherUser.name),
-                                textAlign: TextAlign.left,
-                                style: TextStyle(
-                                  color: nova.textPrimary,
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              if (subLabel.isNotEmpty) ...[
-                                const SizedBox(height: 2),
-                                Text(
-                                  subLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textDirection: _detectTextDirection(subLabel),
-                                  textAlign: TextAlign.left,
-                                  style: TextStyle(
-                                    color: nova.textSecondary,
-                                    fontSize: 12.5,
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+                        child: Row(
+                          children: [
+                            EncryptedAvatar(
+                              avatar: chat.otherUser.avatar,
+                              name: chat.otherUser.name,
+                              size: 42,
+                              isGroup: chat.isGroup,
+                              isSavedMessages: chat.isSavedMessages,
+                              isOfficialChannel: chat.isOfficialChannel,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    chat.otherUser.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textDirection: _detectTextDirection(chat.otherUser.name),
+                                    textAlign: TextAlign.left,
+                                    style: TextStyle(
+                                      color: nova.textPrimary,
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ],
-                          ),
+                                  if (subLabel.isNotEmpty) ...[
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      subLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textDirection: _detectTextDirection(subLabel),
+                                      textAlign: TextAlign.left,
+                                      style: TextStyle(
+                                        color: nova.textSecondary,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                    const Divider(),
+                    AnimatedSize(
+                      duration: animDuration,
+                      curve: MotionCurves.standard,
+                      alignment: Alignment.topCenter,
+                      clipBehavior: Clip.hardEdge,
+                      child: AnimatedSwitcher(
+                        duration: switchDuration,
+                        switchInCurve: const Interval(0.5, 1.0, curve: Curves.easeOutCubic),
+                        switchOutCurve: const Interval(0.5, 1.0, curve: Curves.easeInCubic),
+                        layoutBuilder: (currentChild, previousChildren) {
+                          return Stack(
+                            alignment: Alignment.topCenter,
+                            children: [
+                              ...previousChildren,
+                              ?currentChild,
+                            ],
+                          );
+                        },
+                        transitionBuilder: (child, anim) {
+                          return FadeTransition(
+                            opacity: anim,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.04),
+                                end: Offset.zero,
+                              ).animate(anim),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: showNotificationsMenu
+                            ? Column(
+                                key: const ValueKey('notifications-menu'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ListTile(
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    leading: Icon(Icons.arrow_back_rounded, color: nova.textPrimary),
+                                    title: const Text('بازگشت'),
+                                    onTap: () => setSheetState(() => showNotificationsMenu = false),
+                                  ),
+                                  ListTile(
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    leading: TgAssetIcon(TgAssets.msgUnmute, size: 22, color: nova.textPrimary),
+                                    title: const Text('همه پیام‌ها'),
+                                    trailing: notifyMode == 'all' ? Icon(Icons.check_rounded, color: nova.accent) : null,
+                                    onTap: () {
+                                      Navigator.of(ctx).pop();
+                                      state.setChatNotifyMode(chat.id, 'all');
+                                    },
+                                  ),
+                                  ListTile(
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    leading: TgChatlistMentionIcon(size: 20, color: nova.textPrimary),
+                                    title: const Text('فقط منشن و پاسخ'),
+                                    trailing: notifyMode == 'mentions' ? Icon(Icons.check_rounded, color: nova.accent) : null,
+                                    onTap: () {
+                                      Navigator.of(ctx).pop();
+                                      state.setChatNotifyMode(chat.id, 'mentions');
+                                    },
+                                  ),
+                                  ListTile(
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    leading: TgAssetIcon(TgAssets.msgMute, size: 22, color: nova.textPrimary),
+                                    title: const Text('بی‌صدا'),
+                                    trailing: notifyMode == 'muted' ? Icon(Icons.check_rounded, color: nova.accent) : null,
+                                    onTap: () {
+                                      Navigator.of(ctx).pop();
+                                      state.setChatNotifyMode(chat.id, 'muted');
+                                    },
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                key: const ValueKey('main-menu'),
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ListTile(
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                    leading: TgAssetIcon(
+                                      isPinned ? TgAssets.msgUnpin : TgAssets.msgPin,
+                                      size: 22,
+                                      color: nova.textPrimary,
+                                    ),
+                                    title: Text(isPinned ? 'برداشتن سنجاق' : 'سنجاق کردن'),
+                                    onTap: () {
+                                      Navigator.of(ctx).pop();
+                                      state.togglePinChat(chat.id);
+                                    },
+                                  ),
+                                  if (!chat.isSavedMessages && isGroupNotifications)
+                                    ListTile(
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                      contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 12),
+                                      leading: TgAssetIcon(TgAssets.msgUnmute, size: 22, color: nova.textPrimary),
+                                      title: const Text('اعلان‌ها'),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            notifyMode == 'muted'
+                                                ? 'بی‌صدا'
+                                                : (notifyMode == 'mentions' ? 'فقط منشن و پاسخ' : 'همه پیام‌ها'),
+                                            style: TextStyle(color: nova.textSecondary, fontSize: 13),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Directionality(
+                                            textDirection: TextDirection.ltr,
+                                            child: Icon(Icons.chevron_left_rounded, color: nova.textTertiary, size: 20),
+                                          ),
+                                        ],
+                                      ),
+                                      onTap: () => setSheetState(() => showNotificationsMenu = true),
+                                    )
+                                  else if (!chat.isSavedMessages)
+                                    ListTile(
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                      leading: TgAssetIcon(
+                                        isMuted ? TgAssets.msgUnmute : TgAssets.msgMute,
+                                        size: 22,
+                                        color: nova.textPrimary,
+                                      ),
+                                      title: Text(isMuted ? 'باصدا کردن' : 'بی‌صدا کردن'),
+                                      onTap: () {
+                                        Navigator.of(ctx).pop();
+                                        state.setChatNotifyMode(chat.id, isMuted ? 'all' : 'muted');
+                                      },
+                                    ),
+                                  if (!chat.isSavedMessages && !chat.isOfficialChannel)
+                                    ListTile(
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                      leading: TgAssetIcon(
+                                        TgAssets.msgDelete,
+                                        size: 22,
+                                        color: AppPalette.danger(context),
+                                      ),
+                                      title: Text(
+                                        chat.isGroup && !isOwner ? 'خروج از گروه' : (chat.isGroup ? 'حذف گروه' : 'حذف گفتگو'),
+                                        style: TextStyle(color: AppPalette.danger(context)),
+                                      ),
+                                      onTap: () {
+                                        Navigator.of(ctx).pop();
+                                        _confirmDeleteChat(chat, isOwner: isOwner);
+                                      },
+                                    ),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
-                const Divider(),
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  leading: TgAssetIcon(
-                    isPinned ? TgAssets.msgUnpin : TgAssets.msgPin,
-                    size: 22,
-                    color: nova.textPrimary,
-                  ),
-                  title: Text(isPinned ? 'برداشتن سنجاق' : 'سنجاق کردن'),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    state.togglePinChat(chat.id);
-                  },
-                ),
-                if (!chat.isSavedMessages)
-                  ListTile(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    leading: TgAssetIcon(
-                      chat.muted ? TgAssets.msgUnmute : TgAssets.msgMute,
-                      size: 22,
-                      color: nova.textPrimary,
-                    ),
-                    title: Text(chat.muted ? 'باصدا کردن' : 'بی‌صدا کردن'),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      state.toggleMuteChat(chat.id);
-                    },
-                  ),
-                if (!chat.isSavedMessages && !chat.isOfficialChannel)
-                  ListTile(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    leading: TgAssetIcon(
-                      TgAssets.msgDelete,
-                      size: 22,
-                      color: AppPalette.danger(context),
-                    ),
-                    title: Text(
-                      chat.isGroup && !isOwner ? 'خروج از گروه' : (chat.isGroup ? 'حذف گروه' : 'حذف گفتگو'),
-                      style: TextStyle(color: AppPalette.danger(context)),
-                    ),
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      _confirmDeleteChat(chat, isOwner: isOwner);
-                    },
-                  ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -640,10 +768,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
         : const Color(0xFFF7F8FA);
     final hideFab = _fabHidden || _searchOpen;
     final headerBg = nova.blurEffect
-        ? (nova.isDark
-            ? nova.bgSecondary.withValues(alpha: 0.78)
-            : nova.bgPrimary.withValues(alpha: 0.80))
-        : (nova.isDark ? nova.bgSecondary : nova.bgPrimary);
+        ? nova.bgPrimary.withValues(alpha: 0.80)
+        : nova.bgPrimary;
     final searchDir = _query.isEmpty ? TextDirection.rtl : _detectTextDirection(_query);
 
     final headerContent = Container(
@@ -704,6 +830,22 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 : Stack(
                     key: const ValueKey('brand-bar'),
                     children: [
+                      Positioned(
+                        left: 6,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: NovaTapButton(
+                            onPressed: _openAiChat,
+                            padding: const EdgeInsets.all(10),
+                            borderRadius: BorderRadius.circular(999),
+                            child: PlumpyBotIcon(
+                              size: 22,
+                              color: nova.textPrimary.withValues(alpha: 0.86),
+                            ),
+                          ),
+                        ),
+                      ),
                       Center(
                         child: AnimatedSwitcher(
                           duration: const Duration(milliseconds: 220),
@@ -835,7 +977,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               child: RepaintBoundary(
                 child: ListView.builder(
                   controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(parent: ClampingScrollPhysics()),
+                  physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
                   itemExtent: 72.0,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(800),
                   padding: EdgeInsets.only(
@@ -846,6 +988,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   itemBuilder: (context, index) {
                   final chat = visibleChats[index];
                   final isPinned = state.pinnedChatIds.contains(chat.id);
+                  final notifyMode = state.getChatNotifyMode(chat.id);
+                  final isMuted = notifyMode == 'muted';
+                  final isMentionsOnly = notifyMode == 'mentions';
                   final rowBg = isPinned ? pinnedBg : nova.bgPrimary;
                   final last = chat.lastMessage;
                   final isMeLast = last != null &&
@@ -930,10 +1075,16 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                               const SizedBox(width: 4),
                                               const VerifiedBadge(size: 14.5),
                                             ],
-                                            if (chat.muted) ...[
+                                            if (isMuted) ...[
                                               const SizedBox(width: 5),
                                               TgAssetIcon(
                                                 TgAssets.listMute,
+                                                size: 13,
+                                                color: nova.textTertiary,
+                                              ),
+                                            ] else if (isMentionsOnly) ...[
+                                              const SizedBox(width: 5),
+                                              TgChatlistMentionIcon(
                                                 size: 13,
                                                 color: nova.textTertiary,
                                               ),
@@ -1003,7 +1154,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                           margin: const EdgeInsets.only(left: 4),
                                           padding: const EdgeInsets.symmetric(horizontal: 6.5),
                                           decoration: BoxDecoration(
-                                            color: chat.muted
+                                            color: isMuted
                                                 ? (nova.isDark
                                                     ? const Color(0xFF4C525A)
                                                     : const Color(0xFFC5C9CC))

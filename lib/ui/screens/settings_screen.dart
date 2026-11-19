@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/models.dart';
@@ -139,21 +140,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              _tgIsland(
-                nova,
-                children: [
-                  _tgRow(
-                    nova,
-                    iconWidget: const TgSettingsFeaturesIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFF1CA5ED),
-                    iconBgBottom: const Color(0xFF1488E1),
-                    title: 'آدرس سرور',
-                    subtitle: state.api.baseUrl,
-                    onTap: _showServerUrlDialog,
-                  ),
-                ],
-              ),
+              if (!kReleaseMode) ...[
+                const SizedBox(height: 16),
+                _tgIsland(
+                  nova,
+                  children: [
+                    _tgRow(
+                      nova,
+                      iconWidget: const TgSettingsFeaturesIcon(size: 24, color: Colors.white),
+                      iconBg: const Color(0xFF1CA5ED),
+                      iconBgBottom: const Color(0xFF1488E1),
+                      title: 'آدرس سرور',
+                      subtitle: state.api.baseUrl,
+                      onTap: _showServerUrlDialog,
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
           Positioned(

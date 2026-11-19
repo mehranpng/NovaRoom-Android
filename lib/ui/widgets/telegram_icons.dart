@@ -763,3 +763,501 @@ class TgSettingsFeaturesIcon extends StatelessWidget {
     return _TgVectorIcon(path: _path, size: size, color: color);
   }
 }
+
+class _TgMorphIcon extends StatelessWidget {
+  final Path outlinePath;
+  final Path filledPath;
+  final double fillProgress;
+  final double size;
+  final Color color;
+  final double? outlineStrokeWidth;
+
+  const _TgMorphIcon({
+    required this.outlinePath,
+    required this.filledPath,
+    required this.fillProgress,
+    required this.size,
+    required this.color,
+    this.outlineStrokeWidth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgMorphPainter(
+          outlinePath: outlinePath,
+          filledPath: filledPath,
+          fillProgress: fillProgress.clamp(0.0, 1.0),
+          color: color,
+          outlineStrokeWidth: outlineStrokeWidth,
+        ),
+      ),
+    );
+  }
+}
+
+class _TgMorphPainter extends CustomPainter {
+  final Path outlinePath;
+  final Path filledPath;
+  final double fillProgress;
+  final Color color;
+  final double? outlineStrokeWidth;
+
+  const _TgMorphPainter({
+    required this.outlinePath,
+    required this.filledPath,
+    required this.fillProgress,
+    required this.color,
+    this.outlineStrokeWidth,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 72.0;
+    final sy = size.height / 72.0;
+    canvas.save();
+    canvas.scale(sx, sy);
+
+    final eased = Curves.easeInOutCubic.transform(fillProgress);
+
+    if (eased < 0.999) {
+      final outlineAlpha = (1.0 - eased * 0.65).clamp(0.0, 1.0);
+      final p = Paint()
+        ..color = color.withValues(alpha: color.a * outlineAlpha)
+        ..isAntiAlias = true;
+      if (outlineStrokeWidth != null) {
+        p
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = outlineStrokeWidth!
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+      } else {
+        p.style = PaintingStyle.fill;
+      }
+      canvas.drawPath(outlinePath, p);
+    }
+
+    if (eased > 0.001) {
+      final fillPaint = Paint()
+        ..color = color.withValues(alpha: color.a * Curves.easeOut.transform(eased))
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true;
+      if (eased < 0.999) {
+        canvas.save();
+        canvas.clipPath(filledPath);
+        canvas.drawCircle(
+          const Offset(36, 36),
+          48.0 * eased,
+          fillPaint,
+        );
+        canvas.restore();
+      } else {
+        canvas.drawPath(filledPath, fillPaint);
+      }
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TgMorphPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.fillProgress != fillProgress ||
+      oldDelegate.outlinePath != outlinePath ||
+      oldDelegate.filledPath != filledPath ||
+      oldDelegate.outlineStrokeWidth != outlineStrokeWidth;
+}
+
+class TgMainTabsChatsIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgMainTabsChatsIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    this.fillProgress = 1.0,
+  });
+
+  static final Path _outlinePath = Path()
+    ..moveTo(30.308, 50.291)
+    ..cubicTo(24.471, 50.212, 19.941, 48.074, 19.941, 48.074)
+    ..cubicTo(19.941, 48.074, 14.909, 51.891, 10.511, 52.244)
+    ..cubicTo(12.621, 48.201, 12.922, 43.002, 12.922, 43.002)
+    ..cubicTo(12.922, 43.002, 8.121, 38.004, 7.718, 30.032)
+    ..cubicTo(7.156, 18.915, 17.780, 9.772, 30.308, 9.772)
+    ..cubicTo(42.837, 9.772, 52.899, 18.901, 52.899, 30.032)
+    ..cubicTo(52.899, 41.163, 42.709, 50.460, 30.308, 50.291)
+    ..close()
+    ..moveTo(30.308, 4.672)
+    ..cubicTo(15.068, 4.672, 2.618, 15.968, 2.618, 30.032)
+    ..cubicTo(2.618, 35.310, 4.384, 40.341, 7.621, 44.542)
+    ..cubicTo(7.238, 46.719, 6.134, 49.794, 4.299, 53.690)
+    ..cubicTo(4.090, 54.130, 3.996, 54.627, 4.031, 55.122)
+    ..cubicTo(4.142, 56.713, 5.521, 57.912, 7.112, 57.801)
+    ..cubicTo(7.112, 57.801, 14.809, 57.668, 20.475, 53.744)
+    ..cubicTo(23.587, 54.829, 26.906, 55.391, 30.308, 55.391)
+    ..cubicTo(45.549, 55.391, 57.999, 44.096, 57.999, 30.032)
+    ..cubicTo(57.999, 15.968, 45.549, 4.672, 30.308, 4.672)
+    ..close()
+    ..moveTo(62.061, 24.432)
+    ..cubicTo(71.016, 31.047, 73.261, 44.793, 66.143, 53.643)
+    ..cubicTo(66.483, 55.449, 67.411, 58.002, 68.932, 61.221)
+    ..cubicTo(69.141, 61.663, 69.231, 62.148, 69.197, 62.633)
+    ..cubicTo(69.084, 64.453, 67.328, 65.567, 65.601, 65.221)
+    ..cubicTo(60.951, 64.794, 58.062, 63.902, 54.679, 61.828)
+    ..cubicTo(47.724, 64.300, 39.014, 63.344, 32.963, 59.545)
+    ..cubicTo(36.130, 59.315, 39.174, 58.674, 42.020, 57.677)
+    ..cubicTo(46.398, 58.612, 51.187, 57.979, 55.213, 56.166)
+    ..cubicTo(57.830, 57.790, 59.640, 59.049, 62.692, 59.654)
+    ..cubicTo(61.464, 56.536, 60.988, 54.577, 60.831, 52.110)
+    ..cubicTo(65.920, 46.871, 66.814, 38.412, 62.639, 32.464)
+    ..cubicTo(62.854, 29.785, 62.652, 27.010, 62.061, 24.432)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  static final Path _filledPath = Path()
+    ..moveTo(29.246, 4)
+    ..cubicTo(44.845, 4, 57.491, 15.394, 57.491, 29.448)
+    ..cubicTo(57.491, 43.503, 44.845, 54.897, 29.246, 54.897)
+    ..cubicTo(24.950, 54.897, 20.878, 54.033, 17.233, 52.487)
+    ..cubicTo(15.767, 53.862, 14.389, 54.874, 13.099, 55.526)
+    ..cubicTo(10.484, 56.846, 8.973, 57.277, 4.993, 57.689)
+    ..cubicTo(3.915, 57.800, 3.197, 56.852, 4.037, 56.025)
+    ..cubicTo(6.342, 53.755, 7.412, 49.551, 7.839, 46.050)
+    ..cubicTo(3.577, 41.595, 1, 35.793, 1, 29.448)
+    ..cubicTo(1, 15.394, 13.646, 4, 29.246, 4)
+    ..close()
+    ..moveTo(61.565, 25.337)
+    ..cubicTo(67.290, 29.219, 71, 35.440, 71, 42.452)
+    ..cubicTo(71, 47.689, 68.931, 52.484, 65.498, 56.193)
+    ..cubicTo(66.285, 58.877, 67.538, 61.779, 69.366, 63.260)
+    ..lineTo(69.597, 63.437)
+    ..cubicTo(70.391, 64.013, 69.929, 64.890, 69.035, 64.937)
+    ..cubicTo(65.733, 65.110, 64.239, 64.947, 61.932, 64.193)
+    ..cubicTo(60.718, 63.796, 59.207, 63.006, 57.401, 61.821)
+    ..cubicTo(54.438, 63.064, 51.141, 63.758, 47.667, 63.758)
+    ..cubicTo(42.460, 63.758, 37.652, 62.201, 33.771, 59.569)
+    ..cubicTo(49.762, 58.605, 62.404, 46.548, 62.404, 31.816)
+    ..cubicTo(62.404, 29.665, 62.134, 27.571, 61.624, 25.561)
+    ..lineTo(61.565, 25.337)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgMorphIcon(
+      outlinePath: _outlinePath,
+      filledPath: _filledPath,
+      fillProgress: fillProgress,
+      size: size,
+      color: color,
+    );
+  }
+}
+
+class TgMainTabsSettingsIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgMainTabsSettingsIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    this.fillProgress = 1.0,
+  });
+
+  static final Path _outlinePath = Path()
+    ..moveTo(38.706, 4.45)
+    ..cubicTo(42.662, 4.45, 46.042, 7.258, 46.772, 11.111)
+    ..lineTo(47.575, 13.387)
+    ..lineTo(49.962, 14.672)
+    ..cubicTo(50.582, 14.474, 51.151, 14.273, 51.670, 14.071)
+    ..cubicTo(55.452, 12.595, 59.748, 14.096, 61.781, 17.606)
+    ..lineTo(64.446, 22.208)
+    ..cubicTo(66.356, 25.506, 65.736, 29.668, 62.983, 32.269)
+    ..lineTo(62.876, 32.365)
+    ..lineTo(60.459, 34.871)
+    ..lineTo(60.510, 36.161)
+    ..lineTo(62.699, 38.458)
+    ..lineTo(62.924, 38.685)
+    ..cubicTo(65.688, 41.296, 66.294, 45.459, 64.388, 48.747)
+    ..lineTo(61.634, 53.502)
+    ..cubicTo(59.634, 56.951, 55.449, 58.456, 51.718, 57.098)
+    ..lineTo(49.354, 56.422)
+    ..lineTo(47.543, 57.866)
+    ..cubicTo(47.237, 58.522, 46.980, 59.198, 46.771, 59.896)
+    ..lineTo(46.623, 60.423)
+    ..cubicTo(45.676, 64.035, 42.405, 66.552, 38.667, 66.550)
+    ..lineTo(33.397, 66.550)
+    ..cubicTo(29.961, 66.548, 26.829, 64.216, 25.637, 61.041)
+    ..cubicTo(25.221, 59.933, 24.803, 58.829, 24.385, 57.729)
+    ..lineTo(22.414, 56.651)
+    ..cubicTo(21.672, 56.768, 21.036, 56.915, 20.505, 57.088)
+    ..lineTo(20.248, 57.177)
+    ..cubicTo(16.495, 58.554, 12.292, 57.037, 10.291, 53.581)
+    ..lineTo(7.552, 48.852)
+    ..cubicTo(5.651, 45.567, 6.259, 41.424, 8.990, 38.821)
+    ..lineTo(9.092, 38.726)
+    ..lineTo(11.277, 36.421)
+    ..lineTo(11.277, 34.274)
+    ..cubicTo(10.747, 33.761, 10.263, 33.326, 9.829, 32.971)
+    ..lineTo(9.616, 32.800)
+    ..cubicTo(6.411, 30.277, 5.547, 25.788, 7.589, 22.258)
+    ..lineTo(10.320, 17.541)
+    ..cubicTo(12.181, 14.332, 15.959, 12.777, 19.529, 13.715)
+    ..lineTo(19.665, 13.753)
+    ..lineTo(22.463, 14.344)
+    ..lineTo(24.076, 13.404)
+    ..lineTo(25.262, 10.445)
+    ..cubicTo(26.246, 6.910, 29.475, 4.452, 33.170, 4.450)
+    ..lineTo(38.706, 4.450)
+    ..close()
+    ..moveTo(38.706, 9.550)
+    ..lineTo(33.171, 9.550)
+    ..cubicTo(31.734, 9.551, 30.484, 10.527, 30.142, 11.913)
+    ..lineTo(30.099, 12.086)
+    ..lineTo(28.723, 15.517)
+    ..cubicTo(28.356, 16.431, 27.696, 17.197, 26.845, 17.692)
+    ..lineTo(24.807, 18.881)
+    ..cubicTo(23.858, 19.435, 22.737, 19.615, 21.663, 19.388)
+    ..lineTo(18.535, 18.727)
+    ..lineTo(18.334, 18.676)
+    ..cubicTo(16.946, 18.262, 15.455, 18.852, 14.733, 20.098)
+    ..lineTo(12.003, 24.813)
+    ..cubicTo(11.232, 26.145, 11.558, 27.838, 12.771, 28.792)
+    ..cubicTo(13.470, 29.343, 14.230, 30.023, 15.053, 30.833)
+    ..cubicTo(15.901, 31.666, 16.378, 32.804, 16.377, 33.990)
+    ..lineTo(16.377, 36.690)
+    ..cubicTo(16.377, 37.822, 15.943, 38.911, 15.164, 39.733)
+    ..lineTo(12.741, 42.290)
+    ..lineTo(12.587, 42.440)
+    ..cubicTo(11.490, 43.418, 11.231, 45.027, 11.966, 46.296)
+    ..lineTo(14.705, 51.026)
+    ..cubicTo(15.432, 52.282, 16.931, 52.864, 18.312, 52.449)
+    ..lineTo(18.491, 52.390)
+    ..cubicTo(19.475, 52.028, 20.610, 51.758, 21.906, 51.569)
+    ..cubicTo(22.851, 51.433, 23.814, 51.606, 24.657, 52.065)
+    ..lineTo(27.052, 53.375)
+    ..cubicTo(27.977, 53.881, 28.691, 54.700, 29.065, 55.686)
+    ..lineTo(29.970, 58.070)
+    ..lineTo(30.411, 59.248)
+    ..cubicTo(30.880, 60.496, 32.160, 61.449, 33.398, 61.450)
+    ..lineTo(38.668, 61.450)
+    ..cubicTo(40.090, 61.451, 41.332, 60.495, 41.690, 59.130)
+    ..cubicTo(42.015, 57.889, 42.451, 56.692, 42.998, 55.540)
+    ..cubicTo(43.287, 54.934, 43.709, 54.401, 44.234, 53.982)
+    ..lineTo(46.447, 52.217)
+    ..cubicTo(47.566, 51.325, 49.047, 51.029, 50.422, 51.423)
+    ..lineTo(53.253, 52.233)
+    ..lineTo(53.368, 52.278)
+    ..cubicTo(54.809, 52.846, 56.449, 52.276, 57.222, 50.944)
+    ..lineTo(59.975, 46.190)
+    ..cubicTo(60.662, 45.005, 60.485, 43.521, 59.558, 42.529)
+    ..lineTo(58.946, 41.912)
+    ..cubicTo(58.486, 41.439, 57.733, 40.647, 56.629, 39.479)
+    ..cubicTo(55.895, 38.702, 55.467, 37.686, 55.424, 36.616)
+    ..lineTo(55.352, 34.784)
+    ..cubicTo(55.304, 33.579, 55.751, 32.406, 56.589, 31.538)
+    ..lineTo(59.254, 28.775)
+    ..lineTo(59.401, 28.635)
+    ..cubicTo(60.508, 27.656, 60.772, 26.040, 60.033, 24.764)
+    ..lineTo(57.368, 20.162)
+    ..cubicTo(56.597, 18.832, 54.963, 18.261, 53.522, 18.822)
+    ..cubicTo(52.813, 19.099, 52.045, 19.366, 51.211, 19.627)
+    ..cubicTo(50.078, 19.980, 48.851, 19.863, 47.801, 19.300)
+    ..lineTo(44.930, 17.755)
+    ..cubicTo(43.960, 17.233, 43.219, 16.369, 42.853, 15.330)
+    ..lineTo(41.828, 12.427)
+    ..lineTo(41.792, 12.189)
+    ..cubicTo(41.561, 10.673, 40.251, 9.550, 38.706, 9.550)
+    ..close()
+    ..moveTo(36, 25.007)
+    ..cubicTo(42.038, 25.007, 46.929, 29.916, 46.929, 35.967)
+    ..cubicTo(46.929, 42.018, 42.038, 46.927, 36, 46.927)
+    ..cubicTo(29.962, 46.927, 25.071, 42.018, 25.071, 35.967)
+    ..cubicTo(25.071, 29.916, 29.962, 25.007, 36, 25.007)
+    ..close()
+    ..moveTo(36, 30.107)
+    ..cubicTo(32.783, 30.107, 30.171, 32.729, 30.171, 35.967)
+    ..cubicTo(30.171, 39.206, 32.783, 41.827, 36, 41.827)
+    ..cubicTo(39.217, 41.827, 41.829, 39.206, 41.829, 35.967)
+    ..cubicTo(41.829, 32.729, 39.217, 30.107, 36, 30.107)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  static final Path _filledPath = Path()
+    ..moveTo(38.356, 6)
+    ..cubicTo(41.316, 6, 43.831, 8.150, 44.275, 11.058)
+    ..lineTo(45.270, 13.870)
+    ..cubicTo(45.435, 14.337, 45.768, 14.724, 46.203, 14.958)
+    ..lineTo(49.232, 16.585)
+    ..cubicTo(49.698, 16.834, 50.244, 16.887, 50.749, 16.730)
+    ..cubicTo(51.570, 16.475, 52.326, 16.213, 53.019, 15.944)
+    ..cubicTo(55.774, 14.872, 58.904, 15.962, 60.384, 18.509)
+    ..lineTo(63.198, 23.354)
+    ..cubicTo(64.620, 25.803, 64.112, 28.909, 61.983, 30.785)
+    ..lineTo(59.175, 33.688)
+    ..cubicTo(58.797, 34.078, 58.595, 34.607, 58.617, 35.151)
+    ..lineTo(58.692, 37.062)
+    ..cubicTo(58.712, 37.544, 58.905, 38.003, 59.236, 38.352)
+    ..lineTo(61.399, 40.619)
+    ..cubicTo(61.584, 40.811, 61.734, 40.965, 61.848, 41.082)
+    ..lineTo(62.071, 41.303)
+    ..cubicTo(64.082, 43.197, 64.522, 46.215, 63.136, 48.599)
+    ..lineTo(60.230, 53.603)
+    ..cubicTo(58.745, 56.155, 55.604, 57.242, 52.846, 56.158)
+    ..lineTo(49.977, 55.340)
+    ..cubicTo(49.365, 55.165, 48.707, 55.297, 48.208, 55.693)
+    ..lineTo(45.876, 57.546)
+    ..cubicTo(45.641, 57.733, 45.452, 57.971, 45.322, 58.241)
+    ..cubicTo(44.815, 59.302, 44.411, 60.406, 44.110, 61.554)
+    ..cubicTo(43.420, 64.174, 41.039, 66.001, 38.315, 66)
+    ..lineTo(32.753, 66)
+    ..cubicTo(30.182, 65.999, 27.917, 64.163, 27.081, 61.941)
+    ..cubicTo(26.610, 60.690, 26.137, 59.444, 25.663, 58.202)
+    ..cubicTo(25.494, 57.762, 25.175, 57.396, 24.763, 57.171)
+    ..lineTo(22.236, 55.791)
+    ..cubicTo(21.863, 55.588, 21.435, 55.511, 21.015, 55.571)
+    ..cubicTo(19.954, 55.724, 19.028, 55.933, 18.237, 56.197)
+    ..lineTo(17.946, 56.298)
+    ..cubicTo(15.211, 57.299, 12.149, 56.197, 10.692, 53.687)
+    ..lineTo(7.801, 48.710)
+    ..cubicTo(6.386, 46.271, 6.884, 43.179, 8.995, 41.302)
+    ..lineTo(11.548, 38.615)
+    ..cubicTo(11.899, 38.245, 12.095, 37.754, 12.095, 37.243)
+    ..lineTo(12.095, 34.420)
+    ..cubicTo(12.095, 33.884, 11.880, 33.370, 11.498, 32.996)
+    ..cubicTo(10.693, 32.207, 9.965, 31.558, 9.315, 31.048)
+    ..cubicTo(6.984, 29.218, 6.355, 25.965, 7.839, 23.406)
+    ..lineTo(10.722, 18.442)
+    ..cubicTo(12.110, 16.056, 14.964, 14.928, 17.621, 15.718)
+    ..lineTo(20.927, 16.415)
+    ..cubicTo(21.405, 16.516, 21.903, 16.435, 22.326, 16.190)
+    ..lineTo(24.479, 14.937)
+    ..cubicTo(24.860, 14.716, 25.157, 14.372, 25.322, 13.962)
+    ..lineTo(26.703, 10.528)
+    ..cubicTo(27.361, 7.870, 29.759, 6.001, 32.513, 6)
+    ..lineTo(38.356, 6)
+    ..close()
+    ..moveTo(35.5, 27.231)
+    ..cubicTo(30.423, 27.231, 26.306, 31.364, 26.306, 36.462)
+    ..cubicTo(26.306, 41.560, 30.423, 45.692, 35.5, 45.692)
+    ..cubicTo(40.577, 45.692, 44.694, 41.560, 44.694, 36.462)
+    ..cubicTo(44.694, 31.364, 40.577, 27.231, 35.5, 27.231)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgMorphIcon(
+      outlinePath: _outlinePath,
+      filledPath: _filledPath,
+      fillProgress: fillProgress,
+      size: size,
+      color: color,
+    );
+  }
+}
+
+class TgMainTabsChessIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgMainTabsChessIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    this.fillProgress = 1.0,
+  });
+
+  static final Path _outlinePath = Path()
+    ..moveTo(18, 59)
+    ..lineTo(54, 59)
+    ..moveTo(21, 50)
+    ..lineTo(21, 29)
+    ..cubicTo(21, 17, 29, 9, 40, 8)
+    ..lineTo(40, 13)
+    ..lineTo(51, 21)
+    ..cubicTo(53, 22.5, 52.5, 27, 48.5, 27)
+    ..lineTo(39, 27)
+    ..cubicTo(39, 34, 46, 39, 50, 44)
+    ..cubicTo(51.5, 46, 51.5, 48, 51, 50)
+    ..close();
+
+  static final Path _filledPath = Path()
+    ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(15, 55.5, 42, 7), const Radius.circular(3.5)))
+    ..moveTo(19, 51.5)
+    ..lineTo(19, 29)
+    ..cubicTo(19, 15.5, 28, 6.5, 41, 5.5)
+    ..cubicTo(42.2, 5.4, 43, 6.3, 43, 7.5)
+    ..lineTo(43, 11.5)
+    ..lineTo(52.5, 18.8)
+    ..cubicTo(55.5, 21.2, 54.5, 29, 48.5, 29)
+    ..lineTo(41, 29)
+    ..cubicTo(41, 34.5, 47.5, 39, 51.5, 44)
+    ..cubicTo(53.5, 46.5, 53.5, 49.5, 52.5, 51.5)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgMorphIcon(
+      outlinePath: _outlinePath,
+      filledPath: _filledPath,
+      fillProgress: fillProgress,
+      size: size,
+      color: color,
+      outlineStrokeWidth: 4.8,
+    );
+  }
+}
+
+class TgMainTabsUserIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgMainTabsUserIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    this.fillProgress = 1.0,
+  });
+
+  static final Path _outlinePath = Path()
+    ..addOval(Rect.fromCircle(center: const Offset(36, 22), radius: 12))
+    ..moveTo(14, 60)
+    ..cubicTo(14, 47.8, 23.8, 41, 36, 41)
+    ..cubicTo(48.2, 41, 58, 47.8, 58, 60)
+    ..close();
+
+  static final Path _filledPath = Path()
+    ..addOval(Rect.fromCircle(center: const Offset(36, 22), radius: 13.5))
+    ..moveTo(12, 61.5)
+    ..cubicTo(12, 48.0, 22.8, 40.5, 36, 40.5)
+    ..cubicTo(49.2, 40.5, 60, 48.0, 60, 61.5)
+    ..cubicTo(60, 63.4, 58.4, 65, 56.5, 65)
+    ..lineTo(15.5, 65)
+    ..cubicTo(13.6, 65, 12, 63.4, 12, 61.5)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgMorphIcon(
+      outlinePath: _outlinePath,
+      filledPath: _filledPath,
+      fillProgress: fillProgress,
+      size: size,
+      color: color,
+      outlineStrokeWidth: 5.0,
+    );
+  }
+}

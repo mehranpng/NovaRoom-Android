@@ -339,7 +339,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
           _scaffoldKey.currentState?.closeDrawer();
           return;
         }
-        state.setSelectedTab(2);
+        if (Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
       },
       child: Scaffold(
         key: _scaffoldKey,
@@ -431,7 +433,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           child: Icon(Icons.edit_note_rounded, size: 21, color: nova.accent),
                         ),
                         NovaTapButton(
-                          onPressed: () => state.setSelectedTab(2),
+                          onPressed: () {
+                            if (Navigator.of(context).canPop()) {
+                              Navigator.of(context).pop();
+                            }
+                          },
                           padding: const EdgeInsets.all(10),
                           borderRadius: BorderRadius.circular(999),
                           child: Icon(Icons.chevron_right_rounded, size: 22, color: nova.textPrimary),

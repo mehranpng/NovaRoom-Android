@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -21,7 +22,8 @@ class ApiService {
   static const String _baseUrlKey = 'novaroom_api_base_url';
   static const String _tokenKey = 'token';
   static const String _deviceIdKey = 'novaroom_device_id';
-  static const String defaultBaseUrl = 'http://10.0.2.2:8000';
+  static const String productionBaseUrl = 'https://novaroom.co/api';
+  static const String defaultBaseUrl = kReleaseMode ? productionBaseUrl : 'http://10.0.2.2:8000';
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
@@ -44,9 +46,13 @@ class ApiService {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString(_baseUrlKey);
-    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-      _baseUrl = normalizeBaseUrl(savedUrl);
+    if (kReleaseMode) {
+      _baseUrl = productionBaseUrl;
+    } else {
+      final savedUrl = prefs.getString(_baseUrlKey);
+      if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+        _baseUrl = normalizeBaseUrl(savedUrl);
+      }
     }
     _token = prefs.getString(_tokenKey);
     var savedDeviceId = prefs.getString(_deviceIdKey) ?? '';
@@ -67,6 +73,10 @@ class ApiService {
   }
 
   Future<void> setBaseUrl(String url) async {
+    if (kReleaseMode) {
+      _baseUrl = productionBaseUrl;
+      return;
+    }
     _baseUrl = normalizeBaseUrl(url);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_baseUrlKey, _baseUrl);
