@@ -788,18 +788,11 @@ class _ChessScreenState extends State<ChessScreen> {
             top: headerTop,
             left: 12,
             right: 12,
-            child: GlassSurface(
-              borderRadius: BorderRadius.circular(999),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              child: Center(
-                child: Text(
-                  'شطرنج',
-                  style: TextStyle(
-                    color: nova.textPrimary,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+            child: const Center(
+              child: NovaTitlePill(
+                title: 'شطرنج',
+                fontSize: 16.5,
+                padding: EdgeInsets.symmetric(horizontal: 22, vertical: 11),
               ),
             ),
           ),
@@ -1035,46 +1028,22 @@ class _ChessScreenState extends State<ChessScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                child: Row(
-                  children: [
-                    GlassSurface(
-                      borderRadius: BorderRadius.circular(999),
-                      child: NovaTapButton(
-                        onPressed: () => _exitOnlineGame(state),
-                        padding: const EdgeInsets.all(10),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        child: Center(
-                          child: Text(
-                            game.matchmaking
-                                ? 'شطرنج آنلاین • ${toPersianDigits(game.timeControl)}'
-                                : 'شطرنج • ${toPersianDigits(game.timeControl)}',
-                            style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (game.status == 'waiting' && !game.matchmaking)
-                      GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        child: NovaTapButton(
-                          onPressed: () => _showInviteTargetSheet(game.id),
-                          padding: const EdgeInsets.all(10),
+                child: NovaSubpageHeader(
+                  title: game.matchmaking
+                      ? 'شطرنج آنلاین • ${toPersianDigits(game.timeControl)}'
+                      : 'شطرنج • ${toPersianDigits(game.timeControl)}',
+                  onBack: () => _exitOnlineGame(state),
+                  trailing: (game.status == 'waiting' && !game.matchmaking)
+                      ? GlassSurface(
                           borderRadius: BorderRadius.circular(999),
-                          child: Icon(Icons.person_add_outlined, color: nova.accent, size: 20),
-                        ),
-                      )
-                    else
-                      const SizedBox(width: 44),
-                  ],
+                          child: NovaTapButton(
+                            onPressed: () => _showInviteTargetSheet(game.id),
+                            padding: const EdgeInsets.all(10),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Icon(Icons.person_add_outlined, color: nova.accent, size: 20),
+                          ),
+                        )
+                      : null,
                 ),
               ),
               Expanded(
@@ -1314,35 +1283,12 @@ class _ChessScreenState extends State<ChessScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                child: Row(
-                  children: [
-                    GlassSurface(
-                      borderRadius: BorderRadius.circular(999),
-                      child: NovaTapButton(
-                        onPressed: () {
-                          setState(() => _aiBoard = null);
-                          _notifyMatchVisibility();
-                        },
-                        padding: const EdgeInsets.all(10),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        child: Center(
-                          child: Text(
-                            _aiThinking ? 'استاک‌فیش در حال فکر...' : 'بازی با استاک‌فیش',
-                            style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 54),
-                  ],
+                child: NovaSubpageHeader(
+                  title: _aiThinking ? 'استاک‌فیش در حال فکر...' : 'بازی با استاک‌فیش',
+                  onBack: () {
+                    setState(() => _aiBoard = null);
+                    _notifyMatchVisibility();
+                  },
                 ),
               ),
               Expanded(

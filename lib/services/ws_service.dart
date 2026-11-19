@@ -78,26 +78,36 @@ class WsService {
     try {
       final channel = WebSocketChannel.connect(Uri.parse(wsUrl));
       _channel = channel;
-      _connected = true;
-      _lastPongMs = DateTime.now().millisecondsSinceEpoch;
-      onConnectionChange?.call(true);
 
-      _sendRaw({
-        'type': 'active_chat',
-        'chatId': _activeChatId,
-      });
+      unawaited(
+        channel.ready.then((_) {
+          if (_channel != channel || _connected) return;
+          _connected = true;
+          _lastPongMs = DateTime.now().millisecondsSinceEpoch;
+          onConnectionChange?.call(true);
 
-      if (_pendingSeenByChat.isNotEmpty) {
-        final entries = _pendingSeenByChat.entries.toList();
-        _pendingSeenByChat.clear();
-        for (final entry in entries) {
           _sendRaw({
-            'type': 'seen',
-            'chatId': entry.key,
-            'maxMessageId': entry.value,
+            'type': 'active_chat',
+            'chatId': _activeChatId,
           });
-        }
-      }
+
+          if (_pendingSeenByChat.isNotEmpty) {
+            final entries = _pendingSeenByChat.entries.toList();
+            _pendingSeenByChat.clear();
+            for (final entry in entries) {
+              _sendRaw({
+                'type': 'seen',
+                'chatId': entry.key,
+                'maxMessageId': entry.value,
+              });
+            }
+          }
+        }).catchError((_) {
+          if (_channel == channel) {
+            _handleDisconnect();
+          }
+        }),
+      );
 
       _pingTimer?.cancel();
       _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {

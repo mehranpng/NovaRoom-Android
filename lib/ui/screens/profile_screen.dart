@@ -266,72 +266,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
               left: 12,
               right: 12,
               child: _isEditing
-                  ? Row(
-                      children: [
-                        GlassSurface(
+                  ? NovaSubpageHeader(
+                      title: 'ویرایش پروفایل',
+                      onBack: () => _setEditing(false),
+                      trailing: GlassSurface(
+                        borderRadius: BorderRadius.circular(999),
+                        child: NovaTapButton(
+                          onPressed: _saving ? null : _saveProfile,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           borderRadius: BorderRadius.circular(999),
-                          child: NovaTapButton(
-                            onPressed: () => _setEditing(false),
-                            padding: const EdgeInsets.all(10),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: GlassSurface(
-                            borderRadius: BorderRadius.circular(999),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            child: Center(
-                              child: Text(
-                                'ویرایش پروفایل',
-                                style: TextStyle(
-                                  color: nova.textPrimary,
-                                  fontSize: 15.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        GlassSurface(
-                          borderRadius: BorderRadius.circular(999),
-                          child: NovaTapButton(
-                            onPressed: _saving ? null : _saveProfile,
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            borderRadius: BorderRadius.circular(999),
-                            color: nova.accent,
-                            child: _saving
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                  )
-                                : const Text(
-                                    'ذخیره',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                          color: nova.accent,
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Text(
+                                  'ذخیره',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
                                   ),
-                          ),
+                                ),
                         ),
-                      ],
+                      ),
                     )
-                  : GlassSurface(
-                      borderRadius: BorderRadius.circular(999),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-                      child: Center(
-                        child: Text(
-                          'پروفایل',
-                          style: TextStyle(
-                            color: nova.textPrimary,
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                  : const Center(
+                      child: NovaTitlePill(
+                        title: 'پروفایل',
+                        fontSize: 16.5,
+                        padding: EdgeInsets.symmetric(horizontal: 22, vertical: 11),
                       ),
                     ),
             ),

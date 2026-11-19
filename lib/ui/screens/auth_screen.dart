@@ -474,7 +474,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                     decoration: BoxDecoration(
                                       color: AppPalette.danger(context).withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(14),
+                                      borderRadius: BorderRadius.circular(999),
                                       border: Border.all(
                                         color: AppPalette.danger(context).withValues(alpha: 0.3),
                                       ),

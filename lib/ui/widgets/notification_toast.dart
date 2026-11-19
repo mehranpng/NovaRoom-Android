@@ -55,8 +55,8 @@ class NotificationToastBanner extends StatelessWidget {
                     },
                     onTap: onDismiss,
                     child: GlassSurface(
-                      borderRadius: BorderRadius.circular(18),
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withValues(alpha: nova.isDark ? 0.45 : 0.14),

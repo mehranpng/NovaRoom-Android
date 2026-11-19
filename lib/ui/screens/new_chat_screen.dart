@@ -302,36 +302,8 @@ class _NewChatScreenState extends State<NewChatScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: Row(
-                  children: [
-                    GlassSurface(
-                      borderRadius: BorderRadius.circular(999),
-                      child: NovaTapButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        padding: const EdgeInsets.all(10),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        child: Center(
-                          child: Text(
-                            _mode == 'chat' ? 'گفتگوی جدید' : 'ساخت یا عضویت در گروه',
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 52),
-                  ],
+                child: NovaSubpageHeader(
+                  title: _mode == 'chat' ? 'گفتگوی جدید' : 'ساخت یا عضویت در گروه',
                 ),
               ),
               Padding(

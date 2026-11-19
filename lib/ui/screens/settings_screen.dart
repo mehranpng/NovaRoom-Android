@@ -1,17 +1,16 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../models/models.dart';
 import '../../services/api_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/chat_wallpaper_layer.dart';
-import '../widgets/encrypted_avatar.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
+import '../widgets/telegram_icons.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -75,7 +74,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final hasMusic = state.playingAudioFile != null;
     final headerTop = pad.top + (hasMusic ? 60.0 : 8.0);
     final user = state.currentUser;
-    final hasAdmin = user?.adminLevel == 'admin0' || user?.adminLevel == 'admin1';
     final hasDeletion = user?.deletionScheduledFor != null;
 
     return Scaffold(
@@ -85,29 +83,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListView(
             padding: EdgeInsets.fromLTRB(16, headerTop + 66, 16, 108 + pad.bottom),
             children: [
-              if (hasAdmin) ...[
-                _tgIsland(
-                  nova,
-                  children: [
-                    _tgRow(
-                      nova,
-                      icon: Icons.admin_panel_settings_rounded,
-                      iconBg: const Color(0xFF8B5CF6),
-                      title: 'داشبورد ادمین',
-                      subtitle: 'مدیریت کاربران، تنظیمات و لینک‌ها',
-                      onTap: () => _pushSubPage(const _AdminMenuPage()),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-              ],
               _tgIsland(
                 nova,
                 children: [
                   _tgRow(
                     nova,
-                    icon: Icons.palette_rounded,
-                    iconBg: const Color(0xFFF97316),
+                    iconWidget: const TgSettingsChatIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFFF09F1B),
+                    iconBgBottom: const Color(0xFFE18A11),
                     title: 'تم و شخصی‌سازی',
                     subtitle: 'رنگ‌بندی، پس‌زمینه و ظاهر برنامه',
                     onTap: () => _pushSubPage(const _ThemeSettingsPage()),
@@ -115,8 +98,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _tgDivider(nova),
                   _tgRow(
                     nova,
-                    icon: Icons.notifications_rounded,
-                    iconBg: const Color(0xFFEF4444),
+                    iconWidget: const TgSettingsSoundsIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFFF45255),
+                    iconBgBottom: const Color(0xFFDF3955),
                     title: 'اعلان‌ها',
                     subtitle: 'صداها، پیام‌ها و هشدارهای بازی',
                     onTap: () => _pushSubPage(const _NotificationsPage()),
@@ -124,8 +108,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _tgDivider(nova),
                   _tgRow(
                     nova,
-                    icon: Icons.lock_rounded,
-                    iconBg: const Color(0xFF6B7280),
+                    iconWidget: const TgSettingsPrivacyIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFF55CA47),
+                    iconBgBottom: const Color(0xFF27B434),
                     title: 'حریم خصوصی و امنیت',
                     subtitle: 'تغییر رمز عبور و مدیریت حساب',
                     dotColor: hasDeletion ? const Color(0xFFEF4444) : null,
@@ -134,8 +119,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _tgDivider(nova),
                   _tgRow(
                     nova,
-                    icon: Icons.pie_chart_rounded,
-                    iconBg: const Color(0xFF22C55E),
+                    iconWidget: const TgSettingsDataIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFF4F85F6),
+                    iconBgBottom: const Color(0xFF3568E8),
                     title: 'داده‌ها و ذخیره‌سازی',
                     subtitle: 'مدیریت حافظه پنهان و فایل‌ها',
                     onTap: () => _pushSubPage(const _DataStoragePage()),
@@ -143,8 +129,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _tgDivider(nova),
                   _tgRow(
                     nova,
-                    icon: Icons.devices_rounded,
-                    iconBg: const Color(0xFF3B82F6),
+                    iconWidget: const TgSettingsDevicesIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFF32C0CE),
+                    iconBgBottom: const Color(0xFF1D9CC6),
                     title: 'دستگاه‌ها',
                     subtitle: 'نشست‌های فعال و گزارش ورود',
                     dotColor: state.hasUnseenLoginLogs ? nova.accent : null,
@@ -158,8 +145,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: [
                   _tgRow(
                     nova,
-                    icon: Icons.dns_rounded,
-                    iconBg: const Color(0xFF0EA5E9),
+                    iconWidget: const TgSettingsFeaturesIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFF1CA5ED),
+                    iconBgBottom: const Color(0xFF1488E1),
                     title: 'آدرس سرور',
                     subtitle: state.api.baseUrl,
                     onTap: _showServerUrlDialog,
@@ -172,18 +160,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             top: headerTop,
             left: 12,
             right: 12,
-            child: GlassSurface(
-              borderRadius: BorderRadius.circular(999),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              child: Center(
-                child: Text(
-                  'تنظیمات',
-                  style: TextStyle(
-                    color: nova.textPrimary,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+            child: const Center(
+              child: NovaTitlePill(
+                title: 'تنظیمات',
+                fontSize: 16.5,
+                padding: EdgeInsets.symmetric(horizontal: 22, vertical: 11),
               ),
             ),
           ),
@@ -194,11 +175,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 }
 
 Widget _tgIsland(NovaColors nova, {required List<Widget> children}) {
-  return Container(
-    decoration: BoxDecoration(
-      color: nova.bgSecondary,
-      borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: nova.borderPrimary, width: 0.7),
+  return Material(
+    color: nova.bgSecondary,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(26),
+      side: BorderSide(color: nova.borderPrimary, width: 0.7),
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -214,8 +195,10 @@ Widget _tgDivider(NovaColors nova) {
 
 Widget _tgRow(
   NovaColors nova, {
-  required IconData icon,
+  IconData? icon,
+  Widget? iconWidget,
   required Color iconBg,
+  Color? iconBgBottom,
   required String title,
   String? subtitle,
   Color? dotColor,
@@ -225,13 +208,21 @@ Widget _tgRow(
 }) {
   return InkWell(
     onTap: onTap,
-    splashColor: nova.accent.withValues(alpha: 0.08),
+    splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+    highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Row(
         children: [
-          SettingsIconBadge(icon: icon, backgroundColor: iconBg, size: 34),
-          const SizedBox(width: 12),
+          SettingsIconBadge(
+            icon: icon,
+            backgroundColor: iconBg,
+            gradientBottomColor: iconBgBottom,
+            size: 28,
+            borderRadius: 10,
+            child: iconWidget,
+          ),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -239,8 +230,8 @@ Widget _tgRow(
                 Text(
                   title,
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w500,
                     color: titleColor ?? nova.textPrimary,
                   ),
                 ),
@@ -250,21 +241,22 @@ Widget _tgRow(
                     subtitle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: nova.textSecondary),
+                    style: TextStyle(fontSize: 12.5, color: nova.textSecondary),
                   ),
                 ],
               ],
             ),
           ),
-          if (dotColor != null) ...[
+          if (dotColor != null)
             Container(
               width: 8,
               height: 8,
               decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
             ),
-            const SizedBox(width: 6),
+          if (trailing != null) ...[
+            if (dotColor != null) const SizedBox(width: 8),
+            trailing,
           ],
-          trailing ?? Icon(Icons.chevron_left_rounded, size: 20, color: nova.textTertiary),
         ],
       ),
     ),
@@ -296,39 +288,9 @@ class _SettingsSubScaffold extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                child: Row(
-                  children: [
-                    GlassSurface(
-                      borderRadius: BorderRadius.circular(999),
-                      child: NovaTapButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        padding: const EdgeInsets.all(10),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        child: Center(
-                          child: Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    trailing ?? const SizedBox(width: 44),
-                  ],
+                child: NovaSubpageHeader(
+                  title: title,
+                  trailing: trailing,
                 ),
               ),
               Expanded(
@@ -795,7 +757,7 @@ class _NotificationsPage extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: AppPalette.success(context).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(999),
             border: Border.all(color: AppPalette.success(context).withValues(alpha: 0.3)),
           ),
           child: Row(
@@ -1358,6 +1320,62 @@ class _DataStoragePageState extends State<_DataStoragePage> {
   }
 }
 
+(String, Color, Color) _tgDeviceIconSpec(String deviceName) {
+  final lower = deviceName.toLowerCase();
+  if (lower.contains('safari')) {
+    return (TgAssets.deviceWebSafari, const Color(0xFFEC4899), const Color(0xFFDB2777));
+  }
+  if (lower.contains('edge')) {
+    return (TgAssets.deviceWebEdge, const Color(0xFFEC4899), const Color(0xFFDB2777));
+  }
+  if (lower.contains('chrome')) {
+    return (TgAssets.deviceWebChrome, const Color(0xFFEC4899), const Color(0xFFDB2777));
+  }
+  if (lower.contains('opera')) {
+    return (TgAssets.deviceWebOpera, const Color(0xFFEC4899), const Color(0xFFDB2777));
+  }
+  if (lower.contains('firefox')) {
+    return (TgAssets.deviceWebFirefox, const Color(0xFFEC4899), const Color(0xFFDB2777));
+  }
+  if (lower.contains('vivaldi') || lower.contains('browser') || lower.contains('web')) {
+    return (TgAssets.deviceWebOther, const Color(0xFFEC4899), const Color(0xFFDB2777));
+  }
+  if (lower.contains('ipad')) {
+    return (TgAssets.deviceTabletIos, const Color(0xFF1CA5ED), const Color(0xFF1488E1));
+  }
+  if (lower.contains('iphone') || lower.contains('ios')) {
+    return (TgAssets.devicePhoneIos, const Color(0xFF1CA5ED), const Color(0xFF1488E1));
+  }
+  if (lower.contains('windows')) {
+    return (TgAssets.deviceDesktopWin, const Color(0xFF32C0CE), const Color(0xFF1D9CC6));
+  }
+  if (lower.contains('mac') || lower.contains('osx')) {
+    return (TgAssets.deviceDesktopOsx, const Color(0xFF32C0CE), const Color(0xFF1D9CC6));
+  }
+  if (lower.contains('linux') ||
+      lower.contains('ubuntu') ||
+      lower.contains('desktop') ||
+      lower.contains('laptop') ||
+      lower.contains('pc')) {
+    return (TgAssets.deviceDesktopOther, const Color(0xFF32C0CE), const Color(0xFF1D9CC6));
+  }
+  if (lower.contains('tab')) {
+    return (TgAssets.deviceTabletAndroid, const Color(0xFF55CA47), const Color(0xFF27B434));
+  }
+  if (lower.contains('android') ||
+      lower.contains('mobile') ||
+      lower.contains('phone') ||
+      lower.contains('samsung') ||
+      lower.contains('xiaomi') ||
+      lower.contains('redmi') ||
+      lower.contains('poco') ||
+      lower.contains('pixel') ||
+      lower.contains('huawei')) {
+    return (TgAssets.devicePhoneAndroid, const Color(0xFF55CA47), const Color(0xFF27B434));
+  }
+  return (TgAssets.devicePhoneAndroid, const Color(0xFF8699AA), const Color(0xFF6E8397));
+}
+
 class _DevicesPage extends StatefulWidget {
   const _DevicesPage();
 
@@ -1379,9 +1397,15 @@ class _DevicesPageState extends State<_DevicesPage> {
     final state = AppScope.read(context);
     setState(() => _loading = true);
     try {
-      final res = await state.api.get('/auth/sessions');
-      if (mounted && res is List) {
-        _sessions = res.whereType<Map>().map((e) => DeviceSession.fromJson(Map<String, dynamic>.from(e))).toList();
+      final sessionsFuture = state.api.get('/auth/sessions');
+      unawaited(state.loadLoginEvents());
+      final res = await sessionsFuture;
+      final rawList = res is Map ? res['sessions'] : res;
+      if (mounted && rawList is List) {
+        _sessions = rawList
+            .whereType<Map>()
+            .map((e) => DeviceSession.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
       }
     } catch (_) {
     } finally {
@@ -1399,12 +1423,210 @@ class _DevicesPageState extends State<_DevicesPage> {
   }
 
   Future<void> _revokeOthers() async {
+    final nova = AppPalette.of(context);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Dialog(
+          backgroundColor: nova.bgSecondary,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+            side: BorderSide(color: nova.borderPrimary, width: 0.7),
+          ),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'پایان دادن به همه نشست‌های دیگر',
+                  style: TextStyle(
+                    color: nova.textPrimary,
+                    fontSize: 17.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'تمام دستگاه‌های دیگر از حساب شما خارج خواهند شد.',
+                  style: TextStyle(
+                    color: nova.textSecondary,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    NovaTapButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      child: Text(
+                        'انصراف',
+                        style: TextStyle(
+                          color: nova.accent,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    NovaTapButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      color: const Color(0xFFE53935),
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                      child: const Text(
+                        'خاتمه همه',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (confirm != true || !mounted) return;
     final state = AppScope.read(context);
     try {
       await state.api.post('/auth/sessions/revoke-others');
       state.showToast('سایر دستگاه‌ها قطع شدند', type: 'success');
       await _load();
     } catch (_) {}
+  }
+
+  void _showSessionSheet(DeviceSession s) {
+    final nova = AppPalette.of(context);
+    final spec = _tgDeviceIconSpec(s.deviceName);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: nova.bgSecondary,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 38,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: nova.borderSecondary,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  SettingsIconBadge(
+                    backgroundColor: spec.$2,
+                    gradientBottomColor: spec.$3,
+                    size: 62,
+                    borderRadius: 999,
+                    child: TgAssetIcon(spec.$1, size: 48, color: Colors.white),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    s.deviceName,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: nova.textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _tgIsland(
+                    nova,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('آدرس IP', style: TextStyle(color: nova.textSecondary, fontSize: 13.5)),
+                            Text(
+                              s.ipAddress,
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(color: nova.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 0.7, thickness: 0.7, color: nova.borderPrimary),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('تاریخ ساخت', style: TextStyle(color: nova.textSecondary, fontSize: 13.5)),
+                            Text(
+                              s.createdAt > 0 ? formatJalaliDateTime(s.createdAt) : 'نامشخص',
+                              style: TextStyle(color: nova.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 0.7, thickness: 0.7, color: nova.borderPrimary),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('آخرین استفاده', style: TextStyle(color: nova.textSecondary, fontSize: 13.5)),
+                            Text(
+                              s.lastUsedAt > 0 ? formatJalaliDateTime(s.lastUsedAt) : 'نامشخص',
+                              style: TextStyle(color: nova.textPrimary, fontSize: 13.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: NovaTapButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _revokeSession(s);
+                      },
+                      color: const Color(0xFFE53935),
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      child: const Center(
+                        child: Text(
+                          'خاتمه نشست',
+                          style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -1416,34 +1638,42 @@ class _DevicesPageState extends State<_DevicesPage> {
 
     return _SettingsSubScaffold(
       title: 'دستگاه‌ها',
-      trailing: GlassSurface(
-        borderRadius: BorderRadius.circular(999),
-        child: NovaTapButton(
-          onPressed: () {
-            state.markLoginEventsSeen();
-            Navigator.of(context).push(
-              novaPageRoute(
-                visualEffects: state.visualEffects,
-                builder: (_) => const _LoginLogsPage(),
-              ),
-            );
-          },
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-          borderRadius: BorderRadius.circular(999),
-          child: Row(
-            children: [
-              Text('لاگ', style: TextStyle(color: nova.accent, fontSize: 13, fontWeight: FontWeight.w700)),
-              if (state.hasUnseenLoginLogs) ...[
-                const SizedBox(width: 5),
-                Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(color: nova.accent, shape: BoxShape.circle),
-                ),
-              ],
-            ],
+      trailing: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          GlassSurface(
+            borderRadius: BorderRadius.circular(999),
+            child: NovaTapButton(
+              onPressed: () {
+                state.markLoginEventsSeen();
+                Navigator.of(context).push(
+                  novaPageRoute(
+                    visualEffects: state.visualEffects,
+                    builder: (_) => const _LoginLogsPage(),
+                  ),
+                );
+              },
+              padding: const EdgeInsets.all(10),
+              borderRadius: BorderRadius.circular(999),
+              child: Icon(Icons.history_rounded, color: nova.textPrimary, size: 22),
+            ),
           ),
-        ),
+          if (state.hasUnseenLoginLogs)
+            Positioned(
+              top: 1,
+              right: 1,
+              child: IgnorePointer(
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    color: nova.accent,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       children: _loading
           ? [
@@ -1451,59 +1681,221 @@ class _DevicesPageState extends State<_DevicesPage> {
               Center(child: CircularProgressIndicator(color: nova.accent)),
             ]
           : [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Column(
+                  children: [
+                    const SettingsIconBadge(
+                      backgroundColor: Color(0xFF32C0CE),
+                      gradientBottomColor: Color(0xFF1D9CC6),
+                      size: 62,
+                      borderRadius: 999,
+                      child: TgSettingsDevicesIcon(size: 42, color: Colors.white),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'دستگاه‌های متصل به حساب نوواروم شما',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(
+                        color: nova.textSecondary,
+                        fontSize: 13,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
               if (current != null) ...[
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                  child: Text('این دستگاه', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Text(
+                    'این دستگاه',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: nova.accent),
+                  ),
                 ),
                 _tgIsland(
                   nova,
                   children: [
-                    ListTile(
-                      leading: SettingsIconBadge(icon: Icons.smartphone_rounded, backgroundColor: nova.accent, size: 36),
-                      title: Text(current.deviceName, style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w700)),
-                      subtitle: Text('IP: ${current.ipAddress}', style: TextStyle(color: nova.textSecondary, fontSize: 12)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(
+                        children: [
+                          Builder(
+                            builder: (_) {
+                              final spec = _tgDeviceIconSpec(current.deviceName);
+                              return SettingsIconBadge(
+                                backgroundColor: spec.$2,
+                                gradientBottomColor: spec.$3,
+                                size: 38,
+                                borderRadius: 999,
+                                child: TgAssetIcon(spec.$1, size: 31, color: Colors.white),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  current.deviceName,
+                                  style: TextStyle(
+                                    color: nova.textPrimary,
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  current.ipAddress,
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: nova.textSecondary,
+                                    fontSize: 12.5,
+                                    fontFamily: 'Nunito',
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  current.lastUsedAt > 0
+                                      ? 'آخرین استفاده: ${formatJalaliDateTime(current.lastUsedAt)}'
+                                      : 'آخرین استفاده: هم‌اکنون',
+                                  style: TextStyle(color: nova.textTertiary, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Text(
+                            'آنلاین',
+                            style: TextStyle(
+                              color: nova.accent,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    if (others.isNotEmpty) ...[
+                      _tgDivider(nova),
+                      InkWell(
+                        onTap: _revokeOthers,
+                        splashColor: const Color(0xFFE53935).withValues(alpha: 0.16),
+                        highlightColor: const Color(0xFFE53935).withValues(alpha: 0.08),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                          child: Row(
+                            children: [
+                              const SizedBox(
+                                width: 38,
+                                child: Center(
+                                  child: Icon(Icons.pan_tool_rounded, color: Color(0xFFE53935), size: 22),
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              const Text(
+                                'پایان دادن به همه نشست‌های دیگر',
+                                style: TextStyle(
+                                  color: Color(0xFFE53935),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
               ],
               if (others.isNotEmpty) ...[
-                NovaTapButton(
-                  onPressed: _revokeOthers,
-                  color: AppPalette.danger(context).withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(9999),
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  child: Center(
-                    child: Text(
-                      'قطع دسترسی دیگر دستگاه‌ها',
-                      style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                  child: Text('نشست‌های فعال دیگر', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary)),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  child: Text(
+                    'نشست‌های فعال',
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: nova.accent),
+                  ),
                 ),
                 _tgIsland(
                   nova,
                   children: [
                     for (var i = 0; i < others.length; i++) ...[
                       if (i > 0) _tgDivider(nova),
-                      ListTile(
-                        leading: const SettingsIconBadge(icon: Icons.devices_other_rounded, backgroundColor: Color(0xFF6B7280), size: 34),
-                        title: Text(others[i].deviceName, style: TextStyle(color: nova.textPrimary, fontSize: 14, fontWeight: FontWeight.w600)),
-                        subtitle: Text('IP: ${others[i].ipAddress}', style: TextStyle(color: nova.textSecondary, fontSize: 12)),
-                        trailing: TextButton(
-                          onPressed: () => _revokeSession(others[i]),
-                          child: Text('قطع', style: TextStyle(color: AppPalette.danger(context))),
+                      InkWell(
+                        onTap: () => _showSessionSheet(others[i]),
+                        splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+                        highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          child: Row(
+                            children: [
+                              Builder(
+                                builder: (_) {
+                                  final spec = _tgDeviceIconSpec(others[i].deviceName);
+                                  return SettingsIconBadge(
+                                    backgroundColor: spec.$2,
+                                    gradientBottomColor: spec.$3,
+                                    size: 38,
+                                    borderRadius: 999,
+                                    child: TgAssetIcon(spec.$1, size: 31, color: Colors.white),
+                                  );
+                                },
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      others[i].deviceName,
+                                      style: TextStyle(
+                                        color: nova.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      others[i].ipAddress,
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: nova.textSecondary,
+                                        fontSize: 12.5,
+                                        fontFamily: 'Nunito',
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      others[i].lastUsedAt > 0
+                                          ? 'آخرین استفاده: ${formatJalaliDateTime(others[i].lastUsedAt)}'
+                                          : 'آخرین استفاده: نامشخص',
+                                      style: TextStyle(color: nova.textTertiary, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
                   ],
                 ),
-              ],
+              ] else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  child: Text(
+                    'هیچ نشست فعال دیگری وجود ندارد.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: nova.textTertiary, fontSize: 12.5),
+                  ),
+                ),
             ],
     );
   }
@@ -1522,600 +1914,133 @@ class _LoginLogsPage extends StatelessWidget {
       children: state.loginEvents.isEmpty
           ? [
               const SizedBox(height: 80),
-              Center(child: Text('گزارشی ثبت نشده است', style: TextStyle(color: nova.textSecondary))),
+              Center(
+                child: Text(
+                  'گزارشی ثبت نشده است.',
+                  textDirection: TextDirection.rtl,
+                  style: TextStyle(color: nova.textSecondary),
+                ),
+              ),
             ]
           : [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Column(
+                  children: [
+                    const SettingsIconBadge(
+                      icon: Icons.history_rounded,
+                      backgroundColor: Color(0xFF1CA5ED),
+                      gradientBottomColor: Color(0xFF1488E1),
+                      size: 56,
+                      borderRadius: 999,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'تاریخچه ورود دستگاه‌های اخیر به حساب شما',
+                      textAlign: TextAlign.center,
+                      textDirection: TextDirection.rtl,
+                      style: TextStyle(color: nova.textSecondary, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
               _tgIsland(
                 nova,
                 children: [
                   for (var i = 0; i < state.loginEvents.length; i++) ...[
                     if (i > 0) _tgDivider(nova),
-                    ListTile(
-                      leading: SettingsIconBadge(
-                        icon: Icons.login_rounded,
-                        backgroundColor: state.loginEvents[i].isCurrentDevice ? nova.accent : const Color(0xFF6B7280),
-                        size: 34,
-                      ),
-                      title: Text(
-                        state.loginEvents[i].isCurrentDevice
-                            ? '${state.loginEvents[i].deviceName} (این دستگاه)'
-                            : state.loginEvents[i].deviceName,
-                        style: TextStyle(color: nova.textPrimary, fontSize: 14, fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        'IP: ${state.loginEvents[i].ipAddress} • ${formatJalaliDateTime(state.loginEvents[i].createdAt)}',
-                        style: TextStyle(color: nova.textSecondary, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-    );
-  }
-}
-
-class _AdminMenuPage extends StatelessWidget {
-  const _AdminMenuPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final nova = AppPalette.of(context);
-    final isOwner = state.currentUser?.adminLevel == 'admin0';
-
-    return _SettingsSubScaffold(
-      title: 'داشبورد ادمین',
-      children: [
-        _tgIsland(
-          nova,
-          children: [
-            if (isOwner) ...[
-              _tgRow(
-                nova,
-                icon: Icons.shield_rounded,
-                iconBg: const Color(0xFF3B82F6),
-                title: 'پنل ادمین',
-                subtitle: 'تنظیمات سیستم و مدیریت کاربران',
-                onTap: () => Navigator.of(context).push(
-                  novaPageRoute(visualEffects: state.visualEffects, builder: (_) => const _AdminPanelPage()),
-                ),
-              ),
-              _tgDivider(nova),
-            ],
-            _tgRow(
-              nova,
-              icon: Icons.link_rounded,
-              iconBg: const Color(0xFF22C55E),
-              title: 'ساخت لینک ثبت‌نام',
-              subtitle: 'ایجاد و مدیریت لینک‌های دعوت یک‌بارمصرف',
-              onTap: () => Navigator.of(context).push(
-                novaPageRoute(visualEffects: state.visualEffects, builder: (_) => const _AdminLinksPage()),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _AdminLinksPage extends StatefulWidget {
-  const _AdminLinksPage();
-
-  @override
-  State<_AdminLinksPage> createState() => _AdminLinksPageState();
-}
-
-class _AdminLinksPageState extends State<_AdminLinksPage> {
-  List<Map<String, dynamic>> _links = [];
-  bool _loading = true;
-  int _expiresInMinutes = 60;
-  Timer? _ticker;
-
-  static const _expiries = [
-    (30, '۳۰ دقیقه'),
-    (60, '۱ ساعت'),
-    (180, '۳ ساعت'),
-    (360, '۶ ساعت'),
-    (720, '۱۲ ساعت'),
-    (1440, '۲۴ ساعت'),
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final state = AppScope.read(context);
-    setState(() => _loading = true);
-    try {
-      final res = await state.api.get('/admin/register-links');
-      if (mounted && res is List) {
-        _links = res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-      }
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _create() async {
-    final state = AppScope.read(context);
-    try {
-      await state.api.post('/admin/register-links', body: {'expiresInMinutes': _expiresInMinutes});
-      state.showToast('لینک ثبت‌نام ساخته شد', type: 'success');
-      await _load();
-    } on ApiException catch (e) {
-      state.showToast(e.message, type: 'error');
-    }
-  }
-
-  Future<void> _revoke(String id) async {
-    final state = AppScope.read(context);
-    try {
-      await state.api.delete('/admin/register-links/${Uri.encodeComponent(id)}');
-      await _load();
-    } catch (_) {}
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final nova = AppPalette.of(context);
-
-    return _SettingsSubScaffold(
-      title: 'ساخت لینک ثبت‌نام',
-      children: [
-        _tgIsland(
-          nova,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text('مدت اعتبار لینک', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary)),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _expiries.map((e) {
-                      final active = _expiresInMinutes == e.$1;
-                      return NovaTapButton(
-                        onPressed: () => setState(() => _expiresInMinutes = e.$1),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        borderRadius: BorderRadius.circular(999),
-                        color: active ? nova.accent : nova.bgTertiary,
-                        child: Text(
-                          e.$2,
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: active ? Colors.white : nova.textPrimary,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(
+                        children: [
+                          Builder(
+                            builder: (_) {
+                              final spec = _tgDeviceIconSpec(state.loginEvents[i].deviceName);
+                              return SettingsIconBadge(
+                                backgroundColor: spec.$2,
+                                gradientBottomColor: spec.$3,
+                                size: 38,
+                                borderRadius: 999,
+                                child: TgAssetIcon(spec.$1, size: 31, color: Colors.white),
+                              );
+                            },
                           ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 14),
-                  NovaTapButton(
-                    onPressed: _create,
-                    color: nova.accent,
-                    borderRadius: BorderRadius.circular(9999),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    child: const Center(
-                      child: Text('ساخت لینک جدید', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        if (_loading)
-          Center(child: CircularProgressIndicator(color: nova.accent))
-        else if (_links.isNotEmpty)
-          _tgIsland(
-            nova,
-            children: [
-              for (var i = 0; i < _links.length; i++) ...[
-                if (i > 0) _tgDivider(nova),
-                ListTile(
-                  title: Text(
-                    (_links[i]['path'] ?? _links[i]['token'] ?? '').toString(),
-                    textDirection: TextDirection.ltr,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: nova.textPrimary, fontSize: 13.5, fontFamily: 'Nunito'),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: Icon(Icons.copy_rounded, size: 18, color: nova.accent),
-                        onPressed: () {
-                          final p = (_links[i]['path'] ?? _links[i]['token'] ?? '').toString();
-                          Clipboard.setData(ClipboardData(text: p));
-                          state.showToast('مسیر لینک کپی شد', type: 'success');
-                        },
-                      ),
-                      IconButton(
-                        icon: Icon(Icons.delete_outline_rounded, size: 19, color: AppPalette.danger(context)),
-                        onPressed: () => _revoke((_links[i]['id'] ?? _links[i]['token'] ?? '').toString()),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-class _AdminPanelPage extends StatefulWidget {
-  const _AdminPanelPage();
-
-  @override
-  State<_AdminPanelPage> createState() => _AdminPanelPageState();
-}
-
-class _AdminPanelPageState extends State<_AdminPanelPage> {
-  String _section = 'settings';
-  bool _regOpen = false;
-  bool _aiEnabled = true;
-  bool _loading = true;
-  bool _loadingUsers = true;
-  String _userFilter = 'all';
-
-  final _tokenLimitCtrl = TextEditingController();
-  final _searchLimitCtrl = TextEditingController();
-  final _fileLimitCtrl = TextEditingController();
-  final _disabledMsgCtrl = TextEditingController();
-  final _userSearchCtrl = TextEditingController();
-
-  List<AdminUserItem> _users = [];
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadSettings();
-      _loadUsers();
-    });
-  }
-
-  @override
-  void dispose() {
-    _tokenLimitCtrl.dispose();
-    _searchLimitCtrl.dispose();
-    _fileLimitCtrl.dispose();
-    _disabledMsgCtrl.dispose();
-    _userSearchCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadSettings() async {
-    final state = AppScope.read(context);
-    setState(() => _loading = true);
-    try {
-      final data = await state.api.get('/admin/me');
-      if (mounted && data is Map) {
-        _regOpen = data['registrationOpen'] == true;
-        final ai = data['aiSettings'] is Map ? Map<String, dynamic>.from(data['aiSettings']) : {};
-        _aiEnabled = ai['enabled'] != false;
-        _tokenLimitCtrl.text = (ai['dailyTokenLimit'] ?? 20000).toString();
-        _searchLimitCtrl.text = (ai['dailySearchLimit'] ?? 3).toString();
-        _fileLimitCtrl.text = (ai['dailyFileLimit'] ?? 5).toString();
-        _disabledMsgCtrl.text = (ai['disabledMessage'] ?? '').toString();
-      }
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _loadUsers() async {
-    final state = AppScope.read(context);
-    setState(() => _loadingUsers = true);
-    try {
-      final q = _userSearchCtrl.text.trim();
-      final queryParam = q.isNotEmpty ? '&q=${Uri.encodeQueryComponent(q)}' : '';
-      final res = await state.api.get('/admin/users?limit=40&filter=$_userFilter$queryParam');
-      if (mounted && res is Map && res['items'] is List) {
-        _users = (res['items'] as List)
-            .whereType<Map>()
-            .map((e) => AdminUserItem.fromJson(Map<String, dynamic>.from(e)))
-            .toList();
-      }
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _loadingUsers = false);
-    }
-  }
-
-  Future<void> _saveAiSettings() async {
-    final state = AppScope.read(context);
-    try {
-      await state.api.put('/admin/ai/settings', body: {
-        'enabled': _aiEnabled,
-        'dailyTokenLimit': int.tryParse(_tokenLimitCtrl.text) ?? 20000,
-        'dailySearchLimit': int.tryParse(_searchLimitCtrl.text) ?? 3,
-        'dailyFileLimit': int.tryParse(_fileLimitCtrl.text) ?? 5,
-        'disabledMessage': _disabledMsgCtrl.text.trim(),
-      });
-      state.showToast('تنظیمات AI ذخیره شد', type: 'success');
-    } catch (_) {
-      state.showToast('ذخیره تنظیمات AI انجام نشد', type: 'error');
-    }
-  }
-
-  void _openUserActions(AdminUserItem u) {
-    final state = AppScope.read(context);
-    final nova = AppPalette.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: nova.bgSecondary,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('${u.name} (@${u.username})', style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w700)),
-              const Divider(),
-              ListTile(
-                title: Text(u.verified ? 'لغو تایید حساب' : 'تایید حساب (Verified)'),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  await state.api.post('/admin/users/${Uri.encodeComponent(u.chatId)}/verify', body: {'verified': !u.verified});
-                  await _loadUsers();
-                },
-              ),
-              if (u.adminLevel != 'admin0')
-                ListTile(
-                  title: Text(u.adminLevel == 'admin1' ? 'حذف دسترسی ادمین' : 'ارتقا به ادمین ۱'),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    final nextLevel = u.adminLevel == 'admin1' ? null : 'admin1';
-                    await state.api.post('/admin/users/${Uri.encodeComponent(u.chatId)}/admin-level', body: {'adminLevel': nextLevel});
-                    await _loadUsers();
-                  },
-                ),
-              ListTile(
-                title: const Text('ساخت لینک تغییر رمز'),
-                onTap: () async {
-                  Navigator.of(ctx).pop();
-                  final res = await state.api.post('/admin/users/${Uri.encodeComponent(u.chatId)}/password-link', body: {'expiresInMinutes': 30});
-                  if (res is Map && res['path'] != null) {
-                    Clipboard.setData(ClipboardData(text: res['path'].toString()));
-                    state.showToast('لینک تغییر رمز کپی شد: ${res['path']}', type: 'success');
-                  }
-                },
-              ),
-              if (u.adminLevel != 'admin0')
-                ListTile(
-                  title: Text('حذف حساب کاربر', style: TextStyle(color: AppPalette.danger(context))),
-                  onTap: () async {
-                    Navigator.of(ctx).pop();
-                    await state.api.post('/admin/users/${Uri.encodeComponent(u.chatId)}/delete');
-                    await _loadUsers();
-                  },
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final nova = AppPalette.of(context);
-
-    return _SettingsSubScaffold(
-      title: _section == 'settings' ? 'پنل ادمین • تنظیمات' : 'پنل ادمین • کاربران',
-      trailing: GlassSurface(
-        borderRadius: BorderRadius.circular(999),
-        child: PopupMenuButton<String>(
-          icon: Icon(Icons.menu_rounded, color: nova.textPrimary, size: 20),
-          onSelected: (v) => setState(() => _section = v),
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'settings', child: Text('تنظیمات')),
-            PopupMenuItem(value: 'users', child: Text('کاربران')),
-          ],
-        ),
-      ),
-      children: _section == 'settings'
-          ? (_loading
-              ? [Center(child: CircularProgressIndicator(color: nova.accent))]
-              : [
-                  _tgIsland(
-                    nova,
-                    children: [
-                      SwitchListTile.adaptive(
-                        title: Text('ثبت‌نام ادمین‌ها / عمومی', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
-                        value: _regOpen,
-                        activeTrackColor: nova.accent,
-                        onChanged: (v) async {
-                          setState(() => _regOpen = v);
-                          await state.api.put('/admin/registration', body: {'open': v});
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _tgIsland(
-                    nova,
-                    children: [
-                      SwitchListTile.adaptive(
-                        title: Text('وضعیت Nova AI', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
-                        value: _aiEnabled,
-                        activeTrackColor: nova.accent,
-                        onChanged: (v) => setState(() => _aiEnabled = v),
-                      ),
-                      _tgDivider(nova),
-                      Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextField(
-                              controller: _tokenLimitCtrl,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(labelText: 'سقف توکن روزانه', filled: true, fillColor: nova.inputBg),
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: TextField(
-                                    controller: _searchLimitCtrl,
-                                    keyboardType: TextInputType.number,
-                                    decoration: InputDecoration(labelText: 'سقف جستجو', filled: true, fillColor: nova.inputBg),
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        state.loginEvents[i].deviceName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: nova.textPrimary,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    if (state.loginEvents[i].isCurrentDevice) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: nova.accentSoft,
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          'این دستگاه',
+                                          style: TextStyle(
+                                            color: nova.accent,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  state.loginEvents[i].ipAddress,
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: nova.textSecondary,
+                                    fontSize: 12.5,
+                                    fontFamily: 'Nunito',
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: TextField(
-                                    controller: _fileLimitCtrl,
-                                    keyboardType: TextInputType.number,
-                                    decoration: InputDecoration(labelText: 'سقف فایل', filled: true, fillColor: nova.inputBg),
-                                  ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'تاریخ ورود: ${formatJalaliDateTime(state.loginEvents[i].createdAt)}',
+                                  textDirection: TextDirection.rtl,
+                                  style: TextStyle(color: nova.textTertiary, fontSize: 12),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
-                            TextField(
-                              controller: _disabledMsgCtrl,
-                              decoration: InputDecoration(labelText: 'پیام غیرفعال بودن AI', filled: true, fillColor: nova.inputBg),
-                            ),
-                            const SizedBox(height: 12),
-                            NovaTapButton(
-                              onPressed: _saveAiSettings,
-                              color: nova.accent,
-                              borderRadius: BorderRadius.circular(9999),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: const Center(
-                                child: Text('ذخیره تنظیمات AI', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                          ),
+                          if (state.loginEvents[i].unseenForCurrent)
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: nova.accent,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            NovaTapButton(
-                              onPressed: () async {
-                                await state.api.post('/admin/ai/reset-usage', body: {
-                                  'tokens': true,
-                                  'search': true,
-                                  'files': true,
-                                });
-                                state.showToast('مصرف روزانه همه کاربران ریست شد', type: 'success');
-                              },
-                              color: AppPalette.danger(context).withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(9999),
-                              padding: const EdgeInsets.symmetric(vertical: 11),
-                              child: Center(
-                                child: Text(
-                                  'ریست محدودیت‌ها برای همه',
-                                  style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ])
-          : [
-              TextField(
-                controller: _userSearchCtrl,
-                onSubmitted: (_) => _loadUsers(),
-                decoration: InputDecoration(
-                  hintText: 'جستجو با آیدی چت یا نام کاربری',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  filled: true,
-                  fillColor: nova.inputBg,
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(9999), borderSide: BorderSide.none),
-                ),
-              ),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final f in [
-                      ('all', 'همه'),
-                      ('newest', 'جدیدترین'),
-                      ('verified', 'تایید شده'),
-                      ('unverified', 'تایید نشده'),
-                      ('admins', 'ادمین‌ها'),
-                      ('online', 'آنلاین'),
-                    ])
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 6),
-                        child: ChoiceChip(
-                          label: Text(f.$2),
-                          selected: _userFilter == f.$1,
-                          onSelected: (_) {
-                            setState(() => _userFilter = f.$1);
-                            _loadUsers();
-                          },
-                        ),
-                      ),
+                    ),
                   ],
-                ),
+                ],
               ),
-              const SizedBox(height: 10),
-              if (_loadingUsers)
-                Center(child: CircularProgressIndicator(color: nova.accent))
-              else
-                _tgIsland(
-                  nova,
-                  children: [
-                    for (var i = 0; i < _users.length; i++) ...[
-                      if (i > 0) _tgDivider(nova),
-                      ListTile(
-                        leading: EncryptedAvatar(
-                          avatar: _users[i].avatar,
-                          name: _users[i].name,
-                          size: 40,
-                          online: _users[i].online,
-                          showOnlineDot: true,
-                        ),
-                        title: Row(
-                          children: [
-                            Flexible(
-                              child: Text(_users[i].name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            ),
-                            if (_users[i].verified) ...[
-                              const SizedBox(width: 4),
-                              const VerifiedBadge(size: 13),
-                            ],
-                          ],
-                        ),
-                        subtitle: Text('@${_users[i].username} • ${_users[i].chatId}', textDirection: TextDirection.ltr),
-                        onTap: () => _openUserActions(_users[i]),
-                      ),
-                    ],
-                  ],
-                ),
             ],
     );
   }
 }
+

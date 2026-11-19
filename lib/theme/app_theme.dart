@@ -473,6 +473,8 @@ class AppPalette {
       fontFamily: 'Vazir',
       fontFamilyFallback: const ['Nunito', 'sans-serif'],
       splashFactory: InkRipple.splashFactory,
+      splashColor: nova.textPrimary.withValues(alpha: isDark ? 0.12 : 0.07),
+      highlightColor: nova.textPrimary.withValues(alpha: isDark ? 0.06 : 0.04),
       dividerColor: nova.borderPrimary,
       dividerTheme: DividerThemeData(
         color: nova.borderPrimary,
@@ -486,16 +488,31 @@ class AppPalette {
         scrolledUnderElevation: 0,
         centerTitle: true,
       ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: const StadiumBorder(),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          shape: const StadiumBorder(),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          shape: const StadiumBorder(),
+        ),
+      ),
       dialogTheme: DialogThemeData(
         backgroundColor: nova.bgSecondary,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: nova.bgSecondary,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       pageTransitionsTheme: const PageTransitionsTheme(

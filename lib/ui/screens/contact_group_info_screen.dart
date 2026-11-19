@@ -285,54 +285,25 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: Row(
-                  children: [
-                    GlassSurface(
-                      borderRadius: BorderRadius.circular(999),
-                      child: NovaTapButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        padding: const EdgeInsets.all(10),
-                        borderRadius: BorderRadius.circular(999),
-                        child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 22),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                        child: Center(
-                          child: Text(
-                            _isGroup
-                                ? (_editingGroup ? 'تنظیمات گروه' : 'اطلاعات گروه')
-                                : 'اطلاعات مخاطب',
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
+                child: NovaSubpageHeader(
+                  title: _isGroup
+                      ? (_editingGroup ? 'تنظیمات گروه' : 'اطلاعات گروه')
+                      : 'اطلاعات مخاطب',
+                  trailing: (_isGroup && _canManageGroup)
+                      ? GlassSurface(
+                          borderRadius: BorderRadius.circular(999),
+                          child: NovaTapButton(
+                            onPressed: () => setState(() => _editingGroup = !_editingGroup),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            borderRadius: BorderRadius.circular(999),
+                            child: Icon(
+                              _editingGroup ? Icons.close_rounded : Icons.settings_outlined,
+                              color: nova.accent,
+                              size: 20,
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    if (_isGroup && _canManageGroup)
-                      GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        child: NovaTapButton(
-                          onPressed: () => setState(() => _editingGroup = !_editingGroup),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          borderRadius: BorderRadius.circular(999),
-                          child: Icon(
-                            _editingGroup ? Icons.close_rounded : Icons.settings_outlined,
-                            color: nova.accent,
-                            size: 20,
-                          ),
-                        ),
-                      )
-                    else
-                      const SizedBox(width: 44),
-                  ],
+                        )
+                      : null,
                 ),
               ),
               Expanded(

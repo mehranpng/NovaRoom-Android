@@ -30,6 +30,12 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Cache Android NDK
+        uses: actions/cache@v4
+        with:
+          path: /usr/local/lib/android/sdk/ndk
+          key: ${{ runner.os }}-android-ndk-r28c
+
       - name: Cache Pub & Gradle dependencies
         uses: actions/cache@v4
         with:

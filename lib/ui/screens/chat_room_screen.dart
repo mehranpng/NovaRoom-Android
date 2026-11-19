@@ -1014,122 +1014,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   ) {
     return Row(
       children: [
-        GlassSurface(
-          borderRadius: BorderRadius.circular(999),
-          child: NovaTapButton(
-            onPressed: () {
-              state.closeActiveChat();
-              Navigator.of(context).pop();
-            },
-            padding: const EdgeInsets.all(11),
-            borderRadius: BorderRadius.circular(999),
-            child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 24),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: GlassSurface(
-            borderRadius: BorderRadius.circular(999),
-            child: NovaTapButton(
-              onPressed: () {
-                if (chat.isSavedMessages || chat.isOfficialChannel) return;
-                Navigator.of(context).push(
-                  novaPageRoute(
-                    visualEffects: state.visualEffects,
-                    builder: (_) => ContactGroupInfoScreen(
-                      user: chat.otherUser,
-                      chatId: chat.id,
-                      membershipClosed: chat.membershipClosed,
-                      onOpenChat: (newId) {
-                        if (widget.onSwitchChat != null) {
-                          widget.onSwitchChat!(newId);
-                        } else {
-                          state.openChat(newId);
-                          Navigator.of(context).pushReplacement(
-                            novaPageRoute(
-                              visualEffects: state.visualEffects,
-                              builder: (_) => ChatRoomScreen(chatId: newId),
-                            ),
-                          );
-                        }
-                      },
-                      onLeftGroup: () => Navigator.of(context).pop(),
-                    ),
-                  ),
-                );
-              },
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              borderRadius: BorderRadius.circular(999),
-              child: Row(
-                children: [
-                  EncryptedAvatar(
-                    avatar: chat.otherUser.avatar,
-                    name: chat.otherUser.name,
-                    size: 38,
-                    online: chat.otherUser.online && !chat.otherUser.hideOnlineStatus,
-                    showOnlineDot: !chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel,
-                    isGroup: chat.isGroup,
-                    isSavedMessages: chat.isSavedMessages,
-                    isOfficialChannel: chat.isOfficialChannel,
-                    isChessChampion: chat.otherUser.isChessChampion,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                chat.isSavedMessages ? 'پیام‌های ذخیره شده' : chat.otherUser.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: nova.textPrimary,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            if (chat.otherUser.verified) ...[
-                              const SizedBox(width: 4),
-                              const VerifiedBadge(size: 14),
-                            ],
-                          ],
-                        ),
-                        if (subtitle.isNotEmpty)
-                          Row(
-                            children: [
-                              if (isActivity) ...[
-                                PulseTypingDots(color: nova.accent, dotSize: 3.5),
-                                const SizedBox(width: 5),
-                              ],
-                              Flexible(
-                                child: Text(
-                                  subtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    color: isActivity || chat.otherUser.online
-                                        ? nova.accent
-                                        : nova.textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
         if (!chat.isSavedMessages && !chat.isOfficialChannel)
           GlassSurface(
             borderRadius: BorderRadius.circular(999),
@@ -1142,6 +1026,127 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           )
         else
           const SizedBox(width: 44),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Center(
+            child: GlassSurface(
+              borderRadius: BorderRadius.circular(999),
+              child: NovaTapButton(
+                onPressed: () {
+                  if (chat.isSavedMessages || chat.isOfficialChannel) return;
+                  Navigator.of(context).push(
+                    novaPageRoute(
+                      visualEffects: state.visualEffects,
+                      builder: (_) => ContactGroupInfoScreen(
+                        user: chat.otherUser,
+                        chatId: chat.id,
+                        membershipClosed: chat.membershipClosed,
+                        onOpenChat: (newId) {
+                          if (widget.onSwitchChat != null) {
+                            widget.onSwitchChat!(newId);
+                          } else {
+                            state.openChat(newId);
+                            Navigator.of(context).pushReplacement(
+                              novaPageRoute(
+                                visualEffects: state.visualEffects,
+                                builder: (_) => ChatRoomScreen(chatId: newId),
+                              ),
+                            );
+                          }
+                        },
+                        onLeftGroup: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                  );
+                },
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                borderRadius: BorderRadius.circular(999),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    EncryptedAvatar(
+                      avatar: chat.otherUser.avatar,
+                      name: chat.otherUser.name,
+                      size: 38,
+                      online: chat.otherUser.online && !chat.otherUser.hideOnlineStatus,
+                      showOnlineDot: !chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel,
+                      isGroup: chat.isGroup,
+                      isSavedMessages: chat.isSavedMessages,
+                      isOfficialChannel: chat.isOfficialChannel,
+                      isChessChampion: chat.otherUser.isChessChampion,
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  chat.isSavedMessages ? 'پیام‌های ذخیره شده' : chat.otherUser.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: nova.textPrimary,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              if (chat.otherUser.verified) ...[
+                                const SizedBox(width: 4),
+                                const VerifiedBadge(size: 14),
+                              ],
+                            ],
+                          ),
+                          if (subtitle.isNotEmpty)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (isActivity) ...[
+                                  PulseTypingDots(color: nova.accent, dotSize: 3.5),
+                                  const SizedBox(width: 5),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    subtitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: isActivity || chat.otherUser.online
+                                          ? nova.accent
+                                          : nova.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        GlassSurface(
+          borderRadius: BorderRadius.circular(999),
+          child: NovaTapButton(
+            onPressed: () {
+              state.closeActiveChat();
+              Navigator.of(context).pop();
+            },
+            padding: const EdgeInsets.all(11),
+            borderRadius: BorderRadius.circular(999),
+            child: Icon(Icons.chevron_right_rounded, color: nova.textPrimary, size: 24),
+          ),
+        ),
       ],
     );
   }

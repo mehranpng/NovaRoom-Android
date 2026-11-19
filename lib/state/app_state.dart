@@ -47,6 +47,7 @@ class AppState extends ChangeNotifier {
   bool isAuthenticated = false;
   bool wsConnected = false;
   bool chatsLoading = false;
+  bool chatsUpdating = false;
 
   AppUser? currentUser;
   String? activeChatId;
@@ -769,8 +770,11 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadChats() async {
-    if (chats.isEmpty && !chatsLoading) {
-      chatsLoading = true;
+    if (!chatsUpdating) {
+      chatsUpdating = true;
+      if (chats.isEmpty && !chatsLoading) {
+        chatsLoading = true;
+      }
       notifyListeners();
     }
     try {
@@ -815,8 +819,9 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     } catch (_) {
     } finally {
-      if (chatsLoading) {
+      if (chatsLoading || chatsUpdating) {
         chatsLoading = false;
+        chatsUpdating = false;
         notifyListeners();
       }
     }
@@ -1329,7 +1334,8 @@ class AppState extends ChangeNotifier {
             .whereType<Map>()
             .map((e) => LoginEventItem.fromJson(Map<String, dynamic>.from(e)))
             .toList();
-        hasUnseenLoginLogs = loginEvents.any((e) => e.unseenForCurrent);
+        final unseenCount = res['unseenCount'] is num ? (res['unseenCount'] as num).toInt() : 0;
+        hasUnseenLoginLogs = unseenCount > 0 || loginEvents.any((e) => e.unseenForCurrent);
         notifyListeners();
       }
     } catch (_) {}

@@ -12,6 +12,7 @@ class NovaTapButton extends StatefulWidget {
   final BorderRadius? borderRadius;
   final double minScale;
   final bool haptic;
+  final Color? splashColor;
 
   const NovaTapButton({
     super.key,
@@ -23,6 +24,7 @@ class NovaTapButton extends StatefulWidget {
     this.borderRadius,
     this.minScale = 0.94,
     this.haptic = false,
+    this.splashColor,
   });
 
   @override
@@ -38,11 +40,15 @@ class _NovaTapButtonState extends State<NovaTapButton> with SingleTickerProvider
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 90),
-      reverseDuration: const Duration(milliseconds: 160),
+      duration: const Duration(milliseconds: 80),
+      reverseDuration: const Duration(milliseconds: 300),
     );
     _scale = Tween<double>(begin: 1.0, end: widget.minScale).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+      CurvedAnimation(
+        parent: _controller,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInBack,
+      ),
     );
   }
 
@@ -63,11 +69,44 @@ class _NovaTapButtonState extends State<NovaTapButton> with SingleTickerProvider
     }
   }
 
+  (Color, Color) _resolveRippleColors(NovaColors nova) {
+    if (widget.splashColor != null) {
+      return (
+        widget.splashColor!.withValues(alpha: 0.22),
+        widget.splashColor!.withValues(alpha: 0.10),
+      );
+    }
+    final bg = widget.color;
+    if (bg != null && bg.a > 0.01) {
+      if (bg.a >= 0.85) {
+        if (ThemeData.estimateBrightnessForColor(bg) == Brightness.dark) {
+          return (
+            Colors.white.withValues(alpha: 0.24),
+            Colors.white.withValues(alpha: 0.12),
+          );
+        }
+        return (
+          nova.textPrimary.withValues(alpha: 0.10),
+          nova.textPrimary.withValues(alpha: 0.05),
+        );
+      }
+      return (
+        bg.withValues(alpha: 0.28),
+        bg.withValues(alpha: 0.14),
+      );
+    }
+    return (
+      nova.textPrimary.withValues(alpha: nova.isDark ? 0.14 : 0.08),
+      nova.textPrimary.withValues(alpha: nova.isDark ? 0.07 : 0.04),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final radius = widget.borderRadius ?? BorderRadius.circular(14);
+    final radius = widget.borderRadius ?? BorderRadius.circular(999);
     final enabled = widget.onPressed != null || widget.onLongPress != null;
     final nova = AppPalette.of(context);
+    final (splash, highlight) = _resolveRippleColors(nova);
 
     Widget content = widget.child;
     if (widget.padding != null) {
@@ -85,8 +124,8 @@ class _NovaTapButtonState extends State<NovaTapButton> with SingleTickerProvider
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: radius,
-            splashColor: nova.accent.withValues(alpha: 0.14),
-            highlightColor: nova.accent.withValues(alpha: 0.06),
+            splashColor: splash,
+            highlightColor: highlight,
             onHighlightChanged: (pressed) {
               if (pressed) {
                 _onDown();

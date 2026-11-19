@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +16,8 @@ import '../widgets/shimmer_skeleton.dart';
 import '../widgets/telegram_icons.dart';
 import 'chat_room_screen.dart';
 import 'new_chat_screen.dart';
+
+enum _HeaderStatus { brand, connecting, updating }
 
 class ChatListScreen extends StatefulWidget {
   final ValueChanged<bool>? onScrollCompactChanged;
@@ -37,6 +40,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
   bool _fabHidden = false;
   double _lastScrollOffset = 0;
   String _query = '';
+  _HeaderStatus _displayStatus = _HeaderStatus.brand;
+  _HeaderStatus _pendingTarget = _HeaderStatus.brand;
+  bool _statusInitialized = false;
+  DateTime _statusShownAt = DateTime.now();
+  Timer? _statusTimer;
+  final _menuKey = GlobalKey();
 
   @override
   void initState() {
@@ -46,11 +55,177 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   @override
   void dispose() {
+    _statusTimer?.cancel();
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();
     _searchCtrl.dispose();
     _searchFocus.dispose();
     super.dispose();
+  }
+
+  void _syncHeaderStatus(AppState state) {
+    final target = !state.wsConnected
+        ? _HeaderStatus.connecting
+        : (state.chatsUpdating ? _HeaderStatus.updating : _HeaderStatus.brand);
+
+    if (!_statusInitialized) {
+      _statusInitialized = true;
+      _displayStatus = target;
+      _pendingTarget = target;
+      _statusShownAt = DateTime.now();
+      return;
+    }
+
+    if (target == _pendingTarget && (_statusTimer?.isActive ?? false)) {
+      return;
+    }
+    if (target == _displayStatus) {
+      _statusTimer?.cancel();
+      _pendingTarget = target;
+      return;
+    }
+
+    _pendingTarget = target;
+    _statusTimer?.cancel();
+
+    Duration delay = Duration.zero;
+    if (_displayStatus == _HeaderStatus.brand && target == _HeaderStatus.connecting) {
+      delay = const Duration(milliseconds: 300);
+    } else if (_displayStatus != _HeaderStatus.brand && target == _HeaderStatus.brand) {
+      final elapsed = DateTime.now().difference(_statusShownAt);
+      const minShow = Duration(milliseconds: 1100);
+      if (elapsed < minShow) {
+        delay = minShow - elapsed;
+      }
+    }
+
+    if (delay == Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {
+          _displayStatus = target;
+          _statusShownAt = DateTime.now();
+        });
+      });
+    } else {
+      _statusTimer = Timer(delay, () {
+        if (!mounted) return;
+        setState(() {
+          _displayStatus = target;
+          _statusShownAt = DateTime.now();
+        });
+      });
+    }
+  }
+
+  Future<void> _openHeaderMenu(NovaColors nova) async {
+    final box = _menuKey.currentContext?.findRenderObject() as RenderBox?;
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final pos = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final top = pos.dy + box.size.height + 4;
+    final right = (overlay.size.width - (pos.dx + box.size.width)).clamp(12.0, overlay.size.width - 220.0);
+
+    final selected = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'menu',
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (dialogCtx, anim, secondaryAnim) {
+        final radius = BorderRadius.circular(24);
+        final menuContent = Material(
+          color: nova.glassElevated.withValues(alpha: nova.blurEffect ? 0.76 : 0.98),
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(color: nova.glassBorder, width: 0.8),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: IntrinsicWidth(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 205),
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _HeaderMenuItem(
+                      icon: TgHeaderSearchIcon(size: 20, color: nova.textPrimary),
+                      label: 'جستجو',
+                      nova: nova,
+                      onTap: () => Navigator.of(dialogCtx).pop('search'),
+                    ),
+                    Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
+                    _HeaderMenuItem(
+                      icon: TgSavedMessagesIcon(size: 20, color: nova.textPrimary),
+                      label: 'پیام‌های ذخیره شده',
+                      nova: nova,
+                      onTap: () => Navigator.of(dialogCtx).pop('saved'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        return Stack(
+          children: [
+            Positioned(
+              top: top,
+              right: right,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: nova.isDark ? 0.45 : 0.16),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: radius,
+                  child: nova.blurEffect
+                      ? BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                          child: menuContent,
+                        )
+                      : menuContent,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+      transitionBuilder: (dialogCtx, anim, secondaryAnim, child) {
+        final curved = CurvedAnimation(
+          parent: anim,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            alignment: Alignment.topRight,
+            scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
+
+    if (!mounted) return;
+    if (selected == 'search') {
+      setState(() => _searchOpen = true);
+      Future.delayed(const Duration(milliseconds: 60), () {
+        if (mounted) _searchFocus.requestFocus();
+      });
+    } else if (selected == 'saved') {
+      await _openSavedMessages();
+    }
   }
 
   TextDirection _detectTextDirection(String text) {
@@ -445,6 +620,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    _syncHeaderStatus(state);
     final nova = AppPalette.of(context);
     final pad = MediaQuery.paddingOf(context);
     final hasMusic = state.playingAudioFile != null;
@@ -525,19 +701,18 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       ),
                     ],
                   )
-                : Row(
+                : Stack(
                     key: const ValueKey('brand-bar'),
                     children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 16),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            NovaLogoIcon(size: 22, color: nova.textPrimary),
-                            const SizedBox(width: 12),
-                            if (state.wsConnected)
-                              Text(
+                      Center(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 220),
+                          switchInCurve: Curves.easeOut,
+                          switchOutCurve: Curves.easeIn,
+                          child: switch (_displayStatus) {
+                            _HeaderStatus.brand => Text(
                                 'NovaRoom',
+                                key: const ValueKey('status-brand'),
                                 style: TextStyle(
                                   color: nova.textPrimary,
                                   fontSize: 20,
@@ -545,63 +720,64 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                   fontFamily: 'Nunito',
                                   letterSpacing: -0.2,
                                 ),
-                              )
-                            else
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    width: 15,
-                                    height: 15,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: nova.accent,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 9),
-                                  Text(
-                                    'در حال اتصال...',
-                                    style: TextStyle(
-                                      color: nova.textPrimary,
-                                      fontSize: 16.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
                               ),
-                          ],
+                            _HeaderStatus.connecting => Directionality(
+                                key: const ValueKey('status-connecting'),
+                                textDirection: TextDirection.rtl,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'در حال اتصال',
+                                      style: TextStyle(
+                                        color: nova.textPrimary,
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    _AnimatedEllipsis(color: nova.textPrimary),
+                                  ],
+                                ),
+                              ),
+                            _HeaderStatus.updating => Directionality(
+                                key: const ValueKey('status-updating'),
+                                textDirection: TextDirection.rtl,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'در حال بروزرسانی',
+                                      style: TextStyle(
+                                        color: nova.textPrimary,
+                                        fontSize: 16.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    _AnimatedEllipsis(color: nova.textPrimary),
+                                  ],
+                                ),
+                              ),
+                          },
                         ),
                       ),
-                      const Spacer(),
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            NovaTapButton(
-                              onPressed: _openSavedMessages,
+                      Positioned(
+                        right: 6,
+                        top: 0,
+                        bottom: 0,
+                        child: Center(
+                          child: Container(
+                            key: _menuKey,
+                            child: NovaTapButton(
+                              onPressed: () => _openHeaderMenu(nova),
                               padding: const EdgeInsets.all(10),
                               borderRadius: BorderRadius.circular(999),
-                              child: TgSavedMessagesIcon(
+                              child: Icon(
+                                Icons.more_vert_rounded,
                                 size: 22,
                                 color: nova.textPrimary.withValues(alpha: 0.86),
                               ),
                             ),
-                            NovaTapButton(
-                              onPressed: () {
-                                setState(() => _searchOpen = true);
-                                Future.delayed(const Duration(milliseconds: 60), () {
-                                  if (mounted) _searchFocus.requestFocus();
-                                });
-                              },
-                              padding: const EdgeInsets.all(10),
-                              borderRadius: BorderRadius.circular(999),
-                              child: TgHeaderSearchIcon(
-                                size: 22,
-                                color: nova.textPrimary.withValues(alpha: 0.86),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ],
@@ -690,8 +866,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     child: InkWell(
                       onTap: () => _openChat(chat.id),
                       onLongPress: () => _showChatContextSheet(chat),
-                      splashColor: nova.accent.withValues(alpha: 0.08),
-                      highlightColor: nova.textPrimary.withValues(alpha: 0.04),
+                      splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+                      highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
                         child: Row(
@@ -909,6 +1085,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                         onPressed: _openNewChat,
                         haptic: true,
                         color: Colors.transparent,
+                        splashColor: Colors.white,
                         borderRadius: BorderRadius.circular(9999),
                         child: const SizedBox(
                           width: 56,
@@ -926,6 +1103,111 @@ class _ChatListScreenState extends State<ChatListScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _HeaderMenuItem extends StatelessWidget {
+  final Widget icon;
+  final String label;
+  final NovaColors nova;
+  final VoidCallback onTap;
+
+  const _HeaderMenuItem({
+    required this.icon,
+    required this.label,
+    required this.nova,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.14 : 0.08),
+      highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.07 : 0.04),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            icon,
+            const SizedBox(width: 12),
+            Text(
+              label,
+              style: TextStyle(
+                color: nova.textPrimary,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedEllipsis extends StatefulWidget {
+  final Color color;
+
+  const _AnimatedEllipsis({required this.color});
+
+  @override
+  State<_AnimatedEllipsis> createState() => _AnimatedEllipsisState();
+}
+
+class _AnimatedEllipsisState extends State<_AnimatedEllipsis>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1700),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double _dotOpacity(int index, double ms) {
+    final start = index * 150.0;
+    final end = start + 300.0;
+    if (ms < start) return 0.0;
+    if (ms < end) return Curves.easeInOut.transform((ms - start) / 300.0);
+    if (ms < 1000.0) return 1.0;
+    if (ms < 1400.0) return 1.0 - Curves.easeInOut.transform((ms - 1000.0) / 400.0);
+    return 0.0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final ms = _controller.value * 1700.0;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(3, (index) {
+            return Opacity(
+              opacity: _dotOpacity(index, ms),
+              child: Text(
+                '.',
+                style: TextStyle(
+                  color: widget.color,
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            );
+          }),
+        );
+      },
     );
   }
 }

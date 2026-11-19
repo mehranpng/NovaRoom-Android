@@ -95,6 +95,9 @@ class _HomeShellState extends State<HomeShell> {
       if (_navCompact && idx != 2) {
         setState(() => _navCompact = false);
       }
+      if (idx == 4) {
+        unawaited(state.loadLoginEvents());
+      }
       state.setSelectedTab(idx);
     }
   }
@@ -335,7 +338,6 @@ class _FloatingBottomPillBar extends StatelessWidget {
                             decoration: BoxDecoration(
                               color: nova.accent,
                               shape: BoxShape.circle,
-                              border: Border.all(color: nova.bgPrimary, width: 1.4),
                             ),
                           ),
                         ),

@@ -14,6 +14,19 @@ class TgAssets {
   static const String msgDelete = 'assets/images/tg/msg_delete.png';
   static const String back = 'assets/images/tg/ic_ab_back.webp';
   static const String chatsSaved = 'assets/images/tg/chats_saved.webp';
+  static const String deviceDesktopOsx = 'assets/images/tg/device_desktop_osx.webp';
+  static const String deviceDesktopOther = 'assets/images/tg/device_desktop_other.webp';
+  static const String deviceDesktopWin = 'assets/images/tg/device_desktop_win.webp';
+  static const String devicePhoneAndroid = 'assets/images/tg/device_phone_android.webp';
+  static const String devicePhoneIos = 'assets/images/tg/device_phone_ios.webp';
+  static const String deviceTabletAndroid = 'assets/images/tg/device_tablet_android.webp';
+  static const String deviceTabletIos = 'assets/images/tg/device_tablet_ios.webp';
+  static const String deviceWebChrome = 'assets/images/tg/device_web_chrome.webp';
+  static const String deviceWebEdge = 'assets/images/tg/device_web_edge.webp';
+  static const String deviceWebFirefox = 'assets/images/tg/device_web_firefox.webp';
+  static const String deviceWebOpera = 'assets/images/tg/device_web_opera.webp';
+  static const String deviceWebOther = 'assets/images/tg/device_web_other.webp';
+  static const String deviceWebSafari = 'assets/images/tg/device_web_safari.webp';
 }
 
 class TgAssetIcon extends StatelessWidget {
@@ -481,4 +494,272 @@ class _TgSendingClockPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TgSendingClockPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+class TgSettingsChatIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSettingsChatIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(37, 10.5)
+    ..cubicTo(51.9116882, 10.5, 64, 21.5336458, 64, 35.1443377)
+    ..cubicTo(64, 48.7550296, 51.9116882, 59.7886755, 37, 59.7886755)
+    ..cubicTo(32.9373498, 59.7886755, 29.0842719, 58.9696748, 25.6281322, 57.5026921)
+    ..cubicTo(24.5962632, 58.3181165, 23.6686095, 58.9358881, 22.8452502, 59.3570726)
+    ..lineTo(22.3020946, 59.6280004)
+    ..cubicTo(20.0852871, 60.7030681, 18.3853474, 61.1218474, 14.8625755, 61.4912843)
+    ..cubicTo(13.8315923, 61.5994047, 13.1452722, 60.6809798, 13.948451, 59.8798765)
+    ..cubicTo(15.7272821, 58.105642, 16.6871721, 54.9282281, 17.1758539, 51.8746196)
+    ..cubicTo(12.7215027, 47.480265, 10, 41.6023931, 10, 35.1443377)
+    ..cubicTo(10, 21.5336458, 22.0883118, 10.5, 37, 10.5)
+    ..close()
+    ..moveTo(43.5421053, 39.1315789)
+    ..lineTo(25.9578947, 39.1315789)
+    ..cubicTo(24.3519088, 39.1315789, 23.05, 40.4334878, 23.05, 42.0394737)
+    ..cubicTo(23.05, 43.6454596, 24.3519088, 44.9473684, 25.9578947, 44.9473684)
+    ..lineTo(43.5421053, 44.9473684)
+    ..cubicTo(45.1480912, 44.9473684, 46.45, 43.6454596, 46.45, 42.0394737)
+    ..cubicTo(46.45, 40.4334878, 45.1480912, 39.1315789, 43.5421053, 39.1315789)
+    ..close()
+    ..moveTo(48.0421053, 28.3947368)
+    ..lineTo(25.9578947, 28.3947368)
+    ..cubicTo(24.3519088, 28.3947368, 23.05, 29.6966457, 23.05, 31.3026316)
+    ..cubicTo(23.05, 32.9086175, 24.3519088, 34.2105263, 25.9578947, 34.2105263)
+    ..lineTo(48.0421053, 34.2105263)
+    ..cubicTo(49.6480912, 34.2105263, 50.95, 32.9086175, 50.95, 31.3026316)
+    ..cubicTo(50.95, 29.6966457, 49.6480912, 28.3947368, 48.0421053, 28.3947368)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgVectorIcon(path: _path, size: size, color: color);
+  }
+}
+
+class TgSettingsSoundsIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSettingsSoundsIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(14.1064639, 45.4198379)
+    ..lineTo(22.8897338, 45.4198379)
+    ..lineTo(32.6471483, 55.1825697)
+    ..cubicTo(34.5155894, 57.052029, 37.7186312, 55.716701, 37.7186312, 53.0757188)
+    ..lineTo(37.7186312, 19.9299089)
+    ..cubicTo(37.7186312, 17.2889267, 34.5155894, 15.9535987, 32.6471483, 17.823058)
+    ..lineTo(22.8897338, 27.6154638)
+    ..lineTo(14.1064639, 27.6154638)
+    ..cubicTo(11.8385265, 27.6154638, 10, 29.4503157, 10, 31.7137203)
+    ..lineTo(10, 41.3215813)
+    ..cubicTo(10, 43.5849859, 11.8385265, 45.4198379, 14.1064639, 45.4198379)
+    ..close()
+    ..moveTo(47.2123874, 11.2051421)
+    ..cubicTo(56.5979444, 15.2844501, 64, 24.9499756, 64, 35.9999887)
+    ..cubicTo(64, 47.1079781, 56.3772118, 56.9140313, 46.8682565, 60.8147253)
+    ..cubicTo(45.6096658, 61.3310152, 44.1700027, 60.7313006, 43.6526789, 59.4752254)
+    ..cubicTo(43.1353551, 58.2191502, 43.7362707, 56.7823644, 44.9948614, 56.2660746)
+    ..cubicTo(52.7661008, 53.0782136, 59.0722433, 44.9659104, 59.0722433, 35.9999887)
+    ..cubicTo(59.0722433, 27.0616007, 52.9451, 19.0608421, 45.2448094, 15.7140128)
+    ..cubicTo(43.9972257, 15.171767, 43.4263166, 13.7228449, 43.9696483, 12.4777547)
+    ..cubicTo(44.5129799, 11.2326644, 45.9648037, 10.6628964, 47.2123874, 11.2051421)
+    ..close()
+    ..moveTo(45.076906, 22.5813884)
+    ..cubicTo(49.7667961, 25.1874073, 53.0152091, 30.3830889, 53.0152091, 35.9999887)
+    ..cubicTo(53.0152091, 41.5003452, 49.8769427, 46.722944, 45.3691502, 49.386172)
+    ..cubicTo(44.1981877, 50.0779829, 42.6869883, 49.691451, 41.993792, 48.5228288)
+    ..cubicTo(41.3005956, 47.3542066, 41.6879016, 45.8460276, 42.8588641, 45.1542167)
+    ..cubicTo(45.9023133, 43.3561306, 48.0874525, 39.7196945, 48.0874525, 35.9999887)
+    ..cubicTo(48.0874525, 32.2194927, 45.8490315, 28.6392451, 42.679748, 26.8781777)
+    ..cubicTo(41.4908462, 26.2175438, 41.063673, 24.7201251, 41.7256299, 23.5335995)
+    ..cubicTo(42.3875868, 22.3470739, 43.8880043, 21.9207545, 45.076906, 22.5813884)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgVectorIcon(path: _path, size: size, color: color);
+  }
+}
+
+class TgSettingsPrivacyIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSettingsPrivacyIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(45.0344828, 12)
+    ..cubicTo(54.4042792, 12, 62, 19.6071258, 62, 28.990991)
+    ..cubicTo(62, 38.3748562, 54.4042792, 45.981982, 45.0344828, 45.981982)
+    ..cubicTo(42.7466901, 45.981982, 40.5646633, 45.528465, 38.5731454, 44.7063014)
+    ..cubicTo(38.3355524, 44.6082152, 37.4936309, 44.4692916, 37.3254604, 45.0025465)
+    ..lineTo(37.07207, 45.7703609)
+    ..cubicTo(36.7432209, 46.7370274, 36.2269607, 48.1762204, 35.5232893, 50.0879398)
+    ..cubicTo(35.4573946, 50.2969196, 35.1851865, 50.462725, 34.706665, 50.585356)
+    ..lineTo(28.1929984, 50.5405405)
+    ..cubicTo(27.9022849, 50.5405405, 27.6358094, 50.6929524, 27.4868919, 50.937039)
+    ..lineTo(27.4367406, 51.0327501)
+    ..lineTo(24.5632594, 57.5077904)
+    ..cubicTo(24.4451895, 57.7738467, 24.1978966, 57.9558204, 23.9147007, 57.9929743)
+    ..lineTo(23.8070016, 58)
+    ..lineTo(15.6551724, 58)
+    ..cubicTo(14.7825971, 58, 14.0677254, 57.323777, 14.0045399, 56.4660553)
+    ..lineTo(14, 56.3423423)
+    ..lineTo(14, 49.8944911)
+    ..cubicTo(14, 49.0491564, 14.3222943, 48.2383584, 14.8966794, 47.6255559)
+    ..lineTo(15.0336729, 47.487729)
+    ..lineTo(28.9182017, 34.3140603)
+    ..cubicTo(28.3671371, 32.6396811, 28.0689655, 30.8502092, 28.0689655, 28.990991)
+    ..cubicTo(28.0689655, 19.6071258, 35.6646863, 12, 45.0344828, 12)
+    ..close()
+    ..moveTo(47.7777778, 21.7307692)
+    ..cubicTo(45.3231789, 21.7307692, 43.3333333, 23.7110482, 43.3333333, 26.1538462)
+    ..cubicTo(43.3333333, 28.5966441, 45.3231789, 30.5769231, 47.7777778, 30.5769231)
+    ..cubicTo(50.2323767, 30.5769231, 52.2222222, 28.5966441, 52.2222222, 26.1538462)
+    ..cubicTo(52.2222222, 23.7110482, 50.2323767, 21.7307692, 47.7777778, 21.7307692)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgVectorIcon(path: _path, size: size, color: color);
+  }
+}
+
+class TgSettingsDataIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSettingsDataIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(33.5957822, 12.6581573)
+    ..lineTo(33.5957822, 59.3418427)
+    ..cubicTo(33.5957822, 61.0355818, 32.0489476, 62.3058862, 30.4234603, 61.9353808)
+    ..cubicTo(18.7042219, 59.2889133, 10, 48.676579, 10, 36)
+    ..cubicTo(10, 23.323421, 18.7042219, 12.7110867, 30.4234603, 10.0646192)
+    ..cubicTo(32.0489476, 9.69411379, 33.5957822, 10.9644182, 33.5957822, 12.6581573)
+    ..close()
+    ..moveTo(38.9179419, 12.6581573)
+    ..lineTo(38.9179419, 30.6806005)
+    ..cubicTo(38.9179419, 32.1361576, 40.097731, 33.3270679, 41.5396955, 33.3270679)
+    ..lineTo(59.3414023, 33.3270679)
+    ..cubicTo(61.0193246, 33.3270679, 62.2777663, 31.7656521, 61.9107208, 30.0983776)
+    ..cubicTo(59.6822302, 20.1476601, 51.9480572, 12.3141165, 42.1164813, 10.0646192)
+    ..cubicTo(40.4647765, 9.69411379, 38.9179419, 10.9644182, 38.9179419, 12.6581573)
+    ..close()
+    ..moveTo(38.9179419, 41.3193995)
+    ..lineTo(38.9179419, 59.3418427)
+    ..cubicTo(38.9179419, 61.0355818, 40.4647765, 62.3058862, 42.1164813, 61.9353808)
+    ..cubicTo(51.9742747, 59.6858835, 59.7084478, 51.8258752, 61.9369383, 41.8751577)
+    ..cubicTo(62.3039838, 40.2343479, 61.0193246, 38.6464674, 59.3676198, 38.6464674)
+    ..lineTo(41.565913, 38.6464674)
+    ..cubicTo(40.097731, 38.6729321, 38.9179419, 39.8638424, 38.9179419, 41.3193995)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgVectorIcon(path: _path, size: size, color: color);
+  }
+}
+
+class TgSettingsDevicesIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSettingsDevicesIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(20.7241379, 16)
+    ..lineTo(50.7241379, 16)
+    ..cubicTo(53.4855617, 16, 55.7241379, 18.2385763, 55.7241379, 21)
+    ..lineTo(55.7241379, 43)
+    ..cubicTo(55.7241379, 44.6568542, 54.3809922, 46, 52.7241379, 46)
+    ..lineTo(18.7241379, 46)
+    ..cubicTo(17.0672837, 46, 15.7241379, 44.6568542, 15.7241379, 43)
+    ..lineTo(15.7241379, 21)
+    ..cubicTo(15.7241379, 18.2385763, 17.9627142, 16, 20.7241379, 16)
+    ..close()
+    ..moveTo(11.1418324, 50)
+    ..lineTo(60.8581676, 50)
+    ..cubicTo(62.1355532, 50, 63.1710789, 51.0355257, 63.1710789, 52.3129114)
+    ..cubicTo(63.1710789, 52.5458925, 63.1358776, 52.7775364, 63.0666667, 53)
+    ..lineTo(62.7667814, 53.9639169)
+    ..cubicTo(62.3900232, 55.1749255, 61.2692514, 56, 60.0009894, 56)
+    ..lineTo(11.9990106, 56)
+    ..cubicTo(10.7307486, 56, 9.60997682, 55.1749255, 9.23321859, 53.9639169)
+    ..lineTo(8.93333333, 53)
+    ..cubicTo(8.55386477, 51.7802796, 9.23502345, 50.4838808, 10.4547438, 50.1044123)
+    ..cubicTo(10.6772074, 50.0352014, 10.9088513, 50, 11.1418324, 50)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgVectorIcon(path: _path, size: size, color: color);
+  }
+}
+
+class TgSettingsFeaturesIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSettingsFeaturesIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(24.414, 47)
+    ..lineTo(24.414, 43.24)
+    ..cubicTo(21.566, 41.42, 19.284, 39.017, 17.571, 36.03)
+    ..cubicTo(15.857, 33.043, 15, 29.8, 15, 26.3)
+    ..cubicTo(15, 20.653, 17.04, 15.858, 21.119, 11.915)
+    ..cubicTo(25.198, 7.972, 30.159, 6, 36, 6)
+    ..cubicTo(41.841, 6, 46.802, 7.972, 50.881, 11.915)
+    ..cubicTo(54.96, 15.858, 57, 20.653, 57, 26.3)
+    ..cubicTo(57, 29.893, 56.143, 33.16, 54.429, 36.1)
+    ..cubicTo(52.716, 39.04, 50.434, 41.42, 47.586, 43.24)
+    ..lineTo(47.586, 47)
+    ..cubicTo(47.586, 48.657, 46.243, 50, 44.586, 50)
+    ..lineTo(27.414, 50)
+    ..cubicTo(25.757, 50, 24.414, 48.657, 24.414, 47)
+    ..close()
+    ..moveTo(38.406, 36.594)
+    ..lineTo(38.406, 31.398)
+    ..lineTo(43.778, 26.062)
+    ..cubicTo(44.259, 25.584, 44.5, 25.027, 44.5, 24.389)
+    ..cubicTo(44.5, 23.752, 44.259, 23.195, 43.778, 22.717)
+    ..cubicTo(43.297, 22.239, 42.736, 22, 42.094, 22)
+    ..cubicTo(41.453, 22, 40.892, 22.239, 40.41, 22.717)
+    ..lineTo(36, 27.097)
+    ..lineTo(31.59, 22.717)
+    ..cubicTo(31.108, 22.239, 30.547, 22, 29.906, 22)
+    ..cubicTo(29.264, 22, 28.703, 22.239, 28.222, 22.717)
+    ..cubicTo(27.741, 23.195, 27.5, 23.752, 27.5, 24.389)
+    ..cubicTo(27.5, 25.027, 27.741, 25.584, 28.222, 26.062)
+    ..lineTo(33.594, 31.398)
+    ..lineTo(33.594, 36.594)
+    ..cubicTo(33.594, 37.923, 34.671, 39, 36, 39)
+    ..cubicTo(37.329, 39, 38.406, 37.923, 38.406, 36.594)
+    ..close()
+    ..moveTo(27.5, 53)
+    ..lineTo(44.5, 53)
+    ..cubicTo(45.881, 53, 47, 54.119, 47, 55.5)
+    ..cubicTo(47, 56.881, 45.881, 58, 44.5, 58)
+    ..lineTo(27.5, 58)
+    ..cubicTo(26.119, 58, 25, 56.881, 25, 55.5)
+    ..cubicTo(25, 54.119, 26.119, 53, 27.5, 53)
+    ..close()
+    ..moveTo(36, 65)
+    ..cubicTo(40.64, 65, 42, 63.068, 42, 61)
+    ..lineTo(30, 61)
+    ..cubicTo(30, 63.068, 31.36, 65, 36, 65)
+    ..close()
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgVectorIcon(path: _path, size: size, color: color);
+  }
 }

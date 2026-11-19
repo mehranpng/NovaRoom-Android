@@ -752,30 +752,71 @@ class GlassSurface extends StatelessWidget {
 }
 
 class SettingsIconBadge extends StatelessWidget {
-  final IconData icon;
+  final IconData? icon;
+  final Widget? child;
   final Color backgroundColor;
+  final Color? gradientBottomColor;
   final double size;
+  final double borderRadius;
 
   const SettingsIconBadge({
     super.key,
-    required this.icon,
+    this.icon,
+    this.child,
     required this.backgroundColor,
-    this.size = 30,
+    this.gradientBottomColor,
+    this.size = 28,
+    this.borderRadius = 10,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(8),
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bottom = gradientBottomColor ?? backgroundColor;
+
+    return CustomPaint(
+      foregroundPainter: isDark ? _TgBadgeBorderPainter(borderRadius) : null,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [backgroundColor, bottom],
+          ),
+          borderRadius: BorderRadius.circular(borderRadius),
+        ),
+        alignment: Alignment.center,
+        child: child ?? Icon(icon, color: Colors.white, size: size * 0.62),
       ),
-      alignment: Alignment.center,
-      child: Icon(icon, color: Colors.white, size: size * 0.58),
     );
   }
+}
+
+class _TgBadgeBorderPainter extends CustomPainter {
+  final double radius;
+
+  const _TgBadgeBorderPainter(this.radius);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(rect.deflate(0.5), Radius.circular(radius));
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0x4DFFFFFF), Color(0x00FFFFFF), Color(0x1AFFFFFF)],
+        stops: [0.0, 0.5, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _TgBadgeBorderPainter oldDelegate) => oldDelegate.radius != radius;
 }
 
 class PulseTypingDots extends StatefulWidget {

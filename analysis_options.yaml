@@ -4,6 +4,8 @@ analyzer:
   exclude:
     - build/**
     - android/**
+    - web/**
+    - linux/**
 
 linter:
   rules:

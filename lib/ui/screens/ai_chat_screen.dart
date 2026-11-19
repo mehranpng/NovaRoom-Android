@@ -434,7 +434,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           onPressed: () => state.setSelectedTab(2),
                           padding: const EdgeInsets.all(10),
                           borderRadius: BorderRadius.circular(999),
-                          child: Icon(Icons.chevron_left_rounded, size: 22, color: nova.textPrimary),
+                          child: Icon(Icons.chevron_right_rounded, size: 22, color: nova.textPrimary),
                         ),
                       ],
                     ),
@@ -627,7 +627,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   ),
                   const SizedBox(height: 12),
                   InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () => setState(() => _memoriesExpanded = !_memoriesExpanded),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -711,7 +711,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   ],
                   const SizedBox(height: 8),
                   InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () => setState(() => _historyExpanded = !_historyExpanded),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -921,7 +921,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 ],
                 if (hasReasoning || (msg.isStreaming && msg.reasoningEnabled)) ...[
                   InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () {
                       setState(() {
                         if (reasoningExpanded) {
@@ -985,7 +985,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 ],
                 if (msg.searchSources.isNotEmpty || (msg.searchStatus != null && msg.searchStatus!.isNotEmpty)) ...[
                   InkWell(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(999),
                     onTap: () {
                       setState(() {
                         if (searchExpanded) {

@@ -47,7 +47,7 @@ class MiniMusicPlayer extends StatelessWidget {
               child: Directionality(
                 textDirection: TextDirection.rtl,
                 child: GlassSurface(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(26),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: nova.isDark ? 0.35 : 0.09),
@@ -119,7 +119,7 @@ class MiniMusicPlayer extends StatelessWidget {
                                 state.setAudioSpeed(next);
                               },
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(999),
                               color: (state.audioSpeed - 1.0).abs() > 0.05
                                   ? nova.accentSoft
                                   : nova.bgTertiary,
@@ -139,7 +139,7 @@ class MiniMusicPlayer extends StatelessWidget {
                             NovaTapButton(
                               onPressed: () => state.setAudioLoop(!state.audioLoop),
                               padding: const EdgeInsets.all(6),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(999),
                               color: state.audioLoop ? nova.accentSoft : Colors.transparent,
                               child: Icon(
                                 Icons.repeat_rounded,
@@ -150,7 +150,7 @@ class MiniMusicPlayer extends StatelessWidget {
                             NovaTapButton(
                               onPressed: () => state.setAudioVolume(state.audioVolume > 0 ? 0.0 : 1.0),
                               padding: const EdgeInsets.all(6),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(999),
                               child: Icon(
                                 state.audioVolume == 0
                                     ? Icons.volume_off_rounded
@@ -162,7 +162,7 @@ class MiniMusicPlayer extends StatelessWidget {
                             NovaTapButton(
                               onPressed: state.stopAudio,
                               padding: const EdgeInsets.all(6),
-                              borderRadius: BorderRadius.circular(10),
+                              borderRadius: BorderRadius.circular(999),
                               child: Icon(Icons.close_rounded, size: 17, color: nova.textSecondary),
                             ),
                           ],
