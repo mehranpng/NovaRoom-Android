@@ -169,14 +169,52 @@ bool isSameJalaliDay(int aMs, int bMs) {
 
 String formatChatListTime(int timestampMs) {
   if (timestampMs <= 0) return '';
-  final now = toTehranTime(DateTime.now().millisecondsSinceEpoch);
-  final dt = toTehranTime(timestampMs);
-  if (dt.year == now.year && dt.month == now.month && dt.day == now.day) {
+  final nowDt = toTehranTime(DateTime.now().millisecondsSinceEpoch);
+  final msgDt = toTehranTime(timestampMs);
+  final todayDay = DateTime.utc(nowDt.year, nowDt.month, nowDt.day);
+  final msgDay = DateTime.utc(msgDt.year, msgDt.month, msgDt.day);
+  final diffDays = todayDay.difference(msgDay).inDays;
+
+  if (diffDays == 0) {
     return formatTimeHm(timestampMs);
   }
-  final yesterday = now.subtract(const Duration(days: 1));
-  if (dt.year == yesterday.year && dt.month == yesterday.month && dt.day == yesterday.day) {
+  if (diffDays == 1) {
     return 'دیروز';
+  }
+  if (diffDays >= 2 && diffDays <= 6) {
+    const weekdays = [
+      '',
+      'دوشنبه',
+      'سه‌شنبه',
+      'چهارشنبه',
+      'پنجشنبه',
+      'جمعه',
+      'شنبه',
+      'یکشنبه',
+    ];
+    return weekdays[msgDt.weekday];
+  }
+
+  const months = [
+    '',
+    'فروردین',
+    'اردیبهشت',
+    'خرداد',
+    'تیر',
+    'مرداد',
+    'شهریور',
+    'مهر',
+    'آبان',
+    'آذر',
+    'دی',
+    'بهمن',
+    'اسفند',
+  ];
+  final jNow = gregorianToJalali(nowDt.year, nowDt.month, nowDt.day);
+  final jMsg = gregorianToJalali(msgDt.year, msgDt.month, msgDt.day);
+  if (jMsg.year == jNow.year) {
+    final mName = (jMsg.month >= 1 && jMsg.month <= 12) ? months[jMsg.month] : '${jMsg.month}';
+    return '${toPersianDigits(jMsg.day)} $mName';
   }
   return formatJalaliDate(timestampMs);
 }

@@ -6,8 +6,10 @@ class TgAssets {
   static const String listCheck = 'assets/images/tg/list_check.webp';
   static const String listHalfCheck = 'assets/images/tg/list_halfcheck.webp';
   static const String listPin = 'assets/images/tg/list_pin.webp';
+  static const String msgPinMini = 'assets/images/tg/msg_pin_mini.webp';
   static const String listMute = 'assets/images/tg/list_mute.webp';
   static const String msgPin = 'assets/images/tg/msg_pin.webp';
+  static const String msgLimitPin = 'assets/images/tg/msg_limit_pin.webp';
   static const String msgUnpin = 'assets/images/tg/msg_unpin.webp';
   static const String msgMute = 'assets/images/tg/msg_mute.webp';
   static const String msgUnmute = 'assets/images/tg/msg_unmute.webp';

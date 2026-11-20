@@ -307,6 +307,25 @@ class _ChatListScreenState extends State<ChatListScreen> {
     }
   }
 
+  void _showPinLimitReachedSheet() {
+    final nova = AppPalette.of(context);
+    final animate = AppScope.read(context).visualEffects;
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: nova.bgSecondary,
+      showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => _PinLimitReachedSheet(
+        animate: animate,
+        onOk: () => Navigator.of(ctx).pop(),
+      ),
+    );
+  }
+
   void _showChatContextSheet(ChatThread chat) {
     final state = AppScope.read(context);
     final nova = AppPalette.of(context);
@@ -481,7 +500,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                     title: Text(isPinned ? 'برداشتن سنجاق' : 'سنجاق کردن'),
                                     onTap: () {
                                       Navigator.of(ctx).pop();
-                                      state.togglePinChat(chat.id);
+                                      if (!isPinned && state.pinnedChatIds.length >= AppState.maxPinnedChats) {
+                                        _showPinLimitReachedSheet();
+                                      } else {
+                                        state.togglePinChat(chat.id);
+                                      }
                                     },
                                   ),
                                   if (!chat.isSavedMessages && isGroupNotifications)
@@ -1001,10 +1024,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       : (last.deliveryStatus == 'sending'
                           ? 'sending'
                           : (last.seen ? 'seen' : 'sent'));
+                  final hasUnread = chat.unreadCount > 0;
+                  final hasUnmutedUnread = hasUnread && !isMuted;
+                  final timeColor = hasUnmutedUnread ? nova.accent : nova.textTertiary;
+                  final timeWeight = hasUnread ? FontWeight.w600 : FontWeight.w400;
                   final hasTrailingBadge = chat.unreadReactionIds.isNotEmpty ||
                       chat.unreadMentionIds.isNotEmpty ||
-                      chat.unreadCount > 0 ||
-                      isPinned;
+                      hasUnread;
 
                   return Material(
                     color: rowBg,
@@ -1014,7 +1040,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
                       highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 9, 6, 9),
+                        padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
                         child: Row(
                           children: [
                             EncryptedAvatar(
@@ -1101,14 +1127,67 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                         ),
                                         const SizedBox(width: 4),
                                       ],
-                                      if (last != null)
-                                        Text(
-                                          formatChatListTime(last.timestamp),
-                                          style: TextStyle(
-                                            color: nova.textTertiary,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w400,
-                                            height: 1.2,
+                                      if (isPinned || last != null)
+                                        AnimatedContainer(
+                                          duration: const Duration(milliseconds: 220),
+                                          curve: Curves.easeOutCubic,
+                                          height: 18,
+                                          padding: isPinned
+                                              ? const EdgeInsets.only(left: 4.5, right: 6)
+                                              : EdgeInsets.zero,
+                                          decoration: BoxDecoration(
+                                            color: isPinned
+                                                ? timeColor.withValues(alpha: 0.11)
+                                                : Colors.transparent,
+                                            borderRadius: BorderRadius.circular(9),
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              AnimatedSwitcher(
+                                                duration: const Duration(milliseconds: 220),
+                                                switchInCurve: Curves.easeOutBack,
+                                                switchOutCurve: Curves.easeIn,
+                                                transitionBuilder: (child, anim) => SizeTransition(
+                                                  sizeFactor: anim,
+                                                  axis: Axis.horizontal,
+                                                  alignment: Alignment.centerLeft,
+                                                  child: FadeTransition(
+                                                    opacity: anim,
+                                                    child: ScaleTransition(scale: anim, child: child),
+                                                  ),
+                                                ),
+                                                child: isPinned
+                                                    ? Padding(
+                                                        key: const ValueKey('pin_on'),
+                                                        padding: EdgeInsets.only(right: last != null ? 3 : 0),
+                                                        child: TgAssetIcon(
+                                                          TgAssets.msgPinMini,
+                                                          size: 14,
+                                                          color: timeColor,
+                                                        ),
+                                                      )
+                                                    : const SizedBox.shrink(key: ValueKey('pin_off')),
+                                              ),
+                                              if (last != null)
+                                                AnimatedDefaultTextStyle(
+                                                  duration: const Duration(milliseconds: 220),
+                                                  curve: Curves.easeOutCubic,
+                                                  style: TextStyle(
+                                                    fontFamily: 'Vazir',
+                                                    fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
+                                                    color: timeColor,
+                                                    fontSize: isPinned ? 12 : 12.5,
+                                                    fontWeight: timeWeight,
+                                                    height: isPinned ? 1.15 : 1.2,
+                                                  ),
+                                                  child: Directionality(
+                                                    textDirection: TextDirection.rtl,
+                                                    child: Text(formatChatListTime(last.timestamp)),
+                                                  ),
+                                                ),
+                                            ],
                                           ),
                                         ),
                                     ],
@@ -1170,12 +1249,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
-                                        )
-                                      else if (isPinned)
-                                        TgAssetIcon(
-                                          TgAssets.listPin,
-                                          size: 20,
-                                          color: nova.textTertiary,
                                         ),
                                     ],
                                   ),
@@ -1289,6 +1362,144 @@ class _HeaderMenuItem extends StatelessWidget {
                 color: nova.textPrimary,
                 fontSize: 14.5,
                 fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PinLimitReachedSheet extends StatefulWidget {
+  final bool animate;
+  final VoidCallback onOk;
+
+  const _PinLimitReachedSheet({
+    required this.animate,
+    required this.onOk,
+  });
+
+  @override
+  State<_PinLimitReachedSheet> createState() => _PinLimitReachedSheetState();
+}
+
+class _PinLimitReachedSheetState extends State<_PinLimitReachedSheet>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _opacity;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: widget.animate ? const Duration(milliseconds: 220) : Duration.zero,
+    );
+    _scale = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
+    );
+    _opacity = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    final limitText = toPersianDigits(AppState.maxPinnedChats);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FadeTransition(
+              opacity: _opacity,
+              child: ScaleTransition(
+                scale: _scale,
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 22),
+                  decoration: BoxDecoration(
+                    color: nova.accent,
+                    borderRadius: BorderRadius.circular(22),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const TgAssetIcon(
+                        TgAssets.msgLimitPin,
+                        size: 22,
+                        color: Colors.white,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        limitText,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          height: 1.05,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'محدودیت تکمیل شد',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: nova.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text(
+                'متأسفانه نمی‌توانید بیش از $limitText گفتگو را در بالا سنجاق کنید. سنجاق برخی از گفتگوهای فعلی را بردارید.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: nova.textPrimary.withValues(alpha: 0.9),
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: NovaTapButton(
+                onPressed: widget.onOk,
+                haptic: true,
+                color: nova.accent,
+                borderRadius: BorderRadius.circular(24),
+                child: const SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: Text(
+                      'متوجه شدم',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ],

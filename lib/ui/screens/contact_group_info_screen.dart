@@ -226,7 +226,10 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             child: const Text('انصراف'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger(context)),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.danger(context),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () async {
               Navigator.of(ctx).pop();
               try {
@@ -581,7 +584,10 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger(context)),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.danger(context),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               Navigator.of(ctx).pop();
               state.toggleBlockUser(widget.user);

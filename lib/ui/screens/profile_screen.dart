@@ -212,7 +212,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger(context)),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.danger(context),
+              foregroundColor: Colors.white,
+            ),
             onPressed: () {
               Navigator.of(ctx).pop();
               state.logout();

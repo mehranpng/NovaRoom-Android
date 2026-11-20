@@ -684,8 +684,7 @@ class AppPalette {
   static Color textSecondary(BuildContext context) => of(context).textSecondary;
   static Color textTertiary(BuildContext context) => of(context).textTertiary;
   static Color incomingBubble(BuildContext context) => of(context).incomingBubble;
-  static Color danger(BuildContext context) =>
-      Theme.of(context).brightness == Brightness.dark ? const Color(0xFFF87171) : const Color(0xFFDC2626);
+  static Color danger(BuildContext context) => const Color(0xFFE53935);
   static Color success(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
 }

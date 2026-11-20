@@ -939,14 +939,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const int maxPinnedChats = 5;
+
   void _sortChats() {
     chats.sort((a, b) {
       final aPinned = pinnedChatIds.contains(a.id);
       final bPinned = pinnedChatIds.contains(b.id);
       if (aPinned != bPinned) return aPinned ? -1 : 1;
-      if (aPinned && bPinned) {
-        return pinnedChatIds.indexOf(a.id).compareTo(pinnedChatIds.indexOf(b.id));
-      }
       final aTs = a.lastMessage?.timestamp ?? a.updatedAt;
       final bTs = b.lastMessage?.timestamp ?? b.updatedAt;
       return bTs.compareTo(aTs);
@@ -1022,21 +1021,42 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> togglePinChat(String chatId) async {
+  Future<bool> togglePinChat(String chatId) async {
     final isPinned = pinnedChatIds.contains(chatId);
+    if (!isPinned && pinnedChatIds.length >= maxPinnedChats) {
+      return false;
+    }
+    final previousPins = List<String>.from(pinnedChatIds);
+    if (isPinned) {
+      pinnedChatIds.remove(chatId);
+    } else {
+      pinnedChatIds.insert(0, chatId);
+    }
+    _sortChats();
+    notifyListeners();
     try {
       if (isPinned) {
         await api.delete('/profile/me/pins/${Uri.encodeComponent(chatId)}');
-        pinnedChatIds.remove(chatId);
       } else {
         await api.post('/profile/me/pins/${Uri.encodeComponent(chatId)}');
-        pinnedChatIds.insert(0, chatId);
       }
+      return true;
+    } on ApiException catch (e) {
+      pinnedChatIds
+        ..clear()
+        ..addAll(previousPins);
       _sortChats();
       notifyListeners();
-    } on ApiException catch (e) {
       showToast(e.message, type: 'error');
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      pinnedChatIds
+        ..clear()
+        ..addAll(previousPins);
+      _sortChats();
+      notifyListeners();
+      return true;
+    }
   }
 
   Future<void> toggleMuteChat(String chatId) async {
