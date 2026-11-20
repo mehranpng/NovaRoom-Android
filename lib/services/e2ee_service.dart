@@ -260,6 +260,39 @@ class E2eeService {
     );
   }
 
+  Future<List<String>?> decryptRecoveryPhraseWithPrivateKey(
+    String? encryptedPhraseB64, {
+    String? userChatId,
+  }) async {
+    if (encryptedPhraseB64 == null || encryptedPhraseB64.isEmpty) return null;
+    if (_activePrivateKeyPkcs8 == null && userChatId != null && userChatId.isNotEmpty) {
+      await loadLocalE2EEIdentity(userChatId);
+    }
+    final pkcs8 = _activePrivateKeyPkcs8;
+    if (pkcs8 == null) return null;
+    try {
+      final packed = fromBase64Url(encryptedPhraseB64);
+      if (packed.length <= gcmIvSize + encTagSize) return null;
+      final iv = packed.sublist(0, gcmIvSize);
+      final cipher = packed.sublist(gcmIvSize);
+      final prefix = utf8.encode('novaroom-recovery-phrase-v1:');
+      final material = Uint8List(prefix.length + pkcs8.length);
+      material.setRange(0, prefix.length, prefix);
+      material.setRange(prefix.length, material.length, pkcs8);
+      final aesKey = sha256Sync(material);
+      final plain = await _aesGcmDecrypt(aesKey, iv, cipher);
+      final words = utf8
+          .decode(plain)
+          .trim()
+          .split(RegExp(r'\s+'))
+          .where((w) => w.isNotEmpty)
+          .toList();
+      return words.length == 12 ? words : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<bool> unlockE2EEBundleWithPassword(
     String userChatId,
     String password,

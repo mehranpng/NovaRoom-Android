@@ -1263,3 +1263,465 @@ class TgMainTabsUserIcon extends StatelessWidget {
     );
   }
 }
+
+class _TgGlyph24 extends StatelessWidget {
+  final double size;
+  final Color color;
+  final void Function(Canvas canvas) draw;
+
+  const _TgGlyph24({
+    required this.size,
+    required this.color,
+    required this.draw,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgGlyph24Painter(color, draw),
+      ),
+    );
+  }
+}
+
+class _TgGlyph24Painter extends CustomPainter {
+  final Color color;
+  final void Function(Canvas canvas) draw;
+
+  const _TgGlyph24Painter(this.color, this.draw);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    draw(canvas);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TgGlyph24Painter oldDelegate) => oldDelegate.color != color;
+}
+
+class TgWallpaperGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgWallpaperGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(3.5, 4, 17, 16), const Radius.circular(4)), s);
+        c.drawCircle(const Offset(8.5, 9), 1.6, f);
+        final p = Path()
+          ..moveTo(4.5, 16.5)
+          ..lineTo(9.2, 12.2)
+          ..lineTo(12.5, 15.2)
+          ..lineTo(15.6, 11.4)
+          ..lineTo(19.5, 16.5);
+        c.drawPath(p, s);
+      },
+    );
+  }
+}
+
+class TgMoonGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgMoonGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        final p = Path()
+          ..moveTo(19.2, 14.6)
+          ..cubicTo(17.9, 15.1, 16.5, 15.3, 15.0, 15.1)
+          ..cubicTo(11.3, 14.5, 8.6, 11.1, 9.0, 7.3)
+          ..cubicTo(9.1, 6.0, 9.6, 4.8, 10.3, 3.8)
+          ..cubicTo(6.3, 4.5, 3.5, 8.1, 3.9, 12.3)
+          ..cubicTo(4.3, 16.8, 8.2, 20.2, 12.8, 20.0)
+          ..cubicTo(15.7, 19.9, 18.1, 18.1, 19.4, 15.5)
+          ..cubicTo(19.6, 15.0, 19.5, 14.5, 19.2, 14.6)
+          ..close();
+        c.drawPath(p, f);
+      },
+    );
+  }
+}
+
+class TgEnterGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgEnterGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final p = Path()
+          ..moveTo(19, 6)
+          ..lineTo(19, 13)
+          ..cubicTo(19, 14.1, 18.1, 15, 17, 15)
+          ..lineTo(5.5, 15)
+          ..moveTo(9, 11.5)
+          ..lineTo(5.5, 15)
+          ..lineTo(9, 18.5);
+        c.drawPath(p, s);
+      },
+    );
+  }
+}
+
+class TgKeyGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgKeyGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        c.drawCircle(const Offset(8, 12), 4, s);
+        c.drawLine(const Offset(12, 12), const Offset(20, 12), s);
+        c.drawLine(const Offset(17, 12), const Offset(17, 15.5), s);
+        c.drawLine(const Offset(20, 12), const Offset(20, 15.5), s);
+      },
+    );
+  }
+}
+
+class TgShieldKeyGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgShieldKeyGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(5, 10.5, 14, 9.5), const Radius.circular(3.5)), s);
+        final sh = Path()
+          ..moveTo(8, 10.5)
+          ..lineTo(8, 7.5)
+          ..cubicTo(8, 5.2, 9.8, 3.8, 12, 3.8)
+          ..cubicTo(14.2, 3.8, 16, 5.2, 16, 7.5)
+          ..lineTo(16, 10.5);
+        c.drawPath(sh, s);
+        c.drawCircle(const Offset(12, 15), 1.3, s..style = PaintingStyle.fill);
+      },
+    );
+  }
+}
+
+class TgTrashGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgTrashGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        c.drawLine(const Offset(4.5, 6.5), const Offset(19.5, 6.5), s);
+        c.drawLine(const Offset(9.5, 4), const Offset(14.5, 4), s);
+        final body = Path()
+          ..moveTo(6.5, 6.5)
+          ..lineTo(7.4, 18.2)
+          ..cubicTo(7.5, 19.3, 8.4, 20, 9.5, 20)
+          ..lineTo(14.5, 20)
+          ..cubicTo(15.6, 20, 16.5, 19.3, 16.6, 18.2)
+          ..lineTo(17.5, 6.5);
+        c.drawPath(body, s);
+        c.drawLine(const Offset(10, 10.5), const Offset(10, 16), s);
+        c.drawLine(const Offset(14, 10.5), const Offset(14, 16), s);
+      },
+    );
+  }
+}
+
+class TgClockGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgClockGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        c.drawCircle(const Offset(12, 12), 8.5, s);
+        c.drawLine(const Offset(12, 7.5), const Offset(12, 12.2), s);
+        c.drawLine(const Offset(12, 12.2), const Offset(15.5, 14.2), s);
+      },
+    );
+  }
+}
+
+class TgInfoGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgInfoGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round;
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        c.drawCircle(const Offset(12, 12), 8.5, s);
+        c.drawCircle(const Offset(12, 8.2), 1.1, f);
+        c.drawLine(const Offset(12, 11.2), const Offset(12, 16.2), s);
+      },
+    );
+  }
+}
+
+class TgSoundGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgSoundGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        final spk = Path()
+          ..moveTo(4, 9.5)
+          ..lineTo(7.8, 9.5)
+          ..lineTo(12.8, 5.5)
+          ..lineTo(12.8, 18.5)
+          ..lineTo(7.8, 14.5)
+          ..lineTo(4, 14.5)
+          ..close();
+        c.drawPath(spk, f);
+        c.drawArc(const Rect.fromLTWH(13.5, 8.5, 4, 7), -0.9, 1.8, false, s);
+        c.drawArc(const Rect.fromLTWH(15.5, 6, 5, 12), -0.9, 1.8, false, s);
+      },
+    );
+  }
+}
+
+class TgSparkleGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgSparkleGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        final p = Path()
+          ..moveTo(12, 3.2)
+          ..quadraticBezierTo(12.6, 11.4, 20.8, 12)
+          ..quadraticBezierTo(12.6, 12.6, 12, 20.8)
+          ..quadraticBezierTo(11.4, 12.6, 3.2, 12)
+          ..quadraticBezierTo(11.4, 11.4, 12, 3.2)
+          ..close();
+        c.drawPath(p, f);
+      },
+    );
+  }
+}
+
+class TgMusicGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgMusicGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        c.drawCircle(const Offset(8, 16.5), 2.7, f);
+        c.drawCircle(const Offset(16.5, 14.8), 2.7, f);
+        final stem = Path()
+          ..moveTo(10.2, 16.5)
+          ..lineTo(10.2, 6.2)
+          ..lineTo(18.7, 4.5)
+          ..lineTo(18.7, 14.8);
+        c.drawPath(stem, s);
+      },
+    );
+  }
+}
+
+class TgVideoGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgVideoGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final f = Paint()
+          ..color = color
+          ..style = PaintingStyle.fill;
+        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(3.5, 6.5, 11.5, 11), const Radius.circular(3)), f);
+        final cam = Path()
+          ..moveTo(15.5, 10)
+          ..lineTo(20.5, 7.2)
+          ..lineTo(20.5, 16.8)
+          ..lineTo(15.5, 14)
+          ..close();
+        c.drawPath(cam, f);
+      },
+    );
+  }
+}
+
+class TgFileGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgFileGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        final doc = Path()
+          ..moveTo(6.5, 4)
+          ..lineTo(14, 4)
+          ..lineTo(18, 8)
+          ..lineTo(18, 19)
+          ..cubicTo(18, 19.6, 17.6, 20, 17, 20)
+          ..lineTo(6.5, 20)
+          ..cubicTo(5.9, 20, 5.5, 19.6, 5.5, 19)
+          ..lineTo(5.5, 5)
+          ..cubicTo(5.5, 4.4, 5.9, 4, 6.5, 4)
+          ..close();
+        c.drawPath(doc, s);
+        c.drawLine(const Offset(9, 12), const Offset(15, 12), s);
+        c.drawLine(const Offset(9, 15.5), const Offset(13.5, 15.5), s);
+      },
+    );
+  }
+}
+
+class TgGlobeGlyphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  const TgGlobeGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
+
+  @override
+  Widget build(BuildContext context) {
+    return _TgGlyph24(
+      size: size,
+      color: color,
+      draw: (c) {
+        final s = Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..strokeCap = StrokeCap.round;
+        c.drawCircle(const Offset(12, 12), 8.5, s);
+        c.drawOval(const Rect.fromLTWH(8.2, 3.5, 7.6, 17), s);
+        c.drawLine(const Offset(4, 12), const Offset(20, 12), s);
+      },
+    );
+  }
+}

@@ -59,15 +59,27 @@ class AppState extends ChangeNotifier {
   bool ultraDarkMode = true;
   bool blurEffect = true;
   bool visualEffects = true;
-  String wallpaperId = 'topography';
+  String wallpaperId = 'tg-astronaut-cats';
   double wallpaperIntensity = 50.0;
   double wallpaperScale = 60.0;
+  String wallpaperTintId = 'theme';
+  bool wallpaperBlur = false;
   double messageFontSize = 16.0;
+  double messageBubbleRadius = 18.0;
+  bool chatListThreeLines = false;
+  bool sendByEnter = false;
 
   bool notifyMessages = true;
   bool notifyChess = true;
   bool notifyChessOnline = true;
+  bool notifySound = true;
+  bool notifySmart = true;
   Map<String, String> chatNotifyModes = {};
+
+  bool autoDownloadImages = true;
+  bool autoDownloadVideos = false;
+  bool autoDownloadAudio = false;
+  bool autoDownloadFiles = false;
 
   List<ChatThread> chats = [];
   List<String> pinnedChatIds = [];
@@ -100,6 +112,8 @@ class AppState extends ChangeNotifier {
 
   ToastNotification? currentToast;
   Timer? _toastTimer;
+  DateTime? _pausedAt;
+  bool _wsWasDisconnected = false;
 
   void Function(String gameId, String opponentName)? onChessMatchFoundAlert;
 
@@ -172,9 +186,41 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  void handleAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _pausedAt ??= DateTime.now();
+      return;
+    }
+    if (state == AppLifecycleState.resumed) {
+      final pausedAt = _pausedAt;
+      _pausedAt = null;
+      if (!isAuthenticated) return;
+      if (ws.isConnected) {
+        ws.verifyConnection();
+        if (pausedAt != null && DateTime.now().difference(pausedAt) > const Duration(seconds: 30)) {
+          unawaited(loadChats(silent: true));
+          unawaited(loadLoginEvents());
+        }
+      } else {
+        _wsWasDisconnected = true;
+        ws.connect();
+      }
+    }
+  }
+
   void _bindWsCallbacks() {
     ws.onConnectionChange = (connected) {
+      final wasConnected = wsConnected;
       wsConnected = connected;
+      if (!connected && wasConnected) {
+        _wsWasDisconnected = true;
+      } else if (connected && _wsWasDisconnected) {
+        _wsWasDisconnected = false;
+        if (isAuthenticated) {
+          unawaited(loadChats());
+          unawaited(loadLoginEvents());
+        }
+      }
       notifyListeners();
     };
 
@@ -446,13 +492,22 @@ class AppState extends ChangeNotifier {
         ? AccentIntensity.low
         : (ai == 'medium' ? AccentIntensity.medium : AccentIntensity.high);
     ultraDarkMode = prefs.getBool('novaroom_ultra_dark') ?? true;
-    blurEffect = prefs.getBool('novaroom_blur_effect') ?? true;
-    visualEffects = prefs.getBool('novaroom_visual_effects') ?? true;
-    final rawWallpaper = prefs.getString('novaroom_wallpaper_id') ?? 'topography';
+    blurEffect = true;
+    visualEffects = true;
+    final rawWallpaper = prefs.getString('novaroom_wallpaper_id') ?? 'tg-astronaut-cats';
     wallpaperId = AppPalette.wallpaperById(rawWallpaper).id;
     wallpaperIntensity = (prefs.getDouble('novaroom_wallpaper_intensity') ?? 50.0).clamp(0.0, 100.0);
     wallpaperScale = (prefs.getDouble('novaroom_wallpaper_scale') ?? 60.0).clamp(50.0, 200.0);
-    messageFontSize = (prefs.getDouble('novaroom_message_font_size') ?? 16.0).clamp(12.0, 20.0);
+    wallpaperTintId = AppPalette.wallpaperTintById(prefs.getString('novaroom_wallpaper_tint') ?? 'theme').id;
+    wallpaperBlur = prefs.getBool('novaroom_wallpaper_blur') ?? false;
+    messageFontSize = (prefs.getDouble('novaroom_message_font_size') ?? 16.0).clamp(12.0, 22.0);
+    messageBubbleRadius = (prefs.getDouble('novaroom_bubble_radius') ?? 18.0).clamp(6.0, 22.0);
+    chatListThreeLines = prefs.getBool('novaroom_chat_list_three_lines') ?? false;
+    sendByEnter = prefs.getBool('novaroom_send_by_enter') ?? false;
+    autoDownloadImages = prefs.getBool('novaroom_autodownload_images') ?? true;
+    autoDownloadVideos = prefs.getBool('novaroom_autodownload_videos') ?? false;
+    autoDownloadAudio = prefs.getBool('novaroom_autodownload_audio') ?? false;
+    autoDownloadFiles = prefs.getBool('novaroom_autodownload_files') ?? false;
   }
 
   Future<void> setThemeMode(AppThemeMode mode) async {
@@ -519,9 +574,137 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> setMessageFontSize(double size) async {
-    messageFontSize = size.clamp(12.0, 20.0);
+    messageFontSize = size.clamp(12.0, 22.0);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setDouble('novaroom_message_font_size', messageFontSize);
+    notifyListeners();
+  }
+
+  Future<void> setMessageBubbleRadius(double radius) async {
+    messageBubbleRadius = radius.clamp(6.0, 22.0);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('novaroom_bubble_radius', messageBubbleRadius);
+    notifyListeners();
+  }
+
+  Future<void> setWallpaperTintId(String id) async {
+    wallpaperTintId = AppPalette.wallpaperTintById(id).id;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_wallpaper_tint', wallpaperTintId);
+    notifyListeners();
+  }
+
+  Future<void> setWallpaperBlur(bool enabled) async {
+    wallpaperBlur = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_wallpaper_blur', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setChatListThreeLines(bool enabled) async {
+    chatListThreeLines = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_chat_list_three_lines', enabled);
+    notifyListeners();
+  }
+
+  Future<void> setSendByEnter(bool enabled) async {
+    sendByEnter = enabled;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_send_by_enter', enabled);
+    notifyListeners();
+  }
+
+  Future<void> applyThemePreset({
+    required AppThemeMode mode,
+    required bool ultraDark,
+    required String accent,
+    String? tint,
+  }) async {
+    themeMode = mode;
+    ultraDarkMode = ultraDark;
+    accentId = accent;
+    if (tint != null) {
+      wallpaperTintId = AppPalette.wallpaperTintById(tint).id;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_theme_mode', mode.name);
+    await prefs.setBool('novaroom_ultra_dark', ultraDark);
+    await prefs.setString('novaroom_accent_id', accent);
+    if (tint != null) {
+      await prefs.setString('novaroom_wallpaper_tint', wallpaperTintId);
+    }
+    notifyListeners();
+  }
+
+  Future<void> resetAppearanceDefaults() async {
+    themeMode = AppThemeMode.system;
+    accentId = 'blue';
+    accentIntensity = AccentIntensity.high;
+    ultraDarkMode = true;
+    blurEffect = true;
+    visualEffects = true;
+    wallpaperId = 'tg-astronaut-cats';
+    wallpaperIntensity = 50.0;
+    wallpaperScale = 60.0;
+    wallpaperTintId = 'theme';
+    wallpaperBlur = false;
+    messageFontSize = 16.0;
+    messageBubbleRadius = 18.0;
+    chatListThreeLines = false;
+    sendByEnter = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('novaroom_theme_mode', themeMode.name);
+    await prefs.setString('novaroom_accent_id', accentId);
+    await prefs.setString('novaroom_accent_intensity', accentIntensity.name);
+    await prefs.setBool('novaroom_ultra_dark', ultraDarkMode);
+    await prefs.setBool('novaroom_blur_effect', blurEffect);
+    await prefs.setBool('novaroom_visual_effects', visualEffects);
+    await prefs.setString('novaroom_wallpaper_id', wallpaperId);
+    await prefs.setDouble('novaroom_wallpaper_intensity', wallpaperIntensity);
+    await prefs.setDouble('novaroom_wallpaper_scale', wallpaperScale);
+    await prefs.setString('novaroom_wallpaper_tint', wallpaperTintId);
+    await prefs.setBool('novaroom_wallpaper_blur', wallpaperBlur);
+    await prefs.setDouble('novaroom_message_font_size', messageFontSize);
+    await prefs.setDouble('novaroom_bubble_radius', messageBubbleRadius);
+    await prefs.setBool('novaroom_chat_list_three_lines', chatListThreeLines);
+    await prefs.setBool('novaroom_send_by_enter', sendByEnter);
+    notifyListeners();
+  }
+
+  Future<void> setAutoDownload(String kind, bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    switch (kind) {
+      case 'image':
+        autoDownloadImages = enabled;
+        await prefs.setBool('novaroom_autodownload_images', enabled);
+        break;
+      case 'video':
+        autoDownloadVideos = enabled;
+        await prefs.setBool('novaroom_autodownload_videos', enabled);
+        break;
+      case 'audio':
+        autoDownloadAudio = enabled;
+        await prefs.setBool('novaroom_autodownload_audio', enabled);
+        break;
+      case 'file':
+        autoDownloadFiles = enabled;
+        await prefs.setBool('novaroom_autodownload_files', enabled);
+        break;
+    }
+    notifyListeners();
+  }
+
+  Future<void> resetAutoDownload() async {
+    autoDownloadImages = true;
+    autoDownloadVideos = false;
+    autoDownloadAudio = false;
+    autoDownloadFiles = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_autodownload_images', true);
+    await prefs.setBool('novaroom_autodownload_videos', false);
+    await prefs.setBool('novaroom_autodownload_audio', false);
+    await prefs.setBool('novaroom_autodownload_files', false);
     notifyListeners();
   }
 
@@ -770,8 +953,8 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  Future<void> loadChats() async {
-    if (!chatsUpdating) {
+  Future<void> loadChats({bool silent = false}) async {
+    if (!silent && !chatsUpdating) {
       chatsUpdating = true;
       if (chats.isEmpty && !chatsLoading) {
         chatsLoading = true;
@@ -1326,6 +1509,8 @@ class AppState extends ChangeNotifier {
         notifyMessages = res['enabled'] != false;
         notifyChess = res['chess'] != false;
         notifyChessOnline = res['chessOnline'] != false;
+        notifySound = res['sound'] != false;
+        notifySmart = res['smart'] != false;
         final rawModes = res['chatModes'];
         if (rawModes is Map) {
           final parsed = <String, String>{};
@@ -1346,18 +1531,34 @@ class AppState extends ChangeNotifier {
     bool? enabled,
     bool? chess,
     bool? chessOnline,
+    bool? sound,
+    bool? smart,
   }) async {
     if (enabled != null) notifyMessages = enabled;
     if (chess != null) notifyChess = chess;
     if (chessOnline != null) notifyChessOnline = chessOnline;
+    if (sound != null) notifySound = sound;
+    if (smart != null) notifySmart = smart;
     notifyListeners();
     try {
       await api.put('/profile/me/notifications', body: {
         'enabled': notifyMessages,
         'chess': notifyChess,
         'chessOnline': notifyChessOnline,
+        'sound': notifySound,
+        'smart': notifySmart,
       });
     } catch (_) {}
+  }
+
+  Future<void> resetNotificationSettings() async {
+    await updateNotificationSettings(
+      enabled: true,
+      chess: true,
+      chessOnline: true,
+      sound: true,
+      smart: true,
+    );
   }
 
   Future<void> loadLoginEvents() async {

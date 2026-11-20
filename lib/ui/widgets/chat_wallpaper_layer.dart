@@ -1,14 +1,388 @@
-import 'dart:math' as math;
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'tg_default_pattern_data.dart';
+
+class _TgPatternVectors {
+  final Path fillPath;
+  final Map<double, Path> strokePaths;
+
+  const _TgPatternVectors({
+    required this.fillPath,
+    required this.strokePaths,
+  });
+}
+
+class _TgSvgPatternCache {
+  static final Map<String, _TgPatternVectors> _cached = {};
+
+  static _TgPatternVectors? vectorsFor(String patternId) {
+    final existing = _cached[patternId];
+    if (existing != null) return existing;
+
+    final encoded = tgOfficialPatternsGzipBase64Url[patternId];
+    if (encoded == null || encoded.isEmpty) return null;
+
+    final compressed = base64Url.decode(encoded);
+    final raw = utf8.decode(gzip.decode(compressed));
+    final fillPath = Path()..fillType = PathFillType.nonZero;
+    final strokePaths = <double, Path>{};
+
+    for (final entry in raw.split('|')) {
+      if (entry.isEmpty) continue;
+      final semi = entry.indexOf(';');
+      if (semi <= 0) continue;
+
+      final header = entry.substring(0, semi);
+      final d = entry.substring(semi + 1);
+      if (d.isEmpty) continue;
+
+      final atIdx = header.indexOf('@');
+      final styleTag = atIdx >= 0 ? header.substring(0, atIdx) : header;
+      final matStr = atIdx >= 0 ? header.substring(atIdx + 1) : '';
+
+      final isStroke = styleTag.startsWith('S');
+      final strokeWidth = isStroke
+          ? (double.tryParse(styleTag.substring(1)) ?? 3.0)
+          : 0.0;
+
+      final target = isStroke
+          ? strokePaths.putIfAbsent(
+              strokeWidth,
+              () => Path()..fillType = PathFillType.nonZero,
+            )
+          : fillPath;
+
+      if (matStr.isNotEmpty) {
+        final parts = matStr.split(',');
+        if (parts.length == 6) {
+          final a = double.tryParse(parts[0]) ?? 1.0;
+          final b = double.tryParse(parts[1]) ?? 0.0;
+          final c = double.tryParse(parts[2]) ?? 0.0;
+          final dd = double.tryParse(parts[3]) ?? 1.0;
+          final e = double.tryParse(parts[4]) ?? 0.0;
+          final f = double.tryParse(parts[5]) ?? 0.0;
+          final sub = Path()..fillType = PathFillType.nonZero;
+          _appendSvgPath(sub, d);
+          final m = Float64List.fromList([
+            a, b, 0, 0,
+            c, dd, 0, 0,
+            0, 0, 1, 0,
+            e, f, 0, 1,
+          ]);
+          target.addPath(sub, Offset.zero, matrix4: m);
+          continue;
+        }
+      }
+      _appendSvgPath(target, d);
+    }
+
+    final result = _TgPatternVectors(
+      fillPath: fillPath,
+      strokePaths: strokePaths,
+    );
+    _cached[patternId] = result;
+    return result;
+  }
+
+  static void _appendSvgPath(Path path, String d) {
+    final len = d.length;
+    var i = 0;
+
+    void skipSep() {
+      while (i < len) {
+        final ch = d.codeUnitAt(i);
+        if (ch <= 32 || ch == 44) {
+          i++;
+        } else {
+          break;
+        }
+      }
+    }
+
+    bool isLetter(int ch) => (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122);
+
+    bool hasNextNum() {
+      skipSep();
+      if (i >= len) return false;
+      final ch = d.codeUnitAt(i);
+      return (ch >= 48 && ch <= 57) || ch == 45 || ch == 43 || ch == 46;
+    }
+
+    double nextNum() {
+      skipSep();
+      final start = i;
+      if (i < len && (d.codeUnitAt(i) == 45 || d.codeUnitAt(i) == 43)) {
+        i++;
+      }
+      var hasDot = false;
+      while (i < len) {
+        final c = d.codeUnitAt(i);
+        if (c >= 48 && c <= 57) {
+          i++;
+        } else if (c == 46 && !hasDot) {
+          hasDot = true;
+          i++;
+        } else if ((c == 101 || c == 69) && i + 1 < len) {
+          i++;
+          if (i < len && (d.codeUnitAt(i) == 45 || d.codeUnitAt(i) == 43)) {
+            i++;
+          }
+        } else {
+          break;
+        }
+      }
+      if (i <= start) return 0.0;
+      return double.tryParse(d.substring(start, i)) ?? 0.0;
+    }
+
+    bool nextFlag() {
+      skipSep();
+      if (i >= len) return false;
+      final ch = d.codeUnitAt(i);
+      if (ch == 48 || ch == 49) {
+        i++;
+        return ch == 49;
+      }
+      return nextNum() != 0;
+    }
+
+    var curX = 0.0;
+    var curY = 0.0;
+    var startX = 0.0;
+    var startY = 0.0;
+    var lastCtrlX = 0.0;
+    var lastCtrlY = 0.0;
+    var prevCmd = '';
+    var cmd = '';
+
+    while (true) {
+      skipSep();
+      if (i >= len) break;
+      if (isLetter(d.codeUnitAt(i))) {
+        cmd = d[i++];
+      } else if (cmd == 'M') {
+        cmd = 'L';
+      } else if (cmd == 'm') {
+        cmd = 'l';
+      } else if (cmd.isEmpty) {
+        i++;
+        continue;
+      }
+
+      switch (cmd) {
+        case 'M':
+          if (!hasNextNum()) break;
+          curX = nextNum();
+          curY = nextNum();
+          startX = curX;
+          startY = curY;
+          path.moveTo(curX, curY);
+          prevCmd = 'M';
+          while (hasNextNum()) {
+            curX = nextNum();
+            curY = nextNum();
+            path.lineTo(curX, curY);
+            prevCmd = 'L';
+          }
+          break;
+        case 'm':
+          if (!hasNextNum()) break;
+          curX += nextNum();
+          curY += nextNum();
+          startX = curX;
+          startY = curY;
+          path.moveTo(curX, curY);
+          prevCmd = 'm';
+          while (hasNextNum()) {
+            curX += nextNum();
+            curY += nextNum();
+            path.lineTo(curX, curY);
+            prevCmd = 'l';
+          }
+          break;
+        case 'L':
+          while (hasNextNum()) {
+            curX = nextNum();
+            curY = nextNum();
+            path.lineTo(curX, curY);
+          }
+          prevCmd = 'L';
+          break;
+        case 'l':
+          while (hasNextNum()) {
+            curX += nextNum();
+            curY += nextNum();
+            path.lineTo(curX, curY);
+          }
+          prevCmd = 'l';
+          break;
+        case 'H':
+          while (hasNextNum()) {
+            curX = nextNum();
+            path.lineTo(curX, curY);
+          }
+          prevCmd = 'H';
+          break;
+        case 'h':
+          while (hasNextNum()) {
+            curX += nextNum();
+            path.lineTo(curX, curY);
+          }
+          prevCmd = 'h';
+          break;
+        case 'V':
+          while (hasNextNum()) {
+            curY = nextNum();
+            path.lineTo(curX, curY);
+          }
+          prevCmd = 'V';
+          break;
+        case 'v':
+          while (hasNextNum()) {
+            curY += nextNum();
+            path.lineTo(curX, curY);
+          }
+          prevCmd = 'v';
+          break;
+        case 'C':
+          while (hasNextNum()) {
+            final x1 = nextNum();
+            final y1 = nextNum();
+            final x2 = nextNum();
+            final y2 = nextNum();
+            final x = nextNum();
+            final y = nextNum();
+            path.cubicTo(x1, y1, x2, y2, x, y);
+            lastCtrlX = x2;
+            lastCtrlY = y2;
+            curX = x;
+            curY = y;
+            prevCmd = 'C';
+          }
+          break;
+        case 'c':
+          while (hasNextNum()) {
+            final x1 = curX + nextNum();
+            final y1 = curY + nextNum();
+            final x2 = curX + nextNum();
+            final y2 = curY + nextNum();
+            final x = curX + nextNum();
+            final y = curY + nextNum();
+            path.cubicTo(x1, y1, x2, y2, x, y);
+            lastCtrlX = x2;
+            lastCtrlY = y2;
+            curX = x;
+            curY = y;
+            prevCmd = 'c';
+          }
+          break;
+        case 'S':
+          while (hasNextNum()) {
+            final isCubic = prevCmd == 'C' || prevCmd == 'c' || prevCmd == 'S' || prevCmd == 's';
+            final x1 = isCubic ? 2 * curX - lastCtrlX : curX;
+            final y1 = isCubic ? 2 * curY - lastCtrlY : curY;
+            final x2 = nextNum();
+            final y2 = nextNum();
+            final x = nextNum();
+            final y = nextNum();
+            path.cubicTo(x1, y1, x2, y2, x, y);
+            lastCtrlX = x2;
+            lastCtrlY = y2;
+            curX = x;
+            curY = y;
+            prevCmd = 'S';
+          }
+          break;
+        case 's':
+          while (hasNextNum()) {
+            final isCubic = prevCmd == 'C' || prevCmd == 'c' || prevCmd == 'S' || prevCmd == 's';
+            final x1 = isCubic ? 2 * curX - lastCtrlX : curX;
+            final y1 = isCubic ? 2 * curY - lastCtrlY : curY;
+            final x2 = curX + nextNum();
+            final y2 = curY + nextNum();
+            final x = curX + nextNum();
+            final y = curY + nextNum();
+            path.cubicTo(x1, y1, x2, y2, x, y);
+            lastCtrlX = x2;
+            lastCtrlY = y2;
+            curX = x;
+            curY = y;
+            prevCmd = 's';
+          }
+          break;
+        case 'A':
+          while (hasNextNum()) {
+            final rx = nextNum();
+            final ry = nextNum();
+            final rot = nextNum();
+            final largeArc = nextFlag();
+            final sweep = nextFlag();
+            final x = nextNum();
+            final y = nextNum();
+            path.arcToPoint(
+              Offset(x, y),
+              radius: Radius.elliptical(rx, ry),
+              rotation: rot,
+              largeArc: largeArc,
+              clockwise: sweep,
+            );
+            curX = x;
+            curY = y;
+            prevCmd = 'A';
+          }
+          break;
+        case 'a':
+          while (hasNextNum()) {
+            final rx = nextNum();
+            final ry = nextNum();
+            final rot = nextNum();
+            final largeArc = nextFlag();
+            final sweep = nextFlag();
+            final x = curX + nextNum();
+            final y = curY + nextNum();
+            path.arcToPoint(
+              Offset(x, y),
+              radius: Radius.elliptical(rx, ry),
+              rotation: rot,
+              largeArc: largeArc,
+              clockwise: sweep,
+            );
+            curX = x;
+            curY = y;
+            prevCmd = 'a';
+          }
+          break;
+        case 'Z':
+        case 'z':
+          path.close();
+          curX = startX;
+          curY = startY;
+          prevCmd = 'Z';
+          break;
+        default:
+          if (hasNextNum()) {
+            nextNum();
+          } else {
+            i++;
+          }
+          break;
+      }
+    }
+  }
+}
 
 class ChatWallpaperLayer extends StatefulWidget {
   final String patternId;
   final double intensity;
   final double scale;
+  final String tintId;
+  final bool blur;
   final Color? baseColor;
   final Color? accentTint;
 
@@ -17,6 +391,8 @@ class ChatWallpaperLayer extends StatefulWidget {
     required this.patternId,
     this.intensity = 50.0,
     this.scale = 60.0,
+    this.tintId = 'theme',
+    this.blur = false,
     this.baseColor,
     this.accentTint,
   });
@@ -41,7 +417,8 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
     if (oldWidget.patternId != widget.patternId ||
         oldWidget.intensity != widget.intensity ||
         oldWidget.scale != widget.scale ||
-        oldWidget.accentTint != widget.accentTint) {
+        oldWidget.accentTint != widget.accentTint ||
+        oldWidget.tintId != widget.tintId) {
       _rebuildTile();
     }
   }
@@ -67,26 +444,52 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
       return;
     }
 
-    final tint = widget.accentTint ?? nova.accent;
-    final opacity = (0.14 * (clampedIntensity / 50.0)).clamp(0.0, 0.42);
+    final vectors = _TgSvgPatternCache.vectorsFor(pattern);
+    if (vectors == null) return;
+
+    final useMeshTint = widget.tintId != 'theme';
+    final tint = widget.accentTint ??
+        (useMeshTint
+            ? (nova.isDark ? Colors.white : Colors.black)
+            : nova.accent);
+    final opacity = (0.44 * (clampedIntensity / 100.0)).clamp(0.0, 0.48);
     final scaleFactor = (widget.scale.clamp(50.0, 200.0)) / 100.0;
     final key = '$pattern|${tint.toARGB32()}|${opacity.toStringAsFixed(3)}|${scaleFactor.toStringAsFixed(2)}';
     if (_cacheKey == key && _tileImage != null) return;
     _cacheKey = key;
 
-    final baseTile = _baseTileSize(pattern);
-    final w = (baseTile.width * scaleFactor).round().clamp(16, 480);
-    final h = (baseTile.height * scaleFactor).round().clamp(16, 480);
+    const svgWidth = 1440.0;
+    const svgHeight = 2960.0;
+    final tileW = (420.0 * scaleFactor).round().clamp(180, 960);
+    final tileH = (tileW * (svgHeight / svgWidth)).round().clamp(360, 1960);
 
+    final color = tint.withValues(alpha: opacity);
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.save();
-    canvas.scale(w / baseTile.width, h / baseTile.height);
-    _drawPatternTile(canvas, baseTile, pattern, tint.withValues(alpha: opacity));
+    canvas.scale(tileW / svgWidth, tileH / svgHeight);
+
+    final fillPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    canvas.drawPath(vectors.fillPath, fillPaint);
+
+    final strokePaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+    vectors.strokePaths.forEach((sw, path) {
+      strokePaint.strokeWidth = sw;
+      canvas.drawPath(path, strokePaint);
+    });
+
     canvas.restore();
 
     final picture = recorder.endRecording();
-    final image = await picture.toImage(w, h);
+    final image = await picture.toImage(tileW, tileH);
     picture.dispose();
     if (!mounted || _cacheKey != key) {
       image.dispose();
@@ -97,324 +500,89 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
     old?.dispose();
   }
 
-  Size _baseTileSize(String pattern) {
-    switch (pattern) {
-      case 'polka-dots':
-        return const Size(24, 24);
-      case 'tic-tac-toe':
-        return const Size(64, 64);
-      case 'jigsaw':
-        return const Size(96, 96);
-      case 'hideout':
-        return const Size(44, 44);
-      case 'hexagons':
-        return const Size(36, 62);
-      case 'aztec':
-        return const Size(40, 80);
-      case 'circuit-board':
-        return const Size(152, 152);
-      case 'topography':
-        return const Size(260, 260);
-      case 'i-like-food':
-        return const Size(140, 140);
-      case 'cosmos':
-      case 'doodles':
-      default:
-        return const Size(180, 180);
-    }
-  }
-
-  void _drawPatternTile(Canvas canvas, Size size, String pattern, Color color) {
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    switch (pattern) {
-      case 'polka-dots':
-        canvas.drawCircle(const Offset(5, 5), 2.8, fill);
-        canvas.drawCircle(const Offset(17, 17), 2.8, fill);
-        break;
-      case 'tic-tac-toe':
-        canvas.drawCircle(const Offset(14, 14), 6.5, stroke);
-        canvas.drawLine(const Offset(40, 8), const Offset(52, 20), stroke);
-        canvas.drawLine(const Offset(52, 8), const Offset(40, 20), stroke);
-        canvas.drawCircle(const Offset(46, 46), 6.5, stroke);
-        canvas.drawLine(const Offset(8, 40), const Offset(20, 52), stroke);
-        canvas.drawLine(const Offset(20, 40), const Offset(8, 52), stroke);
-        break;
-      case 'hideout':
-        for (final c in [
-          Offset.zero,
-          Offset(size.width, 0),
-          Offset(0, size.height),
-          Offset(size.width, size.height),
-          Offset(size.width / 2, size.height / 2),
-        ]) {
-          canvas.drawLine(c + const Offset(-5, -5), c + const Offset(5, 5), stroke);
-          canvas.drawLine(c + const Offset(-5, 5), c + const Offset(5, -5), stroke);
-        }
-        break;
-      case 'hexagons':
-        final r = size.width / 2;
-        final h = size.height / 2;
-        void drawHex(Offset c) {
-          final path = Path();
-          for (var i = 0; i < 6; i++) {
-            final a = (math.pi / 3) * i + math.pi / 6;
-            final pt = Offset(c.dx + r * math.cos(a), c.dy + r * math.sin(a));
-            if (i == 0) {
-              path.moveTo(pt.dx, pt.dy);
-            } else {
-              path.lineTo(pt.dx, pt.dy);
-            }
-          }
-          path.close();
-          canvas.drawPath(path, stroke);
-        }
-        drawHex(Offset(r, h * 0.5));
-        drawHex(Offset(0, h * 1.5));
-        drawHex(Offset(size.width, h * 1.5));
-        break;
-      case 'aztec':
-        final p = Path()
-          ..moveTo(0, 28)
-          ..lineTo(24, 28)
-          ..lineTo(24, 14)
-          ..lineTo(18, 14)
-          ..lineTo(18, 22)
-          ..lineTo(6, 22)
-          ..lineTo(6, 6)
-          ..lineTo(34, 6)
-          ..lineTo(34, 34)
-          ..moveTo(14, 42)
-          ..lineTo(40, 42)
-          ..moveTo(14, 42)
-          ..lineTo(14, 72)
-          ..lineTo(0, 72)
-          ..moveTo(22, 54)
-          ..lineTo(34, 54)
-          ..lineTo(34, 68)
-          ..lineTo(22, 68)
-          ..close();
-        canvas.drawPath(p, stroke);
-        break;
-      case 'circuit-board':
-        final nodes = [
-          const Offset(24, 24),
-          const Offset(68, 24),
-          const Offset(68, 60),
-          const Offset(112, 60),
-          const Offset(24, 96),
-          const Offset(56, 96),
-          const Offset(96, 132),
-          const Offset(132, 24),
-          const Offset(132, 112),
-        ];
-        canvas.drawLine(nodes[0], nodes[1], stroke);
-        canvas.drawLine(nodes[1], nodes[2], stroke);
-        canvas.drawLine(nodes[2], nodes[3], stroke);
-        canvas.drawLine(nodes[4], nodes[5], stroke);
-        canvas.drawLine(nodes[5], nodes[6], stroke);
-        canvas.drawLine(nodes[7], nodes[8], stroke);
-        canvas.drawLine(const Offset(0, 60), const Offset(36, 60), stroke);
-        canvas.drawLine(const Offset(112, 132), const Offset(152, 132), stroke);
-        for (final n in nodes) {
-          canvas.drawCircle(n, 3.2, stroke);
-        }
-        break;
-      case 'jigsaw':
-        final half = size.width / 2;
-        final j = Path()
-          ..moveTo(0, half)
-          ..lineTo(half - 10, half)
-          ..cubicTo(half - 10, half - 14, half + 10, half - 14, half + 10, half)
-          ..lineTo(size.width, half)
-          ..moveTo(half, 0)
-          ..lineTo(half, half - 10)
-          ..moveTo(half, half + 10)
-          ..lineTo(half, size.height);
-        canvas.drawPath(j, stroke);
-        canvas.drawCircle(Offset(half + 14, half * 0.45), 6, stroke);
-        canvas.drawCircle(Offset(half * 0.45, half + 16), 6, stroke);
-        break;
-      case 'topography':
-        for (var i = 0; i < 6; i++) {
-          final inset = 10.0 + i * 21.0;
-          final path = Path()
-            ..moveTo(inset, size.height * 0.5)
-            ..cubicTo(
-              inset,
-              inset * 0.6,
-              size.width * 0.48,
-              inset * 1.15,
-              size.width * 0.54,
-              inset,
-            )
-            ..cubicTo(
-              size.width - inset * 0.7,
-              inset * 0.9,
-              size.width - inset * 0.8,
-              size.height * 0.45,
-              size.width - inset,
-              size.height * 0.56,
-            )
-            ..cubicTo(
-              size.width - inset * 0.9,
-              size.height - inset * 0.7,
-              size.width * 0.44,
-              size.height - inset * 1.1,
-              size.width * 0.42,
-              size.height - inset,
-            )
-            ..cubicTo(
-              inset * 0.8,
-              size.height - inset * 0.8,
-              inset,
-              size.height * 0.68,
-              inset,
-              size.height * 0.5,
-            );
-          canvas.drawPath(path, stroke..strokeWidth = 1.25);
-        }
-        break;
-      case 'cosmos':
-        _drawStar(canvas, const Offset(36, 36), 8, stroke);
-        _drawSparkle(canvas, const Offset(114, 34), 9, stroke);
-        _drawMoon(canvas, const Offset(150, 108), 10, stroke);
-        _drawPlanet(canvas, const Offset(62, 118), 9, stroke);
-        _drawSparkle(canvas, const Offset(122, 146), 7, stroke);
-        canvas.drawCircle(const Offset(24, 152), 2.5, fill);
-        canvas.drawCircle(const Offset(88, 72), 2.2, fill);
-        break;
-      case 'i-like-food':
-        canvas.drawArc(const Rect.fromLTWH(18, 22, 28, 20), math.pi, math.pi, false, stroke);
-        canvas.drawLine(const Offset(18, 34), const Offset(46, 34), stroke);
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(const Rect.fromLTWH(20, 38, 24, 7), const Radius.circular(3.5)),
-          stroke,
-        );
-        canvas.drawCircle(const Offset(98, 42), 14, stroke);
-        canvas.drawCircle(const Offset(98, 42), 5, stroke);
-        final cup = Path()
-          ..moveTo(32, 92)
-          ..lineTo(54, 92)
-          ..lineTo(49, 118)
-          ..lineTo(37, 118)
-          ..close();
-        canvas.drawPath(cup, stroke);
-        final slice = Path()
-          ..moveTo(92, 92)
-          ..lineTo(122, 104)
-          ..lineTo(98, 124)
-          ..close();
-        canvas.drawPath(slice, stroke);
-        break;
-      case 'doodles':
-      default:
-        _drawHeart(canvas, const Offset(34, 32), 9, stroke);
-        _drawSparkle(canvas, const Offset(112, 34), 9, stroke);
-        _drawChatMini(canvas, const Offset(146, 112), stroke);
-        _drawStar(canvas, const Offset(42, 112), 9, stroke);
-        _drawBolt(canvas, const Offset(96, 82), stroke);
-        _drawHeart(canvas, const Offset(128, 152), 8, stroke);
-        canvas.drawCircle(const Offset(28, 154), 7, stroke);
-        break;
-    }
-  }
-
-  void _drawStar(Canvas canvas, Offset c, double r, Paint p) {
-    final path = Path();
-    for (var i = 0; i < 10; i++) {
-      final rad = i.isEven ? r : r * 0.45;
-      final a = (i * math.pi / 5) - math.pi / 2;
-      final pt = Offset(c.dx + rad * math.cos(a), c.dy + rad * math.sin(a));
-      if (i == 0) {
-        path.moveTo(pt.dx, pt.dy);
-      } else {
-        path.lineTo(pt.dx, pt.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, p);
-  }
-
-  void _drawSparkle(Canvas canvas, Offset c, double r, Paint p) {
-    final path = Path()
-      ..moveTo(c.dx, c.dy - r)
-      ..quadraticBezierTo(c.dx + r * 0.18, c.dy - r * 0.18, c.dx + r, c.dy)
-      ..quadraticBezierTo(c.dx + r * 0.18, c.dy + r * 0.18, c.dx, c.dy + r)
-      ..quadraticBezierTo(c.dx - r * 0.18, c.dy + r * 0.18, c.dx - r, c.dy)
-      ..quadraticBezierTo(c.dx - r * 0.18, c.dy - r * 0.18, c.dx, c.dy - r)
-      ..close();
-    canvas.drawPath(path, p);
-  }
-
-  void _drawMoon(Canvas canvas, Offset c, double r, Paint p) {
-    canvas.drawArc(Rect.fromCircle(center: c, radius: r), -0.8, 4.2, false, p);
-  }
-
-  void _drawPlanet(Canvas canvas, Offset c, double r, Paint p) {
-    canvas.drawCircle(c, r * 0.65, p);
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(-0.4);
-    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: r * 2.5, height: r * 0.8), p);
-    canvas.restore();
-  }
-
-  void _drawHeart(Canvas canvas, Offset c, double r, Paint p) {
-    final path = Path()
-      ..moveTo(c.dx, c.dy + r * 0.75)
-      ..cubicTo(c.dx - r * 1.2, c.dy - r * 0.1, c.dx - r * 0.55, c.dy - r, c.dx, c.dy - r * 0.3)
-      ..cubicTo(c.dx + r * 0.55, c.dy - r, c.dx + r * 1.2, c.dy - r * 0.1, c.dx, c.dy + r * 0.75);
-    canvas.drawPath(path, p);
-  }
-
-  void _drawChatMini(Canvas canvas, Offset c, Paint p) {
-    final rect = RRect.fromRectAndRadius(
-      Rect.fromCenter(center: c, width: 20, height: 14),
-      const Radius.circular(4),
-    );
-    canvas.drawRRect(rect, p);
-  }
-
-  void _drawBolt(Canvas canvas, Offset c, Paint p) {
-    final path = Path()
-      ..moveTo(c.dx + 2, c.dy - 10)
-      ..lineTo(c.dx - 6, c.dy + 1)
-      ..lineTo(c.dx + 1, c.dy + 1)
-      ..lineTo(c.dx - 2, c.dy + 10)
-      ..lineTo(c.dx + 6, c.dy - 1)
-      ..lineTo(c.dx - 1, c.dy - 1)
-      ..close();
-    canvas.drawPath(path, p);
-  }
-
   @override
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
     final base = widget.baseColor ?? nova.bgPrimary;
+    final tintPreset = AppPalette.wallpaperTintById(widget.tintId);
+    final useMesh = widget.baseColor == null && tintPreset.id != 'theme';
+    final colors = nova.isDark ? tintPreset.darkColors : tintPreset.lightColors;
+    final topColor = nova.isDark ? tintPreset.darkTop : tintPreset.lightTop;
+    final bottomColor = nova.isDark ? tintPreset.darkBottom : tintPreset.lightBottom;
+
+    Widget? patternLayer;
+    if (_tileImage != null) {
+      patternLayer = IgnorePointer(
+        child: CustomPaint(
+          painter: _TiledImagePainter(_tileImage!),
+          size: Size.infinite,
+        ),
+      );
+      if (widget.blur) {
+        patternLayer = ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 2.0, sigmaY: 2.0),
+          child: patternLayer,
+        );
+      }
+    }
 
     return Stack(
       fit: StackFit.expand,
       children: [
-        AnimatedContainer(
-          duration: MotionCurves.standardDuration,
-          color: base,
-        ),
-        if (_tileImage != null)
-          IgnorePointer(
-            child: CustomPaint(
-              painter: _TiledImagePainter(_tileImage!),
-              size: Size.infinite,
+        if (useMesh && colors.length >= 4)
+          AnimatedContainer(
+            duration: MotionCurves.standardDuration,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [colors[0], colors[1]],
+              ),
             ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(0.85, -0.75),
+                      radius: 1.15,
+                      colors: [
+                        colors[2].withValues(alpha: 0.72),
+                        colors[2].withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.85, 0.8),
+                      radius: 1.2,
+                      colors: [
+                        colors[3].withValues(alpha: 0.75),
+                        colors[3].withValues(alpha: 0.0),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else
+          AnimatedContainer(
+            duration: MotionCurves.standardDuration,
+            decoration: useMesh
+                ? BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [topColor, bottomColor],
+                    ),
+                  )
+                : BoxDecoration(color: base),
           ),
+        ?patternLayer,
       ],
     );
   }

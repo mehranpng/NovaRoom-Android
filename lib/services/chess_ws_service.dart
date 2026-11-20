@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../models/models.dart';
@@ -40,6 +42,10 @@ class ChessWsService {
   }
 
   void _openSocket() {
+    unawaited(_connectAsync());
+  }
+
+  Future<void> _connectAsync() async {
     final gameId = _gameId;
     final token = api.token;
     if (_closed || gameId == null || token == null || token.isEmpty) return;
@@ -51,9 +57,31 @@ class ChessWsService {
     };
     final query = Uri(queryParameters: params).query;
     final url = '${api.wsBaseUrl}/ws/chess?$query';
+    final wsUri = Uri.parse(url);
 
     try {
-      final ch = WebSocketChannel.connect(Uri.parse(url));
+      await api.ensureCookies();
+      if (_closed || _gameId != gameId) return;
+
+      final headers = <String, dynamic>{};
+      final cookieHeader = api.cookieHeaderFor(wsUri);
+      if (cookieHeader != null && cookieHeader.isNotEmpty) {
+        headers[HttpHeaders.cookieHeader] = cookieHeader;
+      }
+
+      final socket = await WebSocket.connect(
+        url,
+        headers: headers.isEmpty ? null : headers,
+      ).timeout(const Duration(seconds: 12));
+
+      if (_closed || _gameId != gameId) {
+        try {
+          await socket.close();
+        } catch (_) {}
+        return;
+      }
+
+      final ch = IOWebSocketChannel(socket);
       _channel = ch;
       connected = true;
       _attempts = 0;

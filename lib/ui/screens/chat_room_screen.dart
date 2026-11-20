@@ -1017,6 +1017,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 patternId: state.wallpaperId,
                 intensity: state.wallpaperIntensity,
                 scale: state.wallpaperScale,
+                tintId: state.wallpaperTintId,
+                blur: state.wallpaperBlur,
               ),
             ),
             Column(
@@ -1446,23 +1448,26 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     final pureEmoji = _isPureEmojiMessage(msg);
 
     final topGap = (shape == _BubbleShape.first || shape == _BubbleShape.single) ? 6.0 : 2.0;
+    final outerR = state.messageBubbleRadius;
+    final innerR = outerR < 10 ? outerR * 0.6 : 6.0;
+    final tailR = outerR < 8 ? outerR * 0.5 : 4.0;
 
     final radius = isMine
         ? BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: Radius.circular(shape == _BubbleShape.middle || shape == _BubbleShape.last ? 6 : 18),
-            bottomLeft: const Radius.circular(18),
+            topLeft: Radius.circular(outerR),
+            topRight: Radius.circular(shape == _BubbleShape.middle || shape == _BubbleShape.last ? innerR : outerR),
+            bottomLeft: Radius.circular(outerR),
             bottomRight: Radius.circular(
-              shape == _BubbleShape.single || shape == _BubbleShape.last ? 4 : 6,
+              shape == _BubbleShape.single || shape == _BubbleShape.last ? tailR : innerR,
             ),
           )
         : BorderRadius.only(
-            topLeft: Radius.circular(shape == _BubbleShape.middle || shape == _BubbleShape.last ? 6 : 18),
-            topRight: const Radius.circular(18),
+            topLeft: Radius.circular(shape == _BubbleShape.middle || shape == _BubbleShape.last ? innerR : outerR),
+            topRight: Radius.circular(outerR),
             bottomLeft: Radius.circular(
-              shape == _BubbleShape.single || shape == _BubbleShape.last ? 4 : 6,
+              shape == _BubbleShape.single || shape == _BubbleShape.last ? tailR : innerR,
             ),
-            bottomRight: const Radius.circular(18),
+            bottomRight: Radius.circular(outerR),
           );
 
     final bubbleColor = isMine ? nova.accent : nova.incomingBubble;
@@ -1924,6 +1929,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     focusNode: _focusNode,
                     minLines: 1,
                     maxLines: 5,
+                    textInputAction: state.sendByEnter ? TextInputAction.send : TextInputAction.newline,
+                    onSubmitted: state.sendByEnter ? (_) => _sendOrSaveEdit() : null,
                     onChanged: _onTextChanged,
                     style: TextStyle(color: nova.textPrimary, fontSize: state.messageFontSize),
                     decoration: InputDecoration(
@@ -2026,7 +2033,12 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
   void initState() {
     super.initState();
     if (widget.file.isImage && widget.uploadPhase == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadImage());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (AppScope.read(context).autoDownloadImages) {
+          _loadImage();
+        }
+      });
     }
   }
 

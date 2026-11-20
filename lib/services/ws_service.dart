@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'api_service.dart';
@@ -14,9 +16,11 @@ class WsService {
   StreamSubscription? _sub;
   Timer? _reconnectTimer;
   Timer? _pingTimer;
+  Timer? _pongTimeoutTimer;
   bool _shouldReconnect = false;
   bool _connected = false;
-  int _lastPongMs = 0;
+  bool _connecting = false;
+  int _connectGeneration = 0;
   int _requestCounter = 0;
   String? _activeChatId;
 
@@ -69,54 +73,92 @@ class WsService {
     final token = api.token;
     if (token == null || token.isEmpty) return;
     _shouldReconnect = true;
-    if (_channel != null) return;
+    if (_channel != null || _connecting) return;
 
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
 
+    unawaited(_openConnection(token));
+  }
+
+  void verifyConnection() {
+    if ((api.token ?? '').isEmpty) return;
+    if (_channel == null) {
+      connect();
+      return;
+    }
+    if (_connected) {
+      _sendPingWithTimeout();
+    }
+  }
+
+  void _sendPingWithTimeout() {
+    if (_channel == null) return;
+    if (!_sendRaw({'type': 'ping'})) return;
+    if (_pongTimeoutTimer?.isActive ?? false) return;
+    _pongTimeoutTimer = Timer(const Duration(seconds: 8), () {
+      if (_channel != null) {
+        _handleDisconnect();
+      }
+    });
+  }
+
+  Future<void> _openConnection(String token) async {
+    if (_connecting || _channel != null || !_shouldReconnect) return;
+    _connecting = true;
+    final gen = ++_connectGeneration;
     final wsUrl = '${api.wsBaseUrl}/ws?token=${Uri.encodeQueryComponent(token)}';
+    final wsUri = Uri.parse(wsUrl);
+
     try {
-      final channel = WebSocketChannel.connect(Uri.parse(wsUrl));
+      await api.ensureCookies();
+      if (!_shouldReconnect || gen != _connectGeneration || _channel != null) {
+        return;
+      }
+
+      final headers = <String, dynamic>{};
+      final cookieHeader = api.cookieHeaderFor(wsUri);
+      if (cookieHeader != null && cookieHeader.isNotEmpty) {
+        headers[HttpHeaders.cookieHeader] = cookieHeader;
+      }
+
+      final socket = await WebSocket.connect(
+        wsUrl,
+        headers: headers.isEmpty ? null : headers,
+      ).timeout(const Duration(seconds: 12));
+
+      if (!_shouldReconnect || gen != _connectGeneration || _channel != null) {
+        try {
+          await socket.close();
+        } catch (_) {}
+        return;
+      }
+
+      final channel = IOWebSocketChannel(socket);
       _channel = channel;
+      _connected = true;
+      onConnectionChange?.call(true);
 
-      unawaited(
-        channel.ready.then((_) {
-          if (_channel != channel || _connected) return;
-          _connected = true;
-          _lastPongMs = DateTime.now().millisecondsSinceEpoch;
-          onConnectionChange?.call(true);
+      _sendRaw({
+        'type': 'active_chat',
+        'chatId': _activeChatId,
+      });
 
+      if (_pendingSeenByChat.isNotEmpty) {
+        final entries = _pendingSeenByChat.entries.toList();
+        _pendingSeenByChat.clear();
+        for (final entry in entries) {
           _sendRaw({
-            'type': 'active_chat',
-            'chatId': _activeChatId,
+            'type': 'seen',
+            'chatId': entry.key,
+            'maxMessageId': entry.value,
           });
-
-          if (_pendingSeenByChat.isNotEmpty) {
-            final entries = _pendingSeenByChat.entries.toList();
-            _pendingSeenByChat.clear();
-            for (final entry in entries) {
-              _sendRaw({
-                'type': 'seen',
-                'chatId': entry.key,
-                'maxMessageId': entry.value,
-              });
-            }
-          }
-        }).catchError((_) {
-          if (_channel == channel) {
-            _handleDisconnect();
-          }
-        }),
-      );
+        }
+      }
 
       _pingTimer?.cancel();
       _pingTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-        if (_channel == null) return;
-        _sendRaw({'type': 'ping'});
-        final now = DateTime.now().millisecondsSinceEpoch;
-        if (now - _lastPongMs > 45000) {
-          _handleDisconnect();
-        }
+        _sendPingWithTimeout();
       });
 
       _sub = channel.stream.listen(
@@ -129,13 +171,21 @@ class WsService {
         onError: (_) => _handleDisconnect(),
       );
     } catch (_) {
+      unawaited(api.ensureCookies(force: true));
       _handleDisconnect();
+    } finally {
+      if (gen == _connectGeneration) {
+        _connecting = false;
+      }
     }
   }
 
   void _handleDisconnect() {
+    _connecting = false;
     _pingTimer?.cancel();
     _pingTimer = null;
+    _pongTimeoutTimer?.cancel();
+    _pongTimeoutTimer = null;
     _sub?.cancel();
     _sub = null;
     try {
@@ -158,10 +208,14 @@ class WsService {
 
   void disconnect() {
     _shouldReconnect = false;
+    _connectGeneration += 1;
+    _connecting = false;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _pingTimer?.cancel();
     _pingTimer = null;
+    _pongTimeoutTimer?.cancel();
+    _pongTimeoutTimer = null;
     _sub?.cancel();
     _sub = null;
     try {
@@ -218,6 +272,8 @@ class WsService {
   }
 
   Future<void> _handleIncoming(String raw, String token) async {
+    _pongTimeoutTimer?.cancel();
+    _pongTimeoutTimer = null;
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return;
@@ -365,10 +421,8 @@ class WsService {
         final sf = data['scheduledFor'] is num ? (data['scheduledFor'] as num).toInt() : null;
         onAccountDeletion?.call(sf);
       } else if (dataType == 'ping') {
-        _lastPongMs = DateTime.now().millisecondsSinceEpoch;
         _sendRaw({'type': 'pong'});
       } else if (dataType == 'pong') {
-        _lastPongMs = DateTime.now().millisecondsSinceEpoch;
       } else if (data['requestId'] != null) {
         final reqId = data['requestId'].toString();
         final completer = _pendingRequests.remove(reqId);

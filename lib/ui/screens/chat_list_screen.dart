@@ -729,7 +729,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     );
 
     return RichText(
-      maxLines: 1,
+      maxLines: state.chatListThreeLines ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.left,
@@ -978,7 +978,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 child: ListView.builder(
                   controller: _scrollController,
                   physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
-                  itemExtent: 72.0,
+                  itemExtent: state.chatListThreeLines ? 84.0 : 72.0,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(800),
                   padding: EdgeInsets.only(
                     top: topBarTotalHeight,

@@ -47,11 +47,7 @@ class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindi
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _state.isAuthenticated) {
-      _state.ws.connect();
-      unawaited(_state.loadChats());
-      unawaited(_state.loadLoginEvents());
-    }
+    _state.handleAppLifecycleState(state);
   }
 
   @override

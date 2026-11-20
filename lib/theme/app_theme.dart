@@ -41,6 +41,28 @@ class WallpaperPreset {
   });
 }
 
+class WallpaperTintPreset {
+  final String id;
+  final String label;
+  final Color lightTop;
+  final Color lightBottom;
+  final Color darkTop;
+  final Color darkBottom;
+  final List<Color> lightColors;
+  final List<Color> darkColors;
+
+  const WallpaperTintPreset({
+    required this.id,
+    required this.label,
+    required this.lightTop,
+    required this.lightBottom,
+    required this.darkTop,
+    required this.darkBottom,
+    this.lightColors = const [],
+    this.darkColors = const [],
+  });
+}
+
 class NovaColors extends ThemeExtension<NovaColors> {
   final bool isDark;
   final bool ultraDark;
@@ -242,18 +264,131 @@ class AppPalette {
 
   static const List<WallpaperPreset> wallpapers = [
     WallpaperPreset(id: 'none', label: 'بدون الگو'),
-    WallpaperPreset(id: 'doodles', label: 'Doodles'),
-    WallpaperPreset(id: 'cosmos', label: 'Cosmos'),
-    WallpaperPreset(id: 'circuit-board', label: 'Circuit Board'),
-    WallpaperPreset(id: 'polka-dots', label: 'Polka Dots'),
-    WallpaperPreset(id: 'tic-tac-toe', label: 'Tic Tac Toe'),
-    WallpaperPreset(id: 'jigsaw', label: 'Jigsaw'),
-    WallpaperPreset(id: 'topography', label: 'Topography'),
-    WallpaperPreset(id: 'hideout', label: 'Hideout'),
-    WallpaperPreset(id: 'hexagons', label: 'Hexagons'),
-    WallpaperPreset(id: 'i-like-food', label: 'I Like Food'),
-    WallpaperPreset(id: 'aztec', label: 'Aztec'),
+    WallpaperPreset(id: 'tg-astronaut-cats', label: 'گربه‌های فضانورد'),
+    WallpaperPreset(id: 'tg-cats', label: 'گربه و سگ'),
+    WallpaperPreset(id: 'tg-games', label: 'بازی‌ها'),
+    WallpaperPreset(id: 'tg-magic', label: 'جادو'),
+    WallpaperPreset(id: 'tg-space', label: 'فضا'),
   ];
+
+  static const List<WallpaperTintPreset> wallpaperTints = [
+    WallpaperTintPreset(
+      id: 'theme',
+      label: 'پیش‌فرض تم',
+      lightTop: Color(0xFFFFFFFF),
+      lightBottom: Color(0xFFFFFFFF),
+      darkTop: Color(0xFF000000),
+      darkBottom: Color(0xFF000000),
+    ),
+    WallpaperTintPreset(
+      id: 'telegram',
+      label: 'کلاسیک',
+      lightTop: Color(0xFFDBDDBB),
+      lightBottom: Color(0xFF6BA587),
+      darkTop: Color(0xFF1E3557),
+      darkBottom: Color(0xFF151A36),
+      lightColors: [Color(0xFFDBDDBB), Color(0xFF6BA587), Color(0xFFD5D88D), Color(0xFF88B884)],
+      darkColors: [Color(0xFF1E3557), Color(0xFF151A36), Color(0xFF1C4352), Color(0xFF2A4541)],
+    ),
+    WallpaperTintPreset(
+      id: 'ocean',
+      label: 'آسمان آبی',
+      lightTop: Color(0xFF8DC0EB),
+      lightBottom: Color(0xFFC6B1EF),
+      darkTop: Color(0xFF1D223F),
+      darkBottom: Color(0xFF141631),
+      lightColors: [Color(0xFF8DC0EB), Color(0xFFB9D1EA), Color(0xFFC6B1EF), Color(0xFFEBD7EF)],
+      darkColors: [Color(0xFF1D223F), Color(0xFF1D1832), Color(0xFF1B2943), Color(0xFF141631)],
+    ),
+    WallpaperTintPreset(
+      id: 'emerald',
+      label: 'نعنایی',
+      lightTop: Color(0xFFB0CDEB),
+      lightBottom: Color(0xFFBBEAD5),
+      darkTop: Color(0xFF203439),
+      darkBottom: Color(0xFF102028),
+      lightColors: [Color(0xFFB0CDEB), Color(0xFF9FB0EA), Color(0xFFBBEAD5), Color(0xFFB2E3DD)],
+      darkColors: [Color(0xFF203439), Color(0xFF102028), Color(0xFF1D3C3A), Color(0xFF172635)],
+    ),
+    WallpaperTintPreset(
+      id: 'rose',
+      label: 'پاستلی',
+      lightTop: Color(0xFF97BEEB),
+      lightBottom: Color(0xFFEFB7DC),
+      darkTop: Color(0xFF3A1C3A),
+      darkBottom: Color(0xFF1A1632),
+      lightColors: [Color(0xFF97BEEB), Color(0xFFB1E9EA), Color(0xFFC6B1EF), Color(0xFFEFB7DC)],
+      darkColors: [Color(0xFF3A1C3A), Color(0xFF24193C), Color(0xFF392E3E), Color(0xFF1A1632)],
+    ),
+    WallpaperTintPreset(
+      id: 'lavender',
+      label: 'شفق',
+      lightTop: Color(0xFF8ADBF2),
+      lightBottom: Color(0xFFE39FEA),
+      darkTop: Color(0xFF111236),
+      darkBottom: Color(0xFF3B315D),
+      lightColors: [Color(0xFF8ADBF2), Color(0xFF888DEC), Color(0xFFE39FEA), Color(0xFF679CED)],
+      darkColors: [Color(0xFF111236), Color(0xFF14424F), Color(0xFF0B2334), Color(0xFF3B315D)],
+    ),
+    WallpaperTintPreset(
+      id: 'amber',
+      label: 'بهاری',
+      lightTop: Color(0xFFDCEB92),
+      lightBottom: Color(0xFF85D685),
+      darkTop: Color(0xFF2D4836),
+      darkBottom: Color(0xFF103231),
+      lightColors: [Color(0xFFDCEB92), Color(0xFF8FE1D6), Color(0xFF67A3F2), Color(0xFF85D685)],
+      darkColors: [Color(0xFF2D4836), Color(0xFF172B19), Color(0xFF364331), Color(0xFF103231)],
+    ),
+    WallpaperTintPreset(
+      id: 'sunset',
+      label: 'غروب گرم',
+      lightTop: Color(0xFFEAA36E),
+      lightBottom: Color(0xFFF29EBF),
+      darkTop: Color(0xFF2C211B),
+      darkBottom: Color(0xFF3B2D36),
+      lightColors: [Color(0xFFEAA36E), Color(0xFFF0E486), Color(0xFFF29EBF), Color(0xFFE8C06E)],
+      darkColors: [Color(0xFF2C211B), Color(0xFF44332A), Color(0xFF22191F), Color(0xFF3B2D36)],
+    ),
+    WallpaperTintPreset(
+      id: 'peach',
+      label: 'شکوفه',
+      lightTop: Color(0xFFFFC3B2),
+      lightBottom: Color(0xFFF8CECE),
+      darkTop: Color(0xFF1C2731),
+      darkBottom: Color(0xFF1B1B21),
+      lightColors: [Color(0xFFFFC3B2), Color(0xFFE2C0FF), Color(0xFFFFE7B2), Color(0xFFF8CECE)],
+      darkColors: [Color(0xFF1C2731), Color(0xFF1A1C25), Color(0xFF27303B), Color(0xFF1B1B21)],
+    ),
+    WallpaperTintPreset(
+      id: 'blue_solid',
+      label: 'آبی ملایم',
+      lightTop: Color(0xFFD3DFEA),
+      lightBottom: Color(0xFFA5C5DB),
+      darkTop: Color(0xFF1D2D3C),
+      darkBottom: Color(0xFF111B26),
+    ),
+    WallpaperTintPreset(
+      id: 'green_solid',
+      label: 'سبز ملایم',
+      lightTop: Color(0xFFD2E3A9),
+      lightBottom: Color(0xFFA4D48E),
+      darkTop: Color(0xFF1F361F),
+      darkBottom: Color(0xFF131F15),
+    ),
+    WallpaperTintPreset(
+      id: 'violet_solid',
+      label: 'بنفش ملایم',
+      lightTop: Color(0xFFDAC2ED),
+      lightBottom: Color(0xFFD3A5E7),
+      darkTop: Color(0xFF3C2E43),
+      darkBottom: Color(0xFF291C2E),
+    ),
+  ];
+
+  static WallpaperTintPreset wallpaperTintById(String id) {
+    return wallpaperTints.firstWhere((e) => e.id == id, orElse: () => wallpaperTints.first);
+  }
 
   static const List<Color> senderColorsLight = [
     Color(0xFFCC3333),
@@ -281,14 +416,15 @@ class AppPalette {
 
   static WallpaperPreset wallpaperById(String id) {
     final mappedId = switch (id) {
-      'default' => 'topography',
-      'ocean' => 'cosmos',
-      'mint' => 'hexagons',
-      'sunset' => 'doodles',
-      'midnight' => 'none',
-      _ => id,
+      'none' || 'midnight' => 'none',
+      'tg-astronaut-cats' || 'tg-doodles' || 'doodles' || 'default' || 'topography' => 'tg-astronaut-cats',
+      'tg-cats' => 'tg-cats',
+      'tg-games' => 'tg-games',
+      'tg-magic' => 'tg-magic',
+      'tg-space' || 'cosmos' || 'tg-stars' => 'tg-space',
+      _ => 'tg-astronaut-cats',
     };
-    return wallpapers.firstWhere((e) => e.id == mappedId, orElse: () => wallpapers[7]);
+    return wallpapers.firstWhere((e) => e.id == mappedId, orElse: () => wallpapers[1]);
   }
 
   static Color mixHex(Color primary, Color neutral, double keepRatio) {

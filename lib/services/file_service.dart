@@ -364,7 +364,7 @@ class FileService {
     }
 
     onProgress?.call(45);
-    final streamed = await request.send();
+    final streamed = await api.client.send(request);
     final response = await http.Response.fromStream(streamed);
     final text = utf8.decode(response.bodyBytes);
 
@@ -405,7 +405,7 @@ class FileService {
     final fallbackUri = fallbackPath.startsWith('http')
         ? Uri.parse(fallbackPath)
         : api.buildUri(fallbackPath);
-    final res = await http.get(
+    final res = await api.client.get(
       fallbackUri,
       headers: api.buildHeaders(jsonContent: false),
     );
@@ -571,7 +571,7 @@ class FileService {
       contentType: mediaType,
     ));
 
-    final streamed = await request.send();
+    final streamed = await api.client.send(request);
     final response = await http.Response.fromStream(streamed);
     final text = utf8.decode(response.bodyBytes);
     if (response.statusCode < 200 || response.statusCode >= 300) {

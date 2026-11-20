@@ -7,6 +7,8 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
+import 'cookie_client.dart';
+
 class ApiException implements Exception {
   final int statusCode;
   final String message;
@@ -28,11 +30,44 @@ class ApiService {
   String _baseUrl = defaultBaseUrl;
   String? _token;
   String _deviceId = '';
-  final http.Client _client = http.Client();
+  final CookieHttpClient _client = CookieHttpClient();
+  Future<void>? _cookieWarmup;
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
   String get deviceId => _deviceId;
+  http.Client get client => _client;
+
+  String? cookieHeaderFor(Uri uri) => _client.cookieJar.headerFor(uri);
+
+  Future<void> ensureCookies({bool force = false}) async {
+    final uri = buildUri('/health');
+    if (!force && _client.cookieJar.headerFor(uri) != null) {
+      return;
+    }
+    if (_cookieWarmup != null) {
+      return _cookieWarmup;
+    }
+    final completer = Completer<void>();
+    _cookieWarmup = completer.future;
+    try {
+      if (force) {
+        _client.cookieJar.clear();
+      }
+      await _client
+          .get(
+            uri,
+            headers: buildHeaders(includeAuth: false, jsonContent: false),
+          )
+          .timeout(const Duration(seconds: 12));
+    } catch (_) {
+    } finally {
+      _cookieWarmup = null;
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    }
+  }
 
   String get wsBaseUrl {
     if (_baseUrl.startsWith('https://')) {

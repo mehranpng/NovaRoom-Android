@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/models.dart';
 import '../../services/api_service.dart';
+import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/chat_wallpaper_layer.dart';
@@ -92,42 +95,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     iconWidget: const TgSettingsChatIcon(size: 24, color: Colors.white),
                     iconBg: const Color(0xFFF09F1B),
                     iconBgBottom: const Color(0xFFE18A11),
-                    title: 'تم و شخصی‌سازی',
-                    subtitle: 'رنگ‌بندی، پس‌زمینه و ظاهر برنامه',
+                    title: 'تنظیمات گفتگو و ظاهر',
+                    subtitle: 'پس‌زمینه، تم‌ها، اندازه متن و حباب پیام',
                     onTap: () => _pushSubPage(const _ThemeSettingsPage()),
                   ),
-                  _tgDivider(nova),
-                  _tgRow(
-                    nova,
-                    iconWidget: const TgSettingsSoundsIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFFF45255),
-                    iconBgBottom: const Color(0xFFDF3955),
-                    title: 'اعلان‌ها',
-                    subtitle: 'صداها، پیام‌ها و هشدارهای بازی',
-                    onTap: () => _pushSubPage(const _NotificationsPage()),
-                  ),
-                  _tgDivider(nova),
                   _tgRow(
                     nova,
                     iconWidget: const TgSettingsPrivacyIcon(size: 24, color: Colors.white),
                     iconBg: const Color(0xFF55CA47),
                     iconBgBottom: const Color(0xFF27B434),
                     title: 'حریم خصوصی و امنیت',
-                    subtitle: 'تغییر رمز عبور و مدیریت حساب',
+                    subtitle: 'رمز عبور، کلمات بازیابی و نمایش پروفایل',
                     dotColor: hasDeletion ? const Color(0xFFEF4444) : null,
                     onTap: () => _pushSubPage(const _PrivacyPage()),
                   ),
-                  _tgDivider(nova),
+                  _tgRow(
+                    nova,
+                    iconWidget: const TgSettingsSoundsIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFFF45255),
+                    iconBgBottom: const Color(0xFFDF3955),
+                    title: 'اعلان‌ها و صداها',
+                    subtitle: 'پیام‌ها، شطرنج، صدا و اعلان هوشمند',
+                    onTap: () => _pushSubPage(const _NotificationsPage()),
+                  ),
                   _tgRow(
                     nova,
                     iconWidget: const TgSettingsDataIcon(size: 24, color: Colors.white),
                     iconBg: const Color(0xFF4F85F6),
                     iconBgBottom: const Color(0xFF3568E8),
                     title: 'داده‌ها و ذخیره‌سازی',
-                    subtitle: 'مدیریت حافظه پنهان و فایل‌ها',
+                    subtitle: 'حافظه پنهان و دانلود خودکار رسانه',
                     onTap: () => _pushSubPage(const _DataStoragePage()),
                   ),
-                  _tgDivider(nova),
                   _tgRow(
                     nova,
                     iconWidget: const TgSettingsDevicesIcon(size: 24, color: Colors.white),
@@ -194,6 +193,233 @@ Widget _tgIsland(NovaColors nova, {required List<Widget> children}) {
 
 Widget _tgDivider(NovaColors nova) {
   return Divider(height: 0.7, thickness: 0.7, indent: 60, color: nova.borderPrimary);
+}
+
+Widget _tgSectionHeader(NovaColors nova, String title, {String? trailing}) {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: nova.accent,
+          ),
+        ),
+        if (trailing != null && trailing.isNotEmpty)
+          Text(
+            trailing,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: nova.accent,
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+Widget _tgSectionFooter(NovaColors nova, String text) {
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 12.5,
+        height: 1.5,
+        color: nova.textSecondary,
+      ),
+    ),
+  );
+}
+
+Widget _tgHeroHeader(
+  NovaColors nova, {
+  required Widget badge,
+  required String subtitle,
+}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    child: Column(
+      children: [
+        badge,
+        const SizedBox(height: 12),
+        Text(
+          subtitle,
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.rtl,
+          style: TextStyle(
+            color: nova.textSecondary,
+            fontSize: 13,
+            height: 1.5,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+Widget _tgSwitchRow(
+  NovaColors nova, {
+  required String title,
+  String? subtitle,
+  required bool value,
+  required ValueChanged<bool>? onChanged,
+  IconData? icon,
+  Widget? iconWidget,
+  Color? iconBg,
+  Color? iconBgBottom,
+}) {
+  final enabled = onChanged != null;
+  return InkWell(
+    onTap: enabled ? () => onChanged(!value) : null,
+    splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+    highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
+    child: AnimatedOpacity(
+      duration: MotionCurves.fast,
+      opacity: enabled ? 1.0 : 0.45,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+        child: Row(
+          children: [
+            if (icon != null || iconWidget != null) ...[
+              SettingsIconBadge(
+                icon: icon,
+                backgroundColor: iconBg ?? nova.accent,
+                gradientBottomColor: iconBgBottom,
+                size: 28,
+                borderRadius: 10,
+                child: iconWidget,
+              ),
+              const SizedBox(width: 16),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: nova.textPrimary,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: nova.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Switch.adaptive(
+              value: value,
+              activeTrackColor: nova.accent,
+              onChanged: onChanged,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Future<bool> _showTgConfirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  Color? confirmColor,
+}) async {
+  final nova = AppPalette.of(context);
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Dialog(
+        backgroundColor: nova.bgSecondary,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(28),
+          side: BorderSide(color: nova.borderPrimary, width: 0.7),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  color: nova.textPrimary,
+                  fontSize: 17.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                style: TextStyle(
+                  color: nova.textSecondary,
+                  fontSize: 14,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  NovaTapButton(
+                    onPressed: () => Navigator.of(ctx).pop(false),
+                    borderRadius: BorderRadius.circular(999),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Text(
+                      'انصراف',
+                      style: TextStyle(
+                        color: nova.accent,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  NovaTapButton(
+                    onPressed: () => Navigator.of(ctx).pop(true),
+                    color: confirmColor ?? nova.accent,
+                    borderRadius: BorderRadius.circular(999),
+                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                    child: Text(
+                      confirmLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  return result == true;
 }
 
 Widget _tgRow(
@@ -310,409 +536,679 @@ class _SettingsSubScaffold extends StatelessWidget {
   }
 }
 
+class _ThemePresetSpec {
+  final String id;
+  final String label;
+  final AppThemeMode mode;
+  final bool ultraDark;
+  final String accentId;
+  final String tintId;
+
+  const _ThemePresetSpec({
+    required this.id,
+    required this.label,
+    required this.mode,
+    required this.ultraDark,
+    required this.accentId,
+    required this.tintId,
+  });
+}
+
 class _ThemeSettingsPage extends StatelessWidget {
   const _ThemeSettingsPage();
+
+  static const List<_ThemePresetSpec> _lightThemePresets = [
+    _ThemePresetSpec(
+      id: 'classic',
+      label: 'کلاسیک',
+      mode: AppThemeMode.light,
+      ultraDark: false,
+      accentId: 'blue',
+      tintId: 'telegram',
+    ),
+    _ThemePresetSpec(
+      id: 'day_ocean',
+      label: 'روز آبی',
+      mode: AppThemeMode.light,
+      ultraDark: false,
+      accentId: 'cyan',
+      tintId: 'ocean',
+    ),
+    _ThemePresetSpec(
+      id: 'spring',
+      label: 'بهاری',
+      mode: AppThemeMode.light,
+      ultraDark: false,
+      accentId: 'green',
+      tintId: 'amber',
+    ),
+    _ThemePresetSpec(
+      id: 'rose',
+      label: 'شکوفه',
+      mode: AppThemeMode.light,
+      ultraDark: false,
+      accentId: 'pink',
+      tintId: 'rose',
+    ),
+    _ThemePresetSpec(
+      id: 'sunset',
+      label: 'غروب گرم',
+      mode: AppThemeMode.light,
+      ultraDark: false,
+      accentId: 'orange',
+      tintId: 'sunset',
+    ),
+    _ThemePresetSpec(
+      id: 'aurora_day',
+      label: 'شفق',
+      mode: AppThemeMode.light,
+      ultraDark: false,
+      accentId: 'purple',
+      tintId: 'lavender',
+    ),
+  ];
+
+  static const List<_ThemePresetSpec> _darkThemePresets = [
+    _ThemePresetSpec(
+      id: 'night_slate',
+      label: 'تاریک شیک',
+      mode: AppThemeMode.dark,
+      ultraDark: false,
+      accentId: 'blue',
+      tintId: 'ocean',
+    ),
+    _ThemePresetSpec(
+      id: 'midnight',
+      label: 'نیمه‌شب',
+      mode: AppThemeMode.dark,
+      ultraDark: true,
+      accentId: 'purple',
+      tintId: 'theme',
+    ),
+    _ThemePresetSpec(
+      id: 'night_classic',
+      label: 'اقیانوس شب',
+      mode: AppThemeMode.dark,
+      ultraDark: false,
+      accentId: 'cyan',
+      tintId: 'telegram',
+    ),
+    _ThemePresetSpec(
+      id: 'emerald',
+      label: 'زمردی',
+      mode: AppThemeMode.dark,
+      ultraDark: false,
+      accentId: 'teal',
+      tintId: 'emerald',
+    ),
+    _ThemePresetSpec(
+      id: 'lavender',
+      label: 'شفق شب',
+      mode: AppThemeMode.dark,
+      ultraDark: true,
+      accentId: 'rose',
+      tintId: 'lavender',
+    ),
+    _ThemePresetSpec(
+      id: 'espresso',
+      label: 'اسپرسو',
+      mode: AppThemeMode.dark,
+      ultraDark: false,
+      accentId: 'amber',
+      tintId: 'sunset',
+    ),
+  ];
+
+  bool _isPresetActive(AppState state, _ThemePresetSpec preset, bool effectiveDark) {
+    final modeMatches = effectiveDark
+        ? (preset.mode == AppThemeMode.dark && state.ultraDarkMode == preset.ultraDark)
+        : (preset.mode == AppThemeMode.light);
+    return modeMatches &&
+        state.accentId == preset.accentId &&
+        state.wallpaperTintId == preset.tintId;
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final nova = AppPalette.of(context);
     final effectiveDark = Theme.of(context).brightness == Brightness.dark;
+    final wpLabel = AppPalette.wallpaperById(state.wallpaperId).label;
+    final tintLabel = AppPalette.wallpaperTintById(state.wallpaperTintId).label;
+    final visiblePresets = effectiveDark ? _darkThemePresets : _lightThemePresets;
 
     return _SettingsSubScaffold(
-      title: 'تم و شخصی‌سازی',
+      title: 'تنظیمات گفتگو و ظاهر',
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text(
-            'حالت نمایش',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
+        _tgSectionHeader(
+          nova,
+          'اندازه متن پیام‌ها',
+          trailing: toPersianDigits(state.messageFontSize.round()),
         ),
         _tgIsland(
           nova,
           children: [
-            _modeTile(nova, 'سیستم (خودکار)', Icons.brightness_auto_rounded, state.themeMode == AppThemeMode.system,
-                () => state.setThemeMode(AppThemeMode.system)),
-            _tgDivider(nova),
-            _modeTile(nova, 'حالت روشن', Icons.light_mode_rounded, state.themeMode == AppThemeMode.light,
-                () => state.setThemeMode(AppThemeMode.light)),
-            _tgDivider(nova),
-            _modeTile(nova, 'حالت تاریک', Icons.dark_mode_rounded, state.themeMode == AppThemeMode.dark,
-                () => state.setThemeMode(AppThemeMode.dark)),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text(
-            'افکت‌ها و روشنایی',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
-        ),
-        _tgIsland(
-          nova,
-          children: [
-            if (effectiveDark) ...[
-              SwitchListTile.adaptive(
-                title: Text('حالت فوق تاریک (Ultra Dark)', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
-                subtitle: Text('پس‌زمینه کاملاً مشکی AMOLED', style: TextStyle(color: nova.textSecondary, fontSize: 12)),
-                value: state.ultraDarkMode,
-                activeTrackColor: nova.accent,
-                onChanged: (v) => state.setUltraDarkMode(v),
-              ),
-              _tgDivider(nova),
-            ],
-            SwitchListTile.adaptive(
-              title: Text('افکت Blur', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
-              subtitle: Text('شفافیت شیشه‌ای نوارها', style: TextStyle(color: nova.textSecondary, fontSize: 12)),
-              value: state.blurEffect,
-              activeTrackColor: nova.accent,
-              onChanged: (v) => state.setBlurEffect(v),
-            ),
-            _tgDivider(nova),
-            SwitchListTile.adaptive(
-              title: Text('افکت‌ها و انیمیشن‌ها', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
-              subtitle: Text('انیمیشن صفحات و جلوه‌های بصری', style: TextStyle(color: nova.textSecondary, fontSize: 12)),
-              value: state.visualEffects,
-              activeTrackColor: nova.accent,
-              onChanged: (v) => state.setVisualEffects(v),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text(
-            'شدت رنگ اصلی',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: nova.bgSecondary,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: nova.borderPrimary, width: 0.7),
-          ),
-          child: Row(
-            children: [
-              _intensityPill(nova, 'کم', AccentIntensity.low, state.accentIntensity, state.setAccentIntensity),
-              _intensityPill(nova, 'متوسط', AccentIntensity.medium, state.accentIntensity, state.setAccentIntensity),
-              _intensityPill(nova, 'زیاد', AccentIntensity.high, state.accentIntensity, state.setAccentIntensity),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text(
-            'رنگ اصلی (۱۰ پالت)',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
-        ),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 3.1,
-          ),
-          itemCount: AppPalette.accents.length,
-          itemBuilder: (ctx, i) {
-            final preset = AppPalette.accents[i];
-            final selected = state.accentId == preset.id;
-            final c = AppPalette.resolveAccent(
-              accentId: preset.id,
-              isDark: nova.isDark,
-              intensity: state.accentIntensity,
-            );
-            return NovaTapButton(
-              onPressed: () => state.setAccentId(preset.id),
-              borderRadius: BorderRadius.circular(16),
-              color: nova.bgSecondary,
-              child: AnimatedContainer(
-                duration: MotionCurves.fast,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: selected ? c : nova.borderPrimary,
-                    width: selected ? 1.8 : 0.7,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+              child: Row(
+                children: [
+                  Text(
+                    'آ',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: nova.textSecondary,
+                    ),
                   ),
+                  Expanded(
+                    child: Slider(
+                      value: state.messageFontSize,
+                      min: 12,
+                      max: 22,
+                      divisions: 10,
+                      activeColor: nova.accent,
+                      onChanged: (v) => state.setMessageFontSize(v),
+                    ),
+                  ),
+                  Text(
+                    'آ',
+                    style: TextStyle(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w700,
+                      color: nova.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 14),
+              child: _ChatAppearancePreviewBox(
+                fontSize: state.messageFontSize,
+                bubbleRadius: state.messageBubbleRadius,
+                wallpaperId: state.wallpaperId,
+                wallpaperIntensity: state.wallpaperIntensity,
+                wallpaperScale: state.wallpaperScale,
+                wallpaperTintId: state.wallpaperTintId,
+                wallpaperBlur: state.wallpaperBlur,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'ظاهر و پس‌زمینه'),
+        _tgIsland(
+          nova,
+          children: [
+            _tgRow(
+              nova,
+              iconWidget: const TgWallpaperGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF4F85F6),
+              iconBgBottom: const Color(0xFF3568E8),
+              title: 'تغییر پس‌زمینه گفتگو',
+              subtitle: '$wpLabel، $tintLabel',
+              onTap: () {
+                Navigator.of(context).push(
+                  novaPageRoute(
+                    visualEffects: state.visualEffects,
+                    builder: (_) => const _WallpaperPickerPage(),
+                  ),
+                );
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: nova.bgTertiary,
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                      child: selected ? const Icon(Icons.check_rounded, color: Colors.white, size: 14) : null,
+                    _modeSegment(
+                      nova,
+                      label: 'خودکار',
+                      icon: Icons.brightness_auto_rounded,
+                      selected: state.themeMode == AppThemeMode.system,
+                      onTap: () => state.setThemeMode(AppThemeMode.system),
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        preset.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: nova.textPrimary,
-                          fontSize: 13,
-                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                        ),
-                      ),
+                    _modeSegment(
+                      nova,
+                      label: 'روشن',
+                      icon: Icons.light_mode_rounded,
+                      selected: state.themeMode == AppThemeMode.light,
+                      onTap: () => state.setThemeMode(AppThemeMode.light),
+                    ),
+                    _modeSegment(
+                      nova,
+                      label: 'تاریک',
+                      icon: Icons.dark_mode_rounded,
+                      selected: state.themeMode == AppThemeMode.dark,
+                      onTap: () => state.setThemeMode(AppThemeMode.dark),
                     ),
                   ],
                 ),
               ),
-            );
-          },
+            ),
+            if (effectiveDark)
+              _tgSwitchRow(
+                nova,
+                iconWidget: const TgMoonGlyphIcon(size: 18, color: Colors.white),
+                iconBg: const Color(0xFF334155),
+                iconBgBottom: const Color(0xFF0F172A),
+                title: 'حالت فوق تاریک',
+                subtitle: 'پس‌زمینه کاملاً مشکی',
+                value: state.ultraDarkMode,
+                onChanged: (v) => state.setUltraDarkMode(v),
+              ),
+          ],
         ),
         const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text(
-            'اندازه متن پیام‌ها (${toPersianDigits(state.messageFontSize.round())})',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: nova.bgSecondary,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: nova.borderPrimary, width: 0.7),
-          ),
-          child: Column(
-            children: [
-              Slider(
-                value: state.messageFontSize,
-                min: 12,
-                max: 20,
-                divisions: 8,
-                activeColor: nova.accent,
-                onChanged: (v) => state.setMessageFontSize(v),
-              ),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: List.generate(9, (i) {
-                  final sz = 12 + i;
-                  final active = state.messageFontSize.round() == sz;
+        _tgSectionHeader(nova, effectiveDark ? 'تم‌های تاریک' : 'تم‌های روشن'),
+        _tgIsland(
+          nova,
+          children: [
+            SizedBox(
+              height: 146,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+                itemCount: visiblePresets.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (ctx, i) {
+                  final preset = visiblePresets[i];
+                  final selected = _isPresetActive(state, preset, effectiveDark);
+                  final isPresetDark = preset.mode == AppThemeMode.dark;
+                  final previewNova = AppPalette.buildNovaColors(
+                    isDark: isPresetDark,
+                    accentId: preset.accentId,
+                    accentIntensity: state.accentIntensity,
+                    ultraDark: preset.ultraDark,
+                    blurEffect: state.blurEffect,
+                    visualEffects: state.visualEffects,
+                  );
+                  final tint = AppPalette.wallpaperTintById(preset.tintId);
+                  final bgTop = isPresetDark ? tint.darkTop : tint.lightTop;
+                  final bgBottom = isPresetDark ? tint.darkBottom : tint.lightBottom;
+
                   return NovaTapButton(
-                    onPressed: () => state.setMessageFontSize(sz.toDouble()),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    borderRadius: BorderRadius.circular(999),
-                    color: active ? nova.accent : nova.bgTertiary,
-                    child: Text(
-                      toPersianDigits(sz),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: active ? Colors.white : nova.textPrimary,
+                    onPressed: () => state.applyThemePreset(
+                      mode: state.themeMode == AppThemeMode.system ? AppThemeMode.system : preset.mode,
+                      ultraDark: preset.ultraDark,
+                      accent: preset.accentId,
+                      tint: preset.tintId,
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    child: AnimatedContainer(
+                      duration: MotionCurves.fast,
+                      width: 86,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: selected ? previewNova.accent : nova.borderSecondary,
+                          width: selected ? 2.2 : 0.8,
+                        ),
+                        gradient: tint.id == 'theme'
+                            ? null
+                            : LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [bgTop, bgBottom],
+                              ),
+                        color: tint.id == 'theme' ? previewNova.bgPrimary : null,
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Container(
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  color: previewNova.accent,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: selected
+                                    ? const Icon(Icons.check_rounded, size: 10, color: Colors.white)
+                                    : null,
+                              ),
+                              Container(
+                                width: 28,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: previewNova.textPrimary.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const Spacer(),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Container(
+                              width: 48,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: previewNova.incomingBubble,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Container(
+                              width: 52,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: previewNova.accent,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            decoration: BoxDecoration(
+                              color: previewNova.bgSecondary.withValues(alpha: 0.88),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              preset.label,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                color: previewNova.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   );
-                }),
+                },
               ),
-              const SizedBox(height: 14),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(18),
-                child: SizedBox(
-                  height: 150,
-                  child: Stack(
-                    children: [
-                      ChatWallpaperLayer(
-                        patternId: state.wallpaperId,
-                        intensity: state.wallpaperIntensity,
-                        scale: state.wallpaperScale,
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: nova.incomingBubble,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  'سلام! حال شما چطوره؟',
-                                  style: TextStyle(
-                                    color: nova.textPrimary,
-                                    fontSize: state.messageFontSize,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: nova.accent,
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                child: Text(
-                                  'عالی! ظاهر جدید فوق‌العاده شده ✨',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: state.messageFontSize,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+              child: SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: AppPalette.accents.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (ctx, i) {
+                    final preset = AppPalette.accents[i];
+                    final selected = state.accentId == preset.id;
+                    final c = AppPalette.resolveAccent(
+                      accentId: preset.id,
+                      isDark: nova.isDark,
+                      intensity: state.accentIntensity,
+                    );
+                    return GestureDetector(
+                      onTap: () => state.setAccentId(preset.id),
+                      child: AnimatedContainer(
+                        duration: MotionCurves.fast,
+                        width: 40,
+                        height: 40,
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: selected ? c : Colors.transparent,
+                            width: 2.2,
+                          ),
+                        ),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                          ),
+                          child: selected
+                              ? const Icon(Icons.check_rounded, color: Colors.white, size: 17)
+                              : null,
                         ),
                       ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text(
-            'الگوی پس‌زمینه گفتگو',
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: nova.bgSecondary,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: nova.borderPrimary, width: 0.7),
-          ),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('شدت طرح', style: TextStyle(fontSize: 12.5, color: nova.textSecondary)),
-                  Text(
-                    '${toPersianDigits(state.wallpaperIntensity.round())}%',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: nova.accent),
-                  ),
-                ],
-              ),
-              Slider(
-                value: state.wallpaperIntensity,
-                min: 0,
-                max: 100,
-                divisions: 20,
-                activeColor: nova.accent,
-                onChanged: (v) => state.setWallpaperIntensity(v),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('مقیاس طرح', style: TextStyle(fontSize: 12.5, color: nova.textSecondary)),
-                  Text(
-                    '${toPersianDigits(state.wallpaperScale.round())}%',
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: nova.accent),
-                  ),
-                ],
-              ),
-              Slider(
-                value: state.wallpaperScale,
-                min: 50,
-                max: 200,
-                divisions: 30,
-                activeColor: nova.accent,
-                onChanged: (v) => state.setWallpaperScale(v),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 1.8,
-          ),
-          itemCount: AppPalette.wallpapers.length,
-          itemBuilder: (ctx, i) {
-            final wp = AppPalette.wallpapers[i];
-            final selected = AppPalette.wallpaperById(state.wallpaperId).id == wp.id;
-            return NovaTapButton(
-              onPressed: () => state.setWallpaperId(wp.id),
-              borderRadius: BorderRadius.circular(18),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: Container(
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: selected ? nova.accent : nova.borderSecondary,
-                    width: selected ? 2.2 : 0.7,
-                  ),
+                  color: nova.bgTertiary,
+                  borderRadius: BorderRadius.circular(999),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  fit: StackFit.expand,
+                child: Row(
                   children: [
-                    ChatWallpaperLayer(
-                      patternId: wp.id,
-                      intensity: 65,
-                      scale: 70,
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                        color: nova.bgSecondary.withValues(alpha: 0.82),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                wp.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: nova.textPrimary,
-                                ),
-                              ),
-                            ),
-                            if (selected)
-                              Icon(Icons.check_circle_rounded, size: 16, color: nova.accent),
-                          ],
-                        ),
-                      ),
-                    ),
+                    _intensityPill(nova, 'کم', AccentIntensity.low, state.accentIntensity, state.setAccentIntensity),
+                    _intensityPill(nova, 'متوسط', AccentIntensity.medium, state.accentIntensity, state.setAccentIntensity),
+                    _intensityPill(nova, 'زیاد', AccentIntensity.high, state.accentIntensity, state.setAccentIntensity),
                   ],
                 ),
               ),
-            );
-          },
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(
+          nova,
+          'انحنای گوشه پیام‌ها',
+          trailing: toPersianDigits(state.messageBubbleRadius.round()),
+        ),
+        _tgIsland(
+          nova,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: Row(
+                children: [
+                  Text('تیز', style: TextStyle(fontSize: 12, color: nova.textSecondary)),
+                  Expanded(
+                    child: Slider(
+                      value: state.messageBubbleRadius,
+                      min: 6,
+                      max: 22,
+                      divisions: 16,
+                      activeColor: nova.accent,
+                      onChanged: (v) => state.setMessageBubbleRadius(v),
+                    ),
+                  ),
+                  Text('گرد', style: TextStyle(fontSize: 12, color: nova.textSecondary)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'نمای فهرست گفتگوها'),
+        _tgIsland(
+          nova,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _chatListModeCard(
+                      nova,
+                      title: 'دو خطی',
+                      threeLines: false,
+                      selected: !state.chatListThreeLines,
+                      onTap: () => state.setChatListThreeLines(false),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _chatListModeCard(
+                      nova,
+                      title: 'سه خطی',
+                      threeLines: true,
+                      selected: state.chatListThreeLines,
+                      onTap: () => state.setChatListThreeLines(true),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'رفتار گفتگو'),
+        _tgIsland(
+          nova,
+          children: [
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgEnterGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF55CA47),
+              iconBgBottom: const Color(0xFF27B434),
+              title: 'ارسال پیام با کلید Enter',
+              subtitle: 'ارسال مستقیم هنگام زدن Enter در صفحه‌کلید',
+              value: state.sendByEnter,
+              onChanged: (v) => state.setSendByEnter(v),
+            ),
+          ],
         ),
       ],
     );
   }
 
-  Widget _modeTile(NovaColors nova, String label, IconData icon, bool selected, VoidCallback onTap) {
-    return ListTile(
-      leading: Icon(icon, color: selected ? nova.accent : nova.textSecondary),
-      title: Text(label, style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
-      trailing: selected ? Icon(Icons.check_rounded, color: nova.accent) : null,
-      onTap: onTap,
+  Widget _modeSegment(
+    NovaColors nova, {
+    required String label,
+    required IconData icon,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: NovaTapButton(
+        onPressed: onTap,
+        borderRadius: BorderRadius.circular(999),
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        color: selected ? nova.bgSecondary : Colors.transparent,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: 16, color: selected ? nova.accent : nova.textSecondary),
+            const SizedBox(width: 5),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? nova.accent : nova.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _chatListModeCard(
+    NovaColors nova, {
+    required String title,
+    required bool threeLines,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return NovaTapButton(
+      onPressed: onTap,
+      borderRadius: BorderRadius.circular(18),
+      color: nova.bgTertiary,
+      child: AnimatedContainer(
+        duration: MotionCurves.fast,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? nova.accent : nova.borderPrimary,
+            width: selected ? 2 : 0.8,
+          ),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: nova.accentSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(child: TgMainTabsUserIcon(size: 16, color: nova.accent)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 54,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: nova.textPrimary.withValues(alpha: 0.7),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Container(
+                        width: double.infinity,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: nova.textSecondary.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      if (threeLines) ...[
+                        const SizedBox(height: 4),
+                        Container(
+                          width: 44,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: nova.textSecondary.withValues(alpha: 0.35),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (selected) ...[
+                  Icon(Icons.check_circle_rounded, size: 15, color: nova.accent),
+                  const SizedBox(width: 4),
+                ],
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? nova.accent : nova.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -727,17 +1223,546 @@ class _ThemeSettingsPage extends StatelessWidget {
     return Expanded(
       child: NovaTapButton(
         onPressed: () => onSelect(val),
-        borderRadius: BorderRadius.circular(13),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        color: active ? nova.accentSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(999),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        color: active ? nova.bgSecondary : Colors.transparent,
         child: Center(
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12.5,
               fontWeight: active ? FontWeight.w700 : FontWeight.w500,
               color: active ? nova.accent : nova.textSecondary,
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChatAppearancePreviewBox extends StatelessWidget {
+  final double fontSize;
+  final double bubbleRadius;
+  final String wallpaperId;
+  final double wallpaperIntensity;
+  final double wallpaperScale;
+  final String wallpaperTintId;
+  final bool wallpaperBlur;
+  final double minHeight;
+
+  const _ChatAppearancePreviewBox({
+    required this.fontSize,
+    required this.bubbleRadius,
+    required this.wallpaperId,
+    required this.wallpaperIntensity,
+    required this.wallpaperScale,
+    required this.wallpaperTintId,
+    required this.wallpaperBlur,
+    this.minHeight = 188,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    final innerR = bubbleRadius < 10 ? bubbleRadius * 0.6 : 6.0;
+    final tailR = bubbleRadius < 8 ? bubbleRadius * 0.5 : 4.0;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: minHeight),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ChatWallpaperLayer(
+                patternId: wallpaperId,
+                intensity: wallpaperIntensity,
+                scale: wallpaperScale,
+                tintId: wallpaperTintId,
+                blur: wallpaperBlur,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: nova.isDark ? 0.52 : 0.36),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Text(
+                      'امروز',
+                      style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
+                      decoration: BoxDecoration(
+                        color: nova.incomingBubble,
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(bubbleRadius),
+                          topRight: Radius.circular(bubbleRadius),
+                          bottomLeft: Radius.circular(bubbleRadius),
+                          bottomRight: Radius.circular(tailR),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: nova.bgTertiary,
+                              borderRadius: BorderRadius.circular(math.min(10, innerR + 4)),
+                              border: Border(
+                                right: BorderSide(color: nova.accent, width: 2.5),
+                              ),
+                            ),
+                            child: Text(
+                              'ظاهر جدید چطور شد؟',
+                              style: TextStyle(fontSize: math.max(11, fontSize - 3), color: nova.textSecondary),
+                            ),
+                          ),
+                          Text(
+                            'خیلی نرم و زیبا شده!',
+                            style: TextStyle(
+                              color: nova.textPrimary,
+                              fontSize: fontSize,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Container(
+                      constraints: const BoxConstraints(maxWidth: 260),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
+                      decoration: BoxDecoration(
+                        color: nova.accent,
+                        borderRadius: BorderRadius.only(
+                          topLeft: Radius.circular(bubbleRadius),
+                          topRight: Radius.circular(bubbleRadius),
+                          bottomLeft: Radius.circular(tailR),
+                          bottomRight: Radius.circular(bubbleRadius),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'مبارکت باشه ✨',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: fontSize,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            '۱۹:۴۲',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.78),
+                              fontSize: 10.5,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          const Icon(Icons.done_all_rounded, size: 14, color: Colors.white),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WallpaperPickerPage extends StatelessWidget {
+  const _WallpaperPickerPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final nova = AppPalette.of(context);
+
+    return _SettingsSubScaffold(
+      title: 'پس‌زمینه گفتگو',
+      children: [
+        _ChatAppearancePreviewBox(
+          fontSize: state.messageFontSize,
+          bubbleRadius: state.messageBubbleRadius,
+          wallpaperId: state.wallpaperId,
+          wallpaperIntensity: state.wallpaperIntensity,
+          wallpaperScale: state.wallpaperScale,
+          wallpaperTintId: state.wallpaperTintId,
+          wallpaperBlur: state.wallpaperBlur,
+          minHeight: 210,
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'رنگ پس‌زمینه'),
+        _tgIsland(
+          nova,
+          children: [
+            SizedBox(
+              height: 68,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                itemCount: AppPalette.wallpaperTints.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (ctx, i) {
+                  final tint = AppPalette.wallpaperTints[i];
+                  final selected = state.wallpaperTintId == tint.id;
+                  final colors = nova.isDark ? tint.darkColors : tint.lightColors;
+                  final c1 = nova.isDark ? tint.darkTop : tint.lightTop;
+                  final c2 = nova.isDark ? tint.darkBottom : tint.lightBottom;
+
+                  return _TgColorSwatch(
+                    selected: selected,
+                    isThemeDefault: tint.id == 'theme',
+                    gradientColors: colors.length >= 4 ? colors : [c1, c2],
+                    onTap: () => state.setWallpaperTintId(tint.id),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(
+          nova,
+          'شفافیت الگو',
+          trailing: '${toPersianDigits(state.wallpaperIntensity.round())}٪',
+        ),
+        _tgIsland(
+          nova,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Row(
+                children: [
+                  Text('کم', style: TextStyle(fontSize: 12, color: nova.textSecondary)),
+                  Expanded(
+                    child: Slider(
+                      value: state.wallpaperIntensity,
+                      min: 0,
+                      max: 100,
+                      divisions: 20,
+                      activeColor: nova.accent,
+                      onChanged: (v) => state.setWallpaperIntensity(v),
+                    ),
+                  ),
+                  Text('زیاد', style: TextStyle(fontSize: 12, color: nova.textSecondary)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'الگوی پس‌زمینه'),
+        GridView.builder(
+          shrinkWrap: true,
+          clipBehavior: Clip.none,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 0.72,
+          ),
+          itemCount: AppPalette.wallpapers.length,
+          itemBuilder: (ctx, i) {
+            final wp = AppPalette.wallpapers[i];
+            final selected = AppPalette.wallpaperById(state.wallpaperId).id == wp.id;
+            return _TgPatternCard(
+              patternId: wp.id,
+              intensity: math.max(30.0, state.wallpaperIntensity),
+              tintId: state.wallpaperTintId,
+              selected: selected,
+              onTap: () => state.setWallpaperId(wp.id),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _TgPatternCard extends StatefulWidget {
+  final String patternId;
+  final double intensity;
+  final String tintId;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _TgPatternCard({
+    required this.patternId,
+    required this.intensity,
+    required this.tintId,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  State<_TgPatternCard> createState() => _TgPatternCardState();
+}
+
+class _TgPatternCardState extends State<_TgPatternCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _pressCtrl;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 90),
+      reverseDuration: const Duration(milliseconds: 220),
+    );
+    _scale = Tween<double>(begin: 1.0, end: 1.04).animate(
+      CurvedAnimation(
+        parent: _pressCtrl,
+        curve: Curves.easeOutCubic,
+        reverseCurve: MotionCurves.easeOutBack,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pressCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    const animDur = Duration(milliseconds: 220);
+
+    return ScaleTransition(
+      scale: _scale,
+      child: AnimatedContainer(
+        duration: animDur,
+        curve: MotionCurves.standard,
+        foregroundDecoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: widget.selected ? nova.accent : nova.borderSecondary,
+            width: widget.selected ? 2.5 : 0.8,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ChatWallpaperLayer(
+                patternId: widget.patternId,
+                intensity: widget.intensity,
+                scale: 72,
+                tintId: widget.tintId,
+              ),
+              if (widget.patternId == 'none')
+                AnimatedOpacity(
+                  duration: animDur,
+                  curve: MotionCurves.standard,
+                  opacity: widget.selected ? 0.0 : 1.0,
+                  child: Center(
+                    child: Icon(
+                      Icons.block_rounded,
+                      size: 26,
+                      color: nova.textTertiary.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ),
+              AnimatedOpacity(
+                duration: animDur,
+                curve: MotionCurves.standard,
+                opacity: widget.selected ? 1.0 : 0.0,
+                child: Container(
+                  color: Colors.black.withValues(alpha: 0.24),
+                  alignment: Alignment.center,
+                  child: AnimatedScale(
+                    duration: animDur,
+                    curve: widget.selected ? MotionCurves.easeOutBack : MotionCurves.standard,
+                    scale: widget.selected ? 1.0 : 0.45,
+                    child: Container(
+                      width: 34,
+                      height: 34,
+                      decoration: BoxDecoration(
+                        color: nova.accent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.check_rounded, size: 20, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  splashColor: Colors.white.withValues(alpha: 0.22),
+                  highlightColor: Colors.white.withValues(alpha: 0.10),
+                  onHighlightChanged: (pressed) {
+                    if (pressed) {
+                      _pressCtrl.forward();
+                    } else {
+                      _pressCtrl.reverse();
+                    }
+                  },
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.onTap();
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TgColorSwatch extends StatefulWidget {
+  final bool selected;
+  final bool isThemeDefault;
+  final List<Color> gradientColors;
+  final VoidCallback onTap;
+
+  const _TgColorSwatch({
+    required this.selected,
+    required this.isThemeDefault,
+    required this.gradientColors,
+    required this.onTap,
+  });
+
+  @override
+  State<_TgColorSwatch> createState() => _TgColorSwatchState();
+}
+
+class _TgColorSwatchState extends State<_TgColorSwatch> with SingleTickerProviderStateMixin {
+  late final AnimationController _pressCtrl;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 90),
+      reverseDuration: const Duration(milliseconds: 220),
+    );
+    _scale = Tween<double>(begin: 1.0, end: 1.08).animate(
+      CurvedAnimation(
+        parent: _pressCtrl,
+        curve: Curves.easeOutCubic,
+        reverseCurve: MotionCurves.easeOutBack,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pressCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    const animDur = Duration(milliseconds: 220);
+
+    return ScaleTransition(
+      scale: _scale,
+      child: AnimatedContainer(
+        duration: animDur,
+        curve: MotionCurves.standard,
+        width: 44,
+        height: 44,
+        foregroundDecoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: widget.selected ? nova.accent : nova.borderSecondary,
+            width: widget.selected ? 2.4 : 1.0,
+          ),
+        ),
+        child: ClipOval(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: widget.isThemeDefault
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: widget.gradientColors,
+                        ),
+                  color: widget.isThemeDefault ? nova.bgPrimary : null,
+                ),
+              ),
+              AnimatedOpacity(
+                duration: animDur,
+                curve: MotionCurves.standard,
+                opacity: widget.selected ? 1.0 : 0.0,
+                child: AnimatedScale(
+                  duration: animDur,
+                  curve: widget.selected ? MotionCurves.easeOutBack : MotionCurves.standard,
+                  scale: widget.selected ? 1.0 : 0.45,
+                  child: Center(
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 19,
+                      color: nova.isDark ? Colors.white : nova.accent,
+                    ),
+                  ),
+                ),
+              ),
+              Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  splashColor: Colors.white.withValues(alpha: 0.24),
+                  highlightColor: Colors.white.withValues(alpha: 0.12),
+                  onHighlightChanged: (pressed) {
+                    if (pressed) {
+                      _pressCtrl.forward();
+                    } else {
+                      _pressCtrl.reverse();
+                    }
+                  },
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    widget.onTap();
+                  },
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -752,57 +1777,91 @@ class _NotificationsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final nova = AppPalette.of(context);
+    final anyEnabled = state.notifyMessages || state.notifyChess || state.notifyChessOnline;
 
     return _SettingsSubScaffold(
-      title: 'اعلان‌ها',
+      title: 'اعلان‌ها و صداها',
       children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: AppPalette.success(context).withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: AppPalette.success(context).withValues(alpha: 0.3)),
+        _tgHeroHeader(
+          nova,
+          badge: const SettingsIconBadge(
+            backgroundColor: Color(0xFFF45255),
+            gradientBottomColor: Color(0xFFDF3955),
+            size: 62,
+            borderRadius: 999,
+            child: TgSettingsSoundsIcon(size: 40, color: Colors.white),
           ),
-          child: Row(
-            children: [
-              Icon(Icons.notifications_active_rounded, color: AppPalette.success(context)),
-              const SizedBox(width: 10),
-              Text(
-                'اعلان‌ها فعال هستند',
-                style: TextStyle(
-                  color: AppPalette.success(context),
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ],
-          ),
+          subtitle: anyEnabled
+              ? 'اعلان‌های نواروم برای پیام‌ها و بازی‌ها فعال هستند'
+              : 'تمام اعلان‌ها غیرفعال هستند',
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 8),
+        _tgSectionHeader(nova, 'اعلان‌های گفتگو و بازی'),
         _tgIsland(
           nova,
           children: [
-            SwitchListTile.adaptive(
-              title: Text('اعلان پیام‌ها', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgSettingsChatIcon(size: 20, color: Colors.white),
+              iconBg: const Color(0xFF4F85F6),
+              iconBgBottom: const Color(0xFF3568E8),
+              title: 'اعلان پیام‌ها',
+              subtitle: 'دریافت اعلان پیام‌های جدید در گفتگوها',
               value: state.notifyMessages,
-              activeTrackColor: nova.accent,
               onChanged: (v) => state.updateNotificationSettings(enabled: v),
             ),
-            _tgDivider(nova),
-            SwitchListTile.adaptive(
-              title: Text('اعلان شطرنج', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgMainTabsChessIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFFF09F1B),
+              iconBgBottom: const Color(0xFFE18A11),
+              title: 'اعلان شطرنج',
+              subtitle: 'دریافت اعلان شروع بازی و هشدار تایمر شطرنج',
               value: state.notifyChess,
-              activeTrackColor: nova.accent,
               onChanged: (v) => state.updateNotificationSettings(chess: v),
             ),
-            _tgDivider(nova),
-            SwitchListTile.adaptive(
-              title: Text('اعلان شطرنج آنلاین', style: TextStyle(color: nova.textPrimary, fontSize: 14.5)),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgGlobeGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF55CA47),
+              iconBgBottom: const Color(0xFF27B434),
+              title: 'اعلان شطرنج آنلاین',
+              subtitle: 'اطلاع‌رسانی وقتی بازیکنی در شطرنج آنلاین منتظر حریف است',
               value: state.notifyChessOnline,
-              activeTrackColor: nova.accent,
               onChanged: (v) => state.updateNotificationSettings(chessOnline: v),
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'صدا و هوشمندی'),
+        _tgIsland(
+          nova,
+          children: [
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgSoundGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF32C0CE),
+              iconBgBottom: const Color(0xFF1D9CC6),
+              title: 'صدای اعلان',
+              subtitle: 'پخش صدا داخل برنامه هنگام دریافت اعلان',
+              value: state.notifySound,
+              onChanged: anyEnabled ? (v) => state.updateNotificationSettings(sound: v) : null,
+            ),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgSparkleGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF8B5CF6),
+              iconBgBottom: const Color(0xFF7C3AED),
+              title: 'اعلان هوشمند',
+              subtitle: 'کاهش صدای اعلان در پیام‌های پشت‌سرهم از یک گفتگو',
+              value: state.notifySmart,
+              onChanged: state.notifyMessages ? (v) => state.updateNotificationSettings(smart: v) : null,
+            ),
+          ],
+        ),
+        _tgSectionFooter(
+          nova,
+          'تنظیمات بی‌صدا کردن هر گفتگو به صورت جداگانه در صفحه پروفایل همان گفتگو قابل تغییر است.',
         ),
       ],
     );
@@ -821,10 +1880,22 @@ class _PrivacyPageState extends State<_PrivacyPage> {
   bool _busy = false;
   String _error = '';
 
+  List<String>? _recoveryWords;
+  bool _recoveryLoading = false;
+  bool _recoveryConfirmed = false;
+  bool _wordsHidden = true;
+  String _recoveryError = '';
+
   final _curPassCtrl = TextEditingController();
   final _newPassCtrl = TextEditingController();
   final _confirmPassCtrl = TextEditingController();
   final _delPassCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadE2eeStatus());
+  }
 
   @override
   void dispose() {
@@ -835,14 +1906,206 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     super.dispose();
   }
 
+  Future<void> _loadE2eeStatus() async {
+    final state = AppScope.read(context);
+    try {
+      final res = await state.api.get('/e2ee/me');
+      if (mounted && res is Map) {
+        setState(() {
+          _recoveryConfirmed = res['recoveryConfirmed'] == true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _openRecoveryView() async {
+    final state = AppScope.read(context);
+    setState(() {
+      _subView = 'recovery';
+      _wordsHidden = true;
+      _recoveryLoading = true;
+      _recoveryError = '';
+      _error = '';
+    });
+    try {
+      final res = await state.api.get('/e2ee/me');
+      if (!mounted) return;
+      if (res is Map) {
+        _recoveryConfirmed = res['recoveryConfirmed'] == true;
+        final encPhrase = res['encryptedRecoveryPhrase']?.toString();
+        final words = await state.e2ee.decryptRecoveryPhraseWithPrivateKey(
+          encPhrase,
+          userChatId: state.currentUser?.chatId,
+        );
+        if (!mounted) return;
+        if (words != null) {
+          setState(() => _recoveryWords = words);
+        } else {
+          setState(() => _recoveryError = 'دریافت کلمات بازیابی از کلید این دستگاه ممکن نشد.');
+        }
+      } else {
+        setState(() => _recoveryError = 'اطلاعات بازیابی یافت نشد.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _recoveryError = 'خطا در بارگذاری کلمات بازیابی.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _recoveryLoading = false);
+      }
+    }
+  }
+
+  Future<void> _showVerifyRecoveryDialog() async {
+    final words = _recoveryWords;
+    if (words == null || words.length != 12) return;
+    final pool = List<int>.generate(12, (i) => i)..shuffle(math.Random());
+    final indices = pool.take(3).toList()..sort();
+    final ctrls = List.generate(3, (_) => TextEditingController());
+    var invalid = <int>{};
+    var submitting = false;
+
+    final nova = AppPalette.of(context);
+    final state = AppScope.read(context);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: Dialog(
+            backgroundColor: nova.bgSecondary,
+            surfaceTintColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+              side: BorderSide(color: nova.borderPrimary, width: 0.7),
+            ),
+            insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'تایید ذخیره کلمات بازیابی',
+                    style: TextStyle(color: nova.textPrimary, fontSize: 17, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'برای اطمینان از ذخیره صحیح، کلمه شماره ${toPersianDigits(indices[0] + 1)}، ${toPersianDigits(indices[1] + 1)} و ${toPersianDigits(indices[2] + 1)} را وارد کنید:',
+                    style: TextStyle(color: nova.textSecondary, fontSize: 13.5, height: 1.5),
+                  ),
+                  const SizedBox(height: 14),
+                  for (var i = 0; i < 3; i++) ...[
+                    TextField(
+                      controller: ctrls[i],
+                      textDirection: TextDirection.ltr,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onChanged: (_) {
+                        if (invalid.contains(i)) {
+                          setDialogState(() => invalid.remove(i));
+                        }
+                      },
+                      decoration: InputDecoration(
+                        prefixText: '${toPersianDigits(indices[i] + 1)}. ',
+                        prefixStyle: TextStyle(color: nova.accent, fontWeight: FontWeight.w700),
+                        hintText: '...',
+                        filled: true,
+                        fillColor: nova.inputBg,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                            color: invalid.contains(i) ? AppPalette.danger(ctx) : Colors.transparent,
+                            width: 1.4,
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(16),
+                          borderSide: BorderSide(
+                            color: invalid.contains(i) ? AppPalette.danger(ctx) : nova.accent,
+                            width: 1.4,
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (i < 2) const SizedBox(height: 10),
+                  ],
+                  const SizedBox(height: 18),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      NovaTapButton(
+                        onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: Text('انصراف', style: TextStyle(color: nova.accent, fontWeight: FontWeight.w700)),
+                      ),
+                      const SizedBox(width: 8),
+                      NovaTapButton(
+                        onPressed: submitting
+                            ? null
+                            : () async {
+                                final bad = <int>{};
+                                for (var i = 0; i < 3; i++) {
+                                  if (ctrls[i].text.trim().toLowerCase() != words[indices[i]].trim().toLowerCase()) {
+                                    bad.add(i);
+                                  }
+                                }
+                                if (bad.isNotEmpty) {
+                                  setDialogState(() => invalid = bad);
+                                  return;
+                                }
+                                setDialogState(() => submitting = true);
+                                try {
+                                  await state.api.post('/e2ee/me/recovery/confirm');
+                                  if (mounted) {
+                                    setState(() => _recoveryConfirmed = true);
+                                  }
+                                  if (ctx.mounted) Navigator.of(ctx).pop();
+                                  state.showToast('ذخیره کلمات بازیابی تایید شد', type: 'success');
+                                } catch (_) {
+                                  setDialogState(() => submitting = false);
+                                  state.showToast('ثبت تاییدیه ممکن نشد', type: 'error');
+                                }
+                              },
+                        color: nova.accent,
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                        child: submitting
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Text('تایید و ثبت', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    for (final c in ctrls) {
+      c.dispose();
+    }
+  }
+
   String _visLabel(String? v) {
     switch (v) {
       case 'friends':
-        return 'نمایش دوستان';
+        return 'دوستان';
       case 'none':
-        return 'بسته';
+      case 'nobody':
+        return 'هیچ‌کس';
       default:
-        return 'نمایش همه';
+        return 'همه';
     }
   }
 
@@ -859,33 +2122,75 @@ class _PrivacyPageState extends State<_PrivacyPage> {
 
   void _pickVisibility(String title, String field, String? current) {
     final nova = AppPalette.of(context);
+    final normalizedCurrent = current == 'none' ? 'nobody' : (current ?? 'everyone');
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: nova.bgSecondary,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, style: TextStyle(color: nova.textPrimary, fontSize: 16, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              for (final opt in [
-                ('everyone', 'نمایش همه'),
-                ('friends', 'نمایش دوستان'),
-                ('none', 'بسته'),
-              ])
-                ListTile(
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  title: Text(opt.$2),
-                  trailing: (current ?? 'everyone') == opt.$1 ? Icon(Icons.check_rounded, color: nova.accent) : null,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _setVisibility(field, opt.$1);
-                  },
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Text(
+                    'چه کسانی بتوانند $title شما را ببینند؟',
+                    style: TextStyle(color: nova.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
                 ),
-            ],
+                const SizedBox(height: 10),
+                _tgIsland(
+                  nova,
+                  children: [
+                    for (final opt in [
+                      ('everyone', 'همه', 'برای تمام کاربران نواروم نمایش داده می‌شود'),
+                      ('friends', 'دوستان', 'فقط کاربرانی که گفتگوی دوطرفه داشته‌اید'),
+                      ('nobody', 'هیچ‌کس', 'برای هیچ کاربری نمایش داده نمی‌شود'),
+                    ])
+                      InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _setVisibility(field, opt.$1);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      opt.$2,
+                                      style: TextStyle(
+                                        color: nova.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: normalizedCurrent == opt.$1 ? FontWeight.w700 : FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opt.$3,
+                                      style: TextStyle(color: nova.textSecondary, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (normalizedCurrent == opt.$1)
+                                Icon(Icons.check_rounded, color: nova.accent, size: 22),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -984,7 +2289,7 @@ class _PrivacyPageState extends State<_PrivacyPage> {
       fillColor: nova.inputBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(9999),
+        borderRadius: BorderRadius.circular(18),
         borderSide: BorderSide.none,
       ),
     );
@@ -996,10 +2301,210 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     final nova = AppPalette.of(context);
     final user = state.currentUser;
 
+    if (_subView == 'recovery') {
+      return _SettingsSubScaffold(
+        title: 'عبارت بازیابی ۱۲ کلمه‌ای',
+        children: [
+          _tgHeroHeader(
+            nova,
+            badge: const SettingsIconBadge(
+              icon: Icons.key_rounded,
+              backgroundColor: Color(0xFFF09F1B),
+              gradientBottomColor: Color(0xFFE18A11),
+              size: 62,
+              borderRadius: 999,
+            ),
+            subtitle: 'این ۱۲ کلمه برای بازیابی پیام‌های رمزنگاری‌شده ضروری است. آن را در جای امن نگهداری کنید.',
+          ),
+          const SizedBox(height: 8),
+          _tgIsland(
+            nova,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'عبارت ۱۲ کلمه‌ای شما',
+                          style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                        NovaTapButton(
+                          onPressed: _recoveryWords == null
+                              ? null
+                              : () => setState(() => _wordsHidden = !_wordsHidden),
+                          color: nova.bgTertiary,
+                          borderRadius: BorderRadius.circular(999),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _wordsHidden ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                                size: 15,
+                                color: nova.accent,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _wordsHidden ? 'نمایش' : 'مخفی',
+                                style: TextStyle(color: nova.accent, fontSize: 12.5, fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    if (_recoveryLoading)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Center(child: CircularProgressIndicator(color: nova.accent)),
+                      )
+                    else if (_recoveryError.isNotEmpty)
+                      Text(_recoveryError, style: TextStyle(color: AppPalette.danger(context), fontSize: 13))
+                    else if (_recoveryWords != null)
+                      GestureDetector(
+                        onTap: () {
+                          if (_wordsHidden) setState(() => _wordsHidden = false);
+                        },
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              childAspectRatio: 2.5,
+                            ),
+                            itemCount: _recoveryWords!.length,
+                            itemBuilder: (ctx, i) => Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                color: nova.bgTertiary,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                '${i + 1}. ${_wordsHidden ? '•••••' : _recoveryWords![i]}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: nova.textPrimary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  fontFamily: 'Nunito',
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_recoveryWords != null) ...[
+                      const SizedBox(height: 16),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: NovaTapButton(
+                              onPressed: () async {
+                                await Clipboard.setData(ClipboardData(text: _recoveryWords!.join(' ')));
+                                state.showToast('۱۲ کلمه بازیابی کپی شدند', type: 'success');
+                              },
+                              color: nova.bgTertiary,
+                              borderRadius: BorderRadius.circular(999),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.copy_rounded, size: 17, color: nova.textPrimary),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'کپی کلمات',
+                                    style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w700, fontSize: 13.5),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (!_recoveryConfirmed) ...[
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: NovaTapButton(
+                                onPressed: _showVerifyRecoveryDialog,
+                                color: nova.accent,
+                                borderRadius: BorderRadius.circular(999),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: const Center(
+                                  child: Text(
+                                    'تایید ذخیره',
+                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      if (_recoveryConfirmed) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: AppPalette.success(context).withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.check_circle_rounded, size: 18, color: AppPalette.success(context)),
+                              const SizedBox(width: 6),
+                              Text(
+                                'ذخیره‌سازی کلمات بازیابی تایید شده است',
+                                style: TextStyle(
+                                  color: AppPalette.success(context),
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () => setState(() => _subView = 'main'),
+                      child: const Text('بازگشت'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
     if (_subView == 'password') {
       return _SettingsSubScaffold(
         title: 'تغییر رمز عبور',
         children: [
+          _tgHeroHeader(
+            nova,
+            badge: const SettingsIconBadge(
+              icon: Icons.key_rounded,
+              backgroundColor: Color(0xFF55CA47),
+              gradientBottomColor: Color(0xFF27B434),
+              size: 62,
+              borderRadius: 999,
+            ),
+            subtitle: 'با تغییر رمز عبور، کلید رمزنگاری پیام‌های شما نیز با رمز جدید به‌روزرسانی می‌شود.',
+          ),
+          const SizedBox(height: 8),
           _tgIsland(
             nova,
             children: [
@@ -1032,12 +2537,12 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                       const SizedBox(height: 10),
                       Text(_error, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
                     ],
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
                     NovaTapButton(
                       onPressed: _busy ? null : _changePassword,
                       color: nova.accent,
                       borderRadius: BorderRadius.circular(9999),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Center(
                         child: _busy
                             ? const SizedBox(
@@ -1069,6 +2574,20 @@ class _PrivacyPageState extends State<_PrivacyPage> {
       return _SettingsSubScaffold(
         title: 'حذف حساب کاربری',
         children: [
+          _tgHeroHeader(
+            nova,
+            badge: const SettingsIconBadge(
+              icon: Icons.delete_forever_rounded,
+              backgroundColor: Color(0xFFF45255),
+              gradientBottomColor: Color(0xFFDF3955),
+              size: 62,
+              borderRadius: 999,
+            ),
+            subtitle: scheduled
+                ? 'حساب شما در صف حذف خودکار قرار دارد و تا ۲۴ ساعت قابل لغو است.'
+                : 'با حذف حساب، تمام پیام‌ها، گفتگوها و اطلاعات شما برای همیشه پاک می‌شوند.',
+          ),
+          const SizedBox(height: 8),
           _tgIsland(
             nova,
             children: [
@@ -1079,7 +2598,8 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            'حساب شما در صف حذف خودکار (۲۴ ساعته) قرار دارد.',
+                            'زمان حذف: ${formatJalaliDateTime(user!.deletionScheduledFor!)}',
+                            textAlign: TextAlign.center,
                             style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 14),
@@ -1087,7 +2607,7 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                             onPressed: _busy ? null : _cancelDeletion,
                             color: nova.accent,
                             borderRadius: BorderRadius.circular(9999),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             child: const Center(
                               child: Text('لغو حذف حساب', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                             ),
@@ -1101,11 +2621,6 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                     : Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'حذف حساب تمام پیام‌ها و داده‌های شما را برای همیشه پاک می‌کند.',
-                            style: TextStyle(color: nova.textSecondary, fontSize: 13.5),
-                          ),
-                          const SizedBox(height: 12),
                           TextField(
                             controller: _delPassCtrl,
                             obscureText: true,
@@ -1116,12 +2631,12 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                             const SizedBox(height: 10),
                             Text(_error, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
                           ],
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 16),
                           NovaTapButton(
                             onPressed: _busy ? null : _scheduleDeletion,
                             color: AppPalette.danger(context),
                             borderRadius: BorderRadius.circular(9999),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             child: Center(
                               child: _busy
                                   ? const SizedBox(
@@ -1151,29 +2666,51 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     return _SettingsSubScaffold(
       title: 'حریم خصوصی و امنیت',
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text('امنیت', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary)),
+        _tgHeroHeader(
+          nova,
+          badge: const SettingsIconBadge(
+            backgroundColor: Color(0xFF55CA47),
+            gradientBottomColor: Color(0xFF27B434),
+            size: 62,
+            borderRadius: 999,
+            child: TgSettingsPrivacyIcon(size: 40, color: Colors.white),
+          ),
+          subtitle: 'کنترل امنیت حساب، کلمات بازیابی و حریم خصوصی نمایش پروفایل',
         ),
+        const SizedBox(height: 8),
+        _tgSectionHeader(nova, 'امنیت'),
         _tgIsland(
           nova,
           children: [
             _tgRow(
               nova,
-              icon: Icons.key_rounded,
-              iconBg: const Color(0xFF22C55E),
+              iconWidget: const TgShieldKeyGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF55CA47),
+              iconBgBottom: const Color(0xFF27B434),
               title: 'تغییر رمز عبور',
+              subtitle: 'به‌روزرسانی رمز عبور و کلید رمزنگاری',
               onTap: () => setState(() {
                 _subView = 'password';
                 _error = '';
               }),
             ),
-            _tgDivider(nova),
             _tgRow(
               nova,
-              icon: Icons.delete_forever_rounded,
-              iconBg: const Color(0xFFEF4444),
+              iconWidget: const TgKeyGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFFF09F1B),
+              iconBgBottom: const Color(0xFFE18A11),
+              title: 'عبارت بازیابی ۱۲ کلمه‌ای',
+              subtitle: _recoveryConfirmed ? 'ذخیره‌سازی تایید شده' : 'مشاهده و تایید کلمات بازیابی',
+              dotColor: _recoveryConfirmed ? null : nova.accent,
+              onTap: _openRecoveryView,
+            ),
+            _tgRow(
+              nova,
+              iconWidget: const TgTrashGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFFF45255),
+              iconBgBottom: const Color(0xFFDF3955),
               title: 'حذف حساب کاربری',
+              subtitle: user?.deletionScheduledFor != null ? 'حذف حساب در صف انتظار است' : 'حذف دائمی حساب و پیام‌ها',
               titleColor: AppPalette.danger(context),
               dotColor: user?.deletionScheduledFor != null ? AppPalette.danger(context) : null,
               onTap: () => setState(() {
@@ -1184,40 +2721,51 @@ class _PrivacyPageState extends State<_PrivacyPage> {
           ],
         ),
         const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-          child: Text('حریم خصوصی', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: nova.textSecondary)),
-        ),
+        _tgSectionHeader(nova, 'حریم خصوصی'),
         _tgIsland(
           nova,
           children: [
             _tgRow(
               nova,
-              icon: Icons.access_time_rounded,
-              iconBg: const Color(0xFF3B82F6),
+              iconWidget: const TgClockGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF4F85F6),
+              iconBgBottom: const Color(0xFF3568E8),
               title: 'آخرین بازدید',
-              trailing: Text(_visLabel(user?.lastSeenVisibility), style: TextStyle(color: nova.accent, fontSize: 13)),
+              trailing: Text(
+                _visLabel(user?.lastSeenVisibility),
+                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
               onTap: () => _pickVisibility('آخرین بازدید', 'lastSeenVisibility', user?.lastSeenVisibility),
             ),
-            _tgDivider(nova),
             _tgRow(
               nova,
-              icon: Icons.account_circle_rounded,
+              iconWidget: const TgMainTabsUserIcon(size: 18, color: Colors.white),
               iconBg: const Color(0xFF8B5CF6),
+              iconBgBottom: const Color(0xFF7C3AED),
               title: 'عکس پروفایل',
-              trailing: Text(_visLabel(user?.avatarVisibility), style: TextStyle(color: nova.accent, fontSize: 13)),
+              trailing: Text(
+                _visLabel(user?.avatarVisibility),
+                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
               onTap: () => _pickVisibility('عکس پروفایل', 'avatarVisibility', user?.avatarVisibility),
             ),
-            _tgDivider(nova),
             _tgRow(
               nova,
-              icon: Icons.info_outline_rounded,
+              iconWidget: const TgInfoGlyphIcon(size: 18, color: Colors.white),
               iconBg: const Color(0xFFF97316),
+              iconBgBottom: const Color(0xFFEA580C),
               title: 'بیوگرافی',
-              trailing: Text(_visLabel(user?.bioVisibility), style: TextStyle(color: nova.accent, fontSize: 13)),
+              trailing: Text(
+                _visLabel(user?.bioVisibility),
+                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
               onTap: () => _pickVisibility('بیوگرافی', 'bioVisibility', user?.bioVisibility),
             ),
           ],
+        ),
+        _tgSectionFooter(
+          nova,
+          'در حالت «دوستان»، فقط کاربرانی که با آن‌ها گفتگوی دوطرفه داشته‌اید اطلاعات شما را می‌بینند.',
         ),
       ],
     );
@@ -1251,6 +2799,22 @@ class _DataStoragePageState extends State<_DataStoragePage> {
     }
   }
 
+  Future<void> _confirmClearCache() async {
+    final state = AppScope.read(context);
+    final ok = await _showTgConfirmDialog(
+      context,
+      title: 'حذف کش رسانه؟',
+      message: 'فایل‌های کش‌شده محلی پاک می‌شوند و در صورت نیاز دوباره از سرور دریافت خواهند شد.',
+      confirmLabel: 'پاک کردن',
+      confirmColor: AppPalette.danger(context),
+    );
+    if (!ok) return;
+    await state.files.clearAllMediaCache();
+    state.e2ee.clearDecryptedTextCache();
+    await _calc();
+    state.showToast('حافظه پنهان پاک شد', type: 'success');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
@@ -1259,64 +2823,99 @@ class _DataStoragePageState extends State<_DataStoragePage> {
     return _SettingsSubScaffold(
       title: 'داده‌ها و ذخیره‌سازی',
       children: [
+        _tgHeroHeader(
+          nova,
+          badge: const SettingsIconBadge(
+            backgroundColor: Color(0xFF4F85F6),
+            gradientBottomColor: Color(0xFF3568E8),
+            size: 62,
+            borderRadius: 999,
+            child: TgSettingsDataIcon(size: 40, color: Colors.white),
+          ),
+          subtitle: 'مدیریت فضای اشغال‌شده و تنظیم دانلود خودکار رسانه‌ها در گفتگوها',
+        ),
+        const SizedBox(height: 8),
+        _tgSectionHeader(nova, 'فضای ذخیره‌سازی'),
         _tgIsland(
           nova,
           children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'رسانه‌های کش شده',
-                    style: TextStyle(color: nova.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 8),
-                  _loading
-                      ? Center(child: CircularProgressIndicator(color: nova.accent))
-                      : Text(
-                          formatFileSize(_cacheBytes),
-                          style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: nova.textPrimary),
-                        ),
-                  const SizedBox(height: 14),
-                  NovaTapButton(
-                    onPressed: () {
-                      showDialog<void>(
-                        context: context,
-                        builder: (ctx) => AlertDialog(
-                          title: const Text('حذف کش رسانه؟'),
-                          content: const Text('فایل‌های کش‌شده محلی پاک می‌شوند و در صورت نیاز دوباره دریافت خواهند شد.'),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
-                            FilledButton(
-                              style: FilledButton.styleFrom(backgroundColor: AppPalette.danger(context)),
-                              onPressed: () async {
-                                Navigator.of(ctx).pop();
-                                await state.files.clearAllMediaCache();
-                                state.e2ee.clearDecryptedTextCache();
-                                await _calc();
-                                state.showToast('حافظه پنهان پاک شد', type: 'success');
-                              },
-                              child: const Text('پاک کردن'),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    color: AppPalette.danger(context).withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(9999),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    child: Center(
-                      child: Text(
-                        'پاک‌سازی حافظه پنهان',
-                        style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w700),
+            _tgRow(
+              nova,
+              iconWidget: const TgSettingsDataIcon(size: 22, color: Colors.white),
+              iconBg: const Color(0xFF55CA47),
+              iconBgBottom: const Color(0xFF27B434),
+              title: 'استفاده از حافظه (کش)',
+              subtitle: 'برای پاک‌سازی فایل‌های موقت لمس کنید',
+              trailing: _loading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: nova.accent),
+                    )
+                  : Text(
+                      formatFileSize(_cacheBytes),
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: nova.accent,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        fontFamily: 'Nunito',
                       ),
                     ),
-                  ),
-                ],
-              ),
+              onTap: _confirmClearCache,
             ),
           ],
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'دانلود خودکار رسانه'),
+        _tgIsland(
+          nova,
+          children: [
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgWallpaperGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF4F85F6),
+              iconBgBottom: const Color(0xFF3568E8),
+              title: 'تصاویر',
+              subtitle: 'دریافت خودکار عکس‌ها در گفتگوها',
+              value: state.autoDownloadImages,
+              onChanged: (v) => state.setAutoDownload('image', v),
+            ),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgVideoGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF8B5CF6),
+              iconBgBottom: const Color(0xFF7C3AED),
+              title: 'ویدیوها',
+              subtitle: 'دریافت خودکار ویدیوها در گفتگوها',
+              value: state.autoDownloadVideos,
+              onChanged: (v) => state.setAutoDownload('video', v),
+            ),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgMusicGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFFF09F1B),
+              iconBgBottom: const Color(0xFFE18A11),
+              title: 'آهنگ‌ها و صدا',
+              subtitle: 'دریافت خودکار فایل‌های صوتی و موسیقی',
+              value: state.autoDownloadAudio,
+              onChanged: (v) => state.setAutoDownload('audio', v),
+            ),
+            _tgSwitchRow(
+              nova,
+              iconWidget: const TgFileGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF32C0CE),
+              iconBgBottom: const Color(0xFF1D9CC6),
+              title: 'فایل‌ها و اسناد',
+              subtitle: 'دریافت خودکار اسناد و فایل‌های ارسالی',
+              value: state.autoDownloadFiles,
+              onChanged: (v) => state.setAutoDownload('file', v),
+            ),
+          ],
+        ),
+        _tgSectionFooter(
+          nova,
+          'فایل‌هایی که دانلود خودکار آن‌ها غیرفعال است، هنگام لمس داخل گفتگو رمزگشایی و دریافت می‌شوند.',
         ),
       ],
     );
