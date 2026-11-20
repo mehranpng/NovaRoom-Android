@@ -477,6 +477,24 @@ class FileService {
     }
   }
 
+  Uint8List? getCachedAvatarSync(String avatarValue) {
+    final trimmed = avatarValue.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('data:image/')) {
+      try {
+        final comma = trimmed.indexOf(',');
+        if (comma > 0) {
+          return base64.decode(trimmed.substring(comma + 1));
+        }
+      } catch (_) {
+        return null;
+      }
+    }
+    final fileId = extractFileIdFromUrlOrId(trimmed);
+    final cacheKey = fileId.isNotEmpty ? fileId : trimmed;
+    return _memoryAvatarCache[cacheKey];
+  }
+
   Future<Uint8List?> fetchAndDecryptAvatar(String avatarValue) async {
     final trimmed = avatarValue.trim();
     if (trimmed.isEmpty) return null;

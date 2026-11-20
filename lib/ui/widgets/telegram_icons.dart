@@ -821,10 +821,10 @@ class _TgMorphPainter extends CustomPainter {
     canvas.save();
     canvas.scale(sx, sy);
 
-    final eased = Curves.easeInOutCubic.transform(fillProgress);
+    final eased = Curves.easeOutCubic.transform(fillProgress);
 
     if (eased < 0.999) {
-      final outlineAlpha = (1.0 - eased * 0.65).clamp(0.0, 1.0);
+      final outlineAlpha = (1.0 - eased * 0.45).clamp(0.0, 1.0);
       final p = Paint()
         ..color = color.withValues(alpha: color.a * outlineAlpha)
         ..isAntiAlias = true;
@@ -841,18 +841,20 @@ class _TgMorphPainter extends CustomPainter {
     }
 
     if (eased > 0.001) {
+      final fillAlpha = (eased / 0.18).clamp(0.0, 1.0);
       final fillPaint = Paint()
-        ..color = color.withValues(alpha: color.a * Curves.easeOut.transform(eased))
+        ..color = color.withValues(alpha: color.a * fillAlpha)
         ..style = PaintingStyle.fill
         ..isAntiAlias = true;
       if (eased < 0.999) {
+        final holeRadius = 46.0 * (1.0 - eased);
+        final edgeMask = Path()
+          ..addRect(const Rect.fromLTWH(0, 0, 72, 72))
+          ..addOval(Rect.fromCircle(center: const Offset(36, 36), radius: holeRadius))
+          ..fillType = PathFillType.evenOdd;
         canvas.save();
         canvas.clipPath(filledPath);
-        canvas.drawCircle(
-          const Offset(36, 36),
-          48.0 * eased,
-          fillPaint,
-        );
+        canvas.drawPath(edgeMask, fillPaint);
         canvas.restore();
       } else {
         canvas.drawPath(filledPath, fillPaint);

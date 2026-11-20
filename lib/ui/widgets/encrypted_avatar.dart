@@ -71,6 +71,14 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
     if (_loadedKey == val && _bytes != null) return;
     _loadedKey = val;
     final state = AppScope.read(context);
+    final syncBytes = state.files.getCachedAvatarSync(val);
+    if (syncBytes != null) {
+      if (_bytes != syncBytes) {
+        _bytes = syncBytes;
+        if (mounted) setState(() {});
+      }
+      return;
+    }
     final data = await state.files.fetchAndDecryptAvatar(val);
     if (!mounted || _loadedKey != val) return;
     setState(() => _bytes = data);

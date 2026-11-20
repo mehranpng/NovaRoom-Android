@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -129,6 +130,15 @@ class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindi
 
 class _NovaScrollBehavior extends MaterialScrollBehavior {
   const _NovaScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.trackpad,
+      };
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {

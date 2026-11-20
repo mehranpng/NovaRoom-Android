@@ -58,12 +58,23 @@ class _NovaTelegramPageRoute<T> extends PageRoute<T> {
   final WidgetBuilder builder;
   final bool fromBottom;
   final bool visualEffects;
+  CurvedAnimation? _primaryAnim;
+  CurvedAnimation? _secondaryAnim;
 
   _NovaTelegramPageRoute({
     required this.builder,
     required this.fromBottom,
     required this.visualEffects,
   });
+
+  @override
+  void dispose() {
+    _primaryAnim?.dispose();
+    _primaryAnim = null;
+    _secondaryAnim?.dispose();
+    _secondaryAnim = null;
+    super.dispose();
+  }
 
   @override
   bool get opaque => true;
@@ -111,11 +122,15 @@ class _NovaTelegramPageRoute<T> extends PageRoute<T> {
     }
 
     final linear = navigator?.userGestureInProgress ?? false;
-    final primary = CurvedAnimation(
+    final primaryCurve = linear ? Curves.linear : MotionCurves.easeOutQuint;
+    final reversePrimaryCurve = linear ? Curves.linear : Curves.easeOutCubic;
+    final primary = _primaryAnim ??= CurvedAnimation(
       parent: animation,
-      curve: linear ? Curves.linear : MotionCurves.easeOutQuint,
-      reverseCurve: linear ? Curves.linear : Curves.easeOutCubic,
+      curve: primaryCurve,
+      reverseCurve: reversePrimaryCurve,
     );
+    primary.curve = primaryCurve;
+    primary.reverseCurve = reversePrimaryCurve;
 
     if (fromBottom) {
       return FadeTransition(
@@ -130,26 +145,25 @@ class _NovaTelegramPageRoute<T> extends PageRoute<T> {
       );
     }
 
-    final secondary = CurvedAnimation(
+    final secondary = _secondaryAnim ??= CurvedAnimation(
       parent: secondaryAnimation,
-      curve: linear ? Curves.linear : MotionCurves.easeOutQuint,
-      reverseCurve: linear ? Curves.linear : Curves.easeOutCubic,
+      curve: primaryCurve,
+      reverseCurve: reversePrimaryCurve,
     );
+    secondary.curve = primaryCurve;
+    secondary.reverseCurve = reversePrimaryCurve;
 
-    final wrappedChild = _TelegramSwipeBackWrapper(
-      route: this,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.22 * animation.value),
-              blurRadius: 24,
-              offset: const Offset(-6, 0),
-            ),
-          ],
-        ),
-        child: child,
+    final shadowedChild = DecoratedBox(
+      decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: (0.22 * primary.value).clamp(0.0, 1.0)),
+            blurRadius: 24,
+            offset: const Offset(-6, 0),
+          ),
+        ],
       ),
+      child: child,
     );
 
     return SlideTransition(
@@ -160,12 +174,15 @@ class _NovaTelegramPageRoute<T> extends PageRoute<T> {
       child: Stack(
         fit: StackFit.passthrough,
         children: [
-          SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(1.0, 0),
-              end: Offset.zero,
-            ).animate(primary),
-            child: wrappedChild,
+          _TelegramSwipeBackWrapper(
+            route: this,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(1.0, 0),
+                end: Offset.zero,
+              ).animate(primary),
+              child: shadowedChild,
+            ),
           ),
           if (secondaryAnimation.value > 0)
             IgnorePointer(
@@ -195,19 +212,63 @@ class _TelegramSwipeBackWrapper extends StatefulWidget {
 class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
   bool _dragging = false;
   bool _gestureStarted = false;
+  AnimationController? _watchedCtrl;
+  NavigatorState? _activeNavigator;
+
+  @override
+  void dispose() {
+    _detachStatusListener();
+    _stopUserGesture();
+    super.dispose();
+  }
+
+  void _attachStatusListener(AnimationController ctrl) {
+    if (_watchedCtrl == ctrl) return;
+    _detachStatusListener();
+    _watchedCtrl = ctrl;
+    ctrl.addStatusListener(_onRouteAnimationStatus);
+  }
+
+  void _detachStatusListener() {
+    _watchedCtrl?.removeStatusListener(_onRouteAnimationStatus);
+    _watchedCtrl = null;
+  }
+
+  void _onRouteAnimationStatus(AnimationStatus status) {
+    if (!_dragging &&
+        (status == AnimationStatus.dismissed || status == AnimationStatus.completed)) {
+      _detachStatusListener();
+      _stopUserGesture();
+    }
+  }
+
+  void _stopUserGesture() {
+    if (!_gestureStarted) return;
+    _gestureStarted = false;
+    _activeNavigator?.didStopUserGesture();
+    _activeNavigator = null;
+  }
 
   void _startIfNeeded() {
-    if (_gestureStarted) return;
     final nav = widget.route.navigator;
     if (nav == null || !widget.route.isCurrent || !nav.canPop()) return;
+    if (_gestureStarted) {
+      widget.route.routeController?.stop();
+      _dragging = true;
+      return;
+    }
     _gestureStarted = true;
     _dragging = true;
+    _activeNavigator = nav;
     nav.didStartUserGesture();
   }
 
   void _onDragStart(DragStartDetails details) {
     _dragging = false;
-    _gestureStarted = false;
+    if (_gestureStarted && widget.route.isCurrent) {
+      widget.route.routeController?.stop();
+      _dragging = true;
+    }
   }
 
   void _onDragUpdate(DragUpdateDetails details) {
@@ -219,7 +280,7 @@ class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
     if (!_dragging) return;
     final ctrl = widget.route.routeController;
     if (ctrl == null) return;
-    final width = math.max(1.0, MediaQuery.of(context).size.width);
+    final width = math.max(1.0, MediaQuery.sizeOf(context).width);
     ctrl.value = (ctrl.value - delta / width).clamp(0.0, 1.0);
   }
 
@@ -229,26 +290,39 @@ class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
     final ctrl = widget.route.routeController;
     _dragging = false;
     if (nav == null || ctrl == null) {
-      if (_gestureStarted) {
-        nav?.didStopUserGesture();
-        _gestureStarted = false;
-      }
+      _detachStatusListener();
+      _stopUserGesture();
       return;
     }
 
-    final shouldPop = velocity > 320 || (velocity > -120 && ctrl.value < 0.65);
+    final shouldPop = velocity.abs() >= 360.0
+        ? velocity > 0
+        : ctrl.value < 0.6;
+    _attachStatusListener(ctrl);
     if (shouldPop) {
       nav.pop();
+      if (ctrl.isAnimating) {
+        final remainingMs = (ctrl.value * 240).round().clamp(80, 240);
+        ctrl.animateBack(
+          0.0,
+          duration: Duration(milliseconds: remainingMs),
+          curve: Curves.easeOutCubic,
+        );
+      }
+      if (ctrl.status == AnimationStatus.dismissed) {
+        _detachStatusListener();
+        _stopUserGesture();
+      }
     } else {
       ctrl.animateTo(
         1.0,
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
       );
-    }
-    if (_gestureStarted) {
-      nav.didStopUserGesture();
-      _gestureStarted = false;
+      if (ctrl.status == AnimationStatus.completed) {
+        _detachStatusListener();
+        _stopUserGesture();
+      }
     }
   }
 

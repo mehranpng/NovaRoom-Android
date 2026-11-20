@@ -1697,7 +1697,7 @@ class _DevicesPageState extends State<_DevicesPage> {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'دستگاه‌های متصل به حساب نوواروم شما',
+                      'دستگاه‌های متصل به حساب نواروم شما',
                       textAlign: TextAlign.center,
                       textDirection: TextDirection.rtl,
                       style: TextStyle(
@@ -2046,4 +2046,3 @@ class _LoginLogsPage extends StatelessWidget {
     );
   }
 }
-
