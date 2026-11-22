@@ -138,7 +138,7 @@ class _NovaScrollBehavior extends MaterialScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) {
-    return const BouncingScrollPhysics();
+    return const NovaBouncingScrollPhysics();
   }
 }
 

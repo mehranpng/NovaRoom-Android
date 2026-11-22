@@ -403,6 +403,7 @@ class ChatWallpaperLayer extends StatefulWidget {
 
 class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
   ui.Image? _tileImage;
+  double _tileDpr = 2.0;
   String? _cacheKey;
 
   @override
@@ -454,20 +455,23 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
             : nova.accent);
     final opacity = (0.44 * (clampedIntensity / 100.0)).clamp(0.0, 0.48);
     final scaleFactor = (widget.scale.clamp(50.0, 200.0)) / 100.0;
-    final key = '$pattern|${tint.toARGB32()}|${opacity.toStringAsFixed(3)}|${scaleFactor.toStringAsFixed(2)}';
+    final dpr = MediaQuery.devicePixelRatioOf(context).clamp(2.0, 4.0);
+    final key = '$pattern|${tint.toARGB32()}|${opacity.toStringAsFixed(3)}|${scaleFactor.toStringAsFixed(2)}|${dpr.toStringAsFixed(2)}';
     if (_cacheKey == key && _tileImage != null) return;
     _cacheKey = key;
 
     const svgWidth = 1440.0;
     const svgHeight = 2960.0;
-    final tileW = (420.0 * scaleFactor).round().clamp(180, 960);
-    final tileH = (tileW * (svgHeight / svgWidth)).round().clamp(360, 1960);
+    final logicalTileW = (420.0 * scaleFactor).clamp(180.0, 960.0);
+    final logicalTileH = logicalTileW * (svgHeight / svgWidth);
+    final pixelW = (logicalTileW * dpr).round().clamp(360, 2880);
+    final pixelH = (logicalTileH * dpr).round().clamp(720, 5920);
 
     final color = tint.withValues(alpha: opacity);
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.save();
-    canvas.scale(tileW / svgWidth, tileH / svgHeight);
+    canvas.scale(pixelW / svgWidth, pixelH / svgHeight);
 
     final fillPaint = Paint()
       ..color = color
@@ -489,14 +493,17 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
     canvas.restore();
 
     final picture = recorder.endRecording();
-    final image = await picture.toImage(tileW, tileH);
+    final image = await picture.toImage(pixelW, pixelH);
     picture.dispose();
     if (!mounted || _cacheKey != key) {
       image.dispose();
       return;
     }
     final old = _tileImage;
-    setState(() => _tileImage = image);
+    setState(() {
+      _tileImage = image;
+      _tileDpr = dpr;
+    });
     old?.dispose();
   }
 
@@ -514,7 +521,7 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
     if (_tileImage != null) {
       patternLayer = IgnorePointer(
         child: CustomPaint(
-          painter: _TiledImagePainter(_tileImage!),
+          painter: _TiledImagePainter(_tileImage!, _tileDpr),
           size: Size.infinite,
         ),
       );
@@ -590,20 +597,31 @@ class _ChatWallpaperLayerState extends State<ChatWallpaperLayer> {
 
 class _TiledImagePainter extends CustomPainter {
   final ui.Image tile;
+  final double dpr;
 
-  const _TiledImagePainter(this.tile);
+  const _TiledImagePainter(this.tile, this.dpr);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final inv = 1.0 / dpr;
+    final matrix = Matrix4.diagonal3Values(inv, inv, 1.0);
     final shader = ImageShader(
       tile,
       TileMode.repeated,
       TileMode.repeated,
-      Matrix4.identity().storage,
+      matrix.storage,
+      filterQuality: FilterQuality.high,
     );
-    canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = shader
+        ..filterQuality = FilterQuality.high
+        ..isAntiAlias = true,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _TiledImagePainter oldDelegate) => oldDelegate.tile != tile;
+  bool shouldRepaint(covariant _TiledImagePainter oldDelegate) =>
+      oldDelegate.tile != tile || oldDelegate.dpr != dpr;
 }

@@ -293,6 +293,61 @@ class E2eeService {
     }
   }
 
+  Future<Uint8List?> unlockPrivateKeyWithRecoveryPhrase(
+    List<String> words,
+    String? recoveryEncryptedPrivateKey,
+    String? recoverySalt,
+  ) async {
+    if (recoveryEncryptedPrivateKey == null ||
+        recoveryEncryptedPrivateKey.isEmpty ||
+        recoverySalt == null ||
+        recoverySalt.isEmpty) {
+      return null;
+    }
+    final normalized = words
+        .map((w) => w.trim().toLowerCase())
+        .where((w) => w.isNotEmpty)
+        .toList();
+    if (normalized.length != 12) return null;
+    final wordRe = RegExp(r'^[a-z]+$');
+    if (normalized.any((w) => !wordRe.hasMatch(w))) return null;
+    try {
+      final mnemonic = normalized.join(' ');
+      final salt = fromBase64Url(recoverySalt);
+      final packed = fromBase64Url(recoveryEncryptedPrivateKey);
+      if (packed.length <= gcmIvSize + encTagSize) return null;
+      final iv = packed.sublist(0, gcmIvSize);
+      final cipher = packed.sublist(gcmIvSize);
+      final wrappingKey = await Isolate.run(() => _derivePasswordWrappingKey(mnemonic, salt));
+      return await _aesGcmDecrypt(wrappingKey, iv, cipher);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<E2eeBundle?> rewrapPrivateKeyWithRecoveryPhrase({
+    required List<String> words,
+    required String newPassword,
+    required String? publicKey,
+    required String? recoveryEncryptedPrivateKey,
+    required String? recoverySalt,
+  }) async {
+    if (publicKey == null || publicKey.isEmpty) return null;
+    final pkcs8 = await unlockPrivateKeyWithRecoveryPhrase(
+      words,
+      recoveryEncryptedPrivateKey,
+      recoverySalt,
+    );
+    if (pkcs8 == null) return null;
+    final wrapped = await _packWrappedPrivateKey(newPassword, pkcs8);
+    return E2eeBundle(
+      publicKey: publicKey,
+      encryptedPrivateKey: wrapped.encryptedPrivateKey,
+      pbkdf2Salt: wrapped.pbkdf2Salt,
+      keyVersion: 1,
+    );
+  }
+
   Future<bool> unlockE2EEBundleWithPassword(
     String userChatId,
     String password,

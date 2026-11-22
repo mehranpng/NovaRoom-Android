@@ -1031,7 +1031,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           : ListView.builder(
                               controller: _scrollCtrl,
                               reverse: true,
-                              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                              physics: const AlwaysScrollableScrollPhysics(parent: NovaBouncingScrollPhysics()),
                               padding: EdgeInsets.fromLTRB(
                                 10,
                                 headerTop + 68 + pinnedOffset,

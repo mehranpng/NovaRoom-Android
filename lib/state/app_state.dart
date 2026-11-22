@@ -10,6 +10,7 @@ import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/e2ee_service.dart';
 import '../services/file_service.dart';
+import '../services/notification_service.dart';
 import '../services/ws_service.dart';
 import '../theme/app_theme.dart';
 
@@ -28,6 +29,7 @@ class ToastNotification {
 class AppState extends ChangeNotifier {
   final ApiService api = ApiService();
   final E2eeService e2ee = E2eeService();
+  final NotificationService notifications = NotificationService();
   late final FileService files;
   late final WsService ws;
 
@@ -109,11 +111,14 @@ class AppState extends ChangeNotifier {
 
   List<LoginEventItem> loginEvents = [];
   bool hasUnseenLoginLogs = false;
+  bool? recoveryConfirmed;
 
   ToastNotification? currentToast;
   Timer? _toastTimer;
   DateTime? _pausedAt;
   bool _wsWasDisconnected = false;
+  bool _appInForeground = true;
+  String? pendingNotificationChatId;
 
   void Function(String gameId, String opponentName)? onChessMatchFoundAlert;
 
@@ -123,6 +128,31 @@ class AppState extends ChangeNotifier {
     _bindE2eeFetchers();
     _bindWsCallbacks();
     _bindAudioListeners();
+    _bindNotificationTap();
+  }
+
+  void _bindNotificationTap() {
+    notifications.onNotificationTap = (payload) {
+      if (payload.startsWith('chat:')) {
+        final chatId = payload.substring(5).trim();
+        if (chatId.isNotEmpty) {
+          pendingNotificationChatId = chatId;
+          notifyListeners();
+        }
+      } else if (payload.startsWith('chess:')) {
+        final gameId = payload.substring(6).trim();
+        if (gameId.isNotEmpty && gameId != 'online-search') {
+          activeChessGameId = gameId;
+        }
+        setSelectedTab(1);
+      }
+    };
+  }
+
+  String? consumePendingNotificationChatId() {
+    final cid = pendingNotificationChatId;
+    pendingNotificationChatId = null;
+    return cid;
   }
 
   Color get accentColor {
@@ -188,17 +218,25 @@ class AppState extends ChangeNotifier {
 
   void handleAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _appInForeground = false;
       _pausedAt ??= DateTime.now();
+      ws.sendActiveChat(null);
       return;
     }
     if (state == AppLifecycleState.resumed) {
+      _appInForeground = true;
       final pausedAt = _pausedAt;
       _pausedAt = null;
       if (!isAuthenticated) return;
+      unawaited(notifications.refreshPermissionStatus());
+      if (activeChatId != null && selectedTabIndex == 0) {
+        ws.sendActiveChat(activeChatId);
+      }
       if (ws.isConnected) {
         ws.verifyConnection();
         if (pausedAt != null && DateTime.now().difference(pausedAt) > const Duration(seconds: 30)) {
           unawaited(loadChats(silent: true));
+          unawaited(loadPins());
           unawaited(loadLoginEvents());
         }
       } else {
@@ -218,6 +256,7 @@ class AppState extends ChangeNotifier {
         _wsWasDisconnected = false;
         if (isAuthenticated) {
           unawaited(loadChats());
+          unawaited(loadPins());
           unawaited(loadLoginEvents());
         }
       }
@@ -240,7 +279,7 @@ class AppState extends ChangeNotifier {
 
       final idx = chats.indexWhere((c) => c.id == chatId);
       final isMe = msg.senderId == currentUser?.chatId;
-      final isViewing = activeChatId == chatId && selectedTabIndex == 0;
+      final isViewing = _appInForeground && activeChatId == chatId && selectedTabIndex == 0;
 
       if (idx != -1) {
         final old = chats[idx];
@@ -257,6 +296,30 @@ class AppState extends ChangeNotifier {
 
       if (!isMe && isViewing) {
         ws.sendSeen(chatId, msg.id);
+      } else if (!isMe && notifyMessages && isAuthenticated) {
+        final mode = getChatNotifyMode(chatId);
+        final myId = currentUser?.chatId ?? '';
+        final myUsername = currentUser?.username ?? '';
+        final shouldNotify = mode == 'all' ||
+            (mode == 'mentions' &&
+                NotificationService.isUserMentioned(
+                  msg,
+                  myUserId: myId,
+                  myUsername: myUsername,
+                ));
+        if (shouldNotify) {
+          final thread = idx != -1 ? chats[idx] : null;
+          unawaited(
+            notifications.showChatNotification(
+              chat: thread,
+              chatId: chatId,
+              message: msg,
+              myUserId: myId,
+              myUsername: myUsername,
+              playSound: notifySound,
+            ),
+          );
+        }
       }
       notifyListeners();
     };
@@ -274,6 +337,15 @@ class AppState extends ChangeNotifier {
       if (cIdx != -1 && chats[cIdx].lastMessage?.id == updated.id) {
         chats[cIdx] = chats[cIdx].copyWith(lastMessage: updated);
       }
+      unawaited(
+        notifications.onMessageEditedInChat(
+          chat: cIdx != -1 ? chats[cIdx] : null,
+          chatId: chatId,
+          updated: updated,
+          myUserId: currentUser?.chatId ?? '',
+          myUsername: currentUser?.username ?? '',
+        ),
+      );
       notifyListeners();
     };
 
@@ -294,6 +366,7 @@ class AppState extends ChangeNotifier {
           clearLastMessage: nextLast == null,
         );
       }
+      unawaited(notifications.onMessagesDeletedInChat(chatId, idsToRemove));
       notifyListeners();
     };
 
@@ -314,10 +387,24 @@ class AppState extends ChangeNotifier {
     };
 
     ws.onMessagesSeen = (chatId, byUserId, maxMessageId) {
+      final myId = currentUser?.chatId;
+      if (byUserId != null && myId != null && byUserId == myId) {
+        final cIdx = chats.indexWhere((c) => c.id == chatId);
+        if (cIdx != -1) {
+          chats[cIdx] = chats[cIdx].copyWith(
+            unreadCount: 0,
+            unreadMentionIds: const [],
+            unreadReactionIds: const [],
+          );
+        }
+        unawaited(notifications.cancelChatNotification(chatId));
+        notifyListeners();
+        return;
+      }
       final list = messagesByChat[chatId];
       if (list != null) {
         for (var i = 0; i < list.length; i++) {
-          if (list[i].senderId == currentUser?.chatId && !list[i].seen) {
+          if (list[i].senderId == myId && !list[i].seen) {
             list[i] = list[i].copyWith(seen: true);
           }
         }
@@ -399,6 +486,7 @@ class AppState extends ChangeNotifier {
       if (activeChatId == chatId) {
         activeChatId = null;
       }
+      unawaited(notifications.cancelChatNotification(chatId));
       showToast('شما از این گروه حذف شدید', type: 'error');
       notifyListeners();
     };
@@ -415,12 +503,66 @@ class AppState extends ChangeNotifier {
     ws.onChessMatchFound = (gameId, opponentName) {
       activeChessGameId = gameId;
       selectedTabIndex = 1;
+      unawaited(notifications.cancelChessOnlineNotification());
+      if (!(_appInForeground && selectedTabIndex == 1) && notifyChess) {
+        unawaited(
+          notifications.showChessNotification(
+            event: 'matchmaking_matched',
+            gameId: gameId,
+            senderName: opponentName,
+            playSound: notifySound,
+          ),
+        );
+      }
       onChessMatchFoundAlert?.call(gameId, opponentName);
       showToast('حریف پیدا شد: $opponentName', type: 'success');
       notifyListeners();
     };
 
+    ws.onChessJoined = (gameId, opponentName) {
+      if (!(_appInForeground && selectedTabIndex == 1 && activeChessGameId == gameId) && notifyChess) {
+        unawaited(
+          notifications.showChessNotification(
+            event: 'joined',
+            gameId: gameId,
+            senderName: opponentName,
+            playSound: notifySound,
+          ),
+        );
+      }
+      showToast('$opponentName وارد بازی شطرنج شد', type: 'success');
+    };
+
+    ws.onChessOnlineSearching = (gameId, senderName, creatorId) {
+      if (!notifyChessOnline) return;
+      if (_appInForeground && selectedTabIndex == 1) return;
+      if (creatorId.isNotEmpty && creatorId == currentUser?.chatId) return;
+      unawaited(
+        notifications.showChessNotification(
+          event: 'matchmaking_searching',
+          gameId: gameId,
+          senderName: senderName,
+          playSound: notifySound,
+        ),
+      );
+    };
+
+    ws.onChessTimerWarning = (gameId, reason, remainingSeconds) {
+      if (!notifyChess) return;
+      if (_appInForeground && selectedTabIndex == 1 && activeChessGameId == gameId) return;
+      unawaited(
+        notifications.showChessNotification(
+          event: 'timer_warning',
+          gameId: gameId,
+          reason: reason,
+          remainingSeconds: remainingSeconds,
+          playSound: notifySound,
+        ),
+      );
+    };
+
     ws.onChessSearchExpired = (gameId) {
+      unawaited(notifications.cancelChessOnlineNotification());
       showToast('جستجوی حریف منقضی شد', type: 'info');
     };
 
@@ -467,6 +609,7 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     await api.init();
     await _loadLocalPreferences();
+    await notifications.init();
 
     final token = api.token;
     if (token != null && token.isNotEmpty) {
@@ -508,6 +651,25 @@ class AppState extends ChangeNotifier {
     autoDownloadVideos = prefs.getBool('novaroom_autodownload_videos') ?? false;
     autoDownloadAudio = prefs.getBool('novaroom_autodownload_audio') ?? false;
     autoDownloadFiles = prefs.getBool('novaroom_autodownload_files') ?? false;
+    recoveryConfirmed = prefs.containsKey('novaroom_recovery_confirmed')
+        ? prefs.getBool('novaroom_recovery_confirmed')
+        : null;
+  }
+
+  Future<void> setRecoveryConfirmed(bool value) async {
+    recoveryConfirmed = value;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('novaroom_recovery_confirmed', value);
+  }
+
+  Future<void> loadRecoveryStatus() async {
+    try {
+      final res = await api.get('/e2ee/me');
+      if (res is Map) {
+        await setRecoveryConfirmed(res['recoveryConfirmed'] == true);
+      }
+    } catch (_) {}
   }
 
   Future<void> setThemeMode(AppThemeMode mode) async {
@@ -767,6 +929,7 @@ class AppState extends ChangeNotifier {
           loadLoginEvents(),
           loadChessChampion(),
           loadAiData(),
+          loadRecoveryStatus(),
         ]),
       );
     } catch (_) {
@@ -843,6 +1006,8 @@ class AppState extends ChangeNotifier {
         loadLoginEvents(),
         loadChessChampion(),
         loadAiData(),
+        loadRecoveryStatus(),
+        notifications.promptPermissionOnLaunch(),
       ]));
 
       return null;
@@ -909,6 +1074,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
     final uid = currentUser?.chatId;
     ws.disconnect();
+    unawaited(notifications.cancelAll());
     await audioPlayer.stop();
     playingAudioFile = null;
     playingAudioChatId = null;
@@ -926,12 +1092,21 @@ class AppState extends ChangeNotifier {
     activeAiChatId = null;
     activeChessGameId = null;
     chessAiMode = false;
+    recoveryConfirmed = null;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('novaroom_recovery_confirmed');
     notifyListeners();
   }
 
   void setSelectedTab(int idx) {
     selectedTabIndex = idx;
-    if (idx != 2) {
+    if (idx == 1) {
+      unawaited(notifications.cancelChessOnlineNotification());
+      if (activeChessGameId != null) {
+        unawaited(notifications.cancelChessNotification(activeChessGameId!));
+      }
+    }
+    if (idx != 0 || !_appInForeground) {
       ws.sendActiveChat(null);
     } else if (activeChatId != null) {
       ws.sendActiveChat(activeChatId);
@@ -1013,10 +1188,17 @@ class AppState extends ChangeNotifier {
   Future<void> loadPins() async {
     try {
       final res = await api.get('/profile/me/pins');
-      if (res is Map && res['pins'] is List) {
-        pinnedChatIds = (res['pins'] as List).map((e) => e.toString()).toList();
-        _sortChats();
-        notifyListeners();
+      if (res is Map) {
+        final rawList = res['pinnedChatIds'] ?? res['pins'];
+        if (rawList is List) {
+          pinnedChatIds = rawList
+              .map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .take(maxPinnedChats)
+              .toList();
+          _sortChats();
+          notifyListeners();
+        }
       }
     } catch (_) {}
   }
@@ -1035,10 +1217,20 @@ class AppState extends ChangeNotifier {
     _sortChats();
     notifyListeners();
     try {
-      if (isPinned) {
-        await api.delete('/profile/me/pins/${Uri.encodeComponent(chatId)}');
-      } else {
-        await api.post('/profile/me/pins/${Uri.encodeComponent(chatId)}');
+      final res = isPinned
+          ? await api.delete('/profile/me/pins/${Uri.encodeComponent(chatId)}')
+          : await api.post('/profile/me/pins/${Uri.encodeComponent(chatId)}');
+      if (res is Map) {
+        final rawList = res['pinnedChatIds'] ?? res['pins'];
+        if (rawList is List) {
+          pinnedChatIds = rawList
+              .map((e) => e.toString())
+              .where((e) => e.isNotEmpty)
+              .take(maxPinnedChats)
+              .toList();
+          _sortChats();
+          notifyListeners();
+        }
       }
       return true;
     } on ApiException catch (e) {
@@ -1047,6 +1239,7 @@ class AppState extends ChangeNotifier {
         ..addAll(previousPins);
       _sortChats();
       notifyListeners();
+      unawaited(loadPins());
       showToast(e.message, type: 'error');
       return true;
     } catch (_) {
@@ -1055,6 +1248,7 @@ class AppState extends ChangeNotifier {
         ..addAll(previousPins);
       _sortChats();
       notifyListeners();
+      unawaited(loadPins());
       return true;
     }
   }
@@ -1103,6 +1297,7 @@ class AppState extends ChangeNotifier {
       chats.removeWhere((c) => c.id == chatId);
       messagesByChat.remove(chatId);
       if (activeChatId == chatId) activeChatId = null;
+      unawaited(notifications.cancelChatNotification(chatId));
       notifyListeners();
     } catch (_) {
       showToast('حذف گفتگو ممکن نشد', type: 'error');
@@ -1112,9 +1307,12 @@ class AppState extends ChangeNotifier {
   Future<void> loadBlockedUsers() async {
     try {
       final res = await api.get('/profile/me/blocks');
-      if (res is Map && res['blocks'] is List) {
-        blockedChatIds = (res['blocks'] as List).map((e) => e.toString()).toList();
-        notifyListeners();
+      if (res is Map) {
+        final rawList = res['blockedChatIds'] ?? res['blocks'];
+        if (rawList is List) {
+          blockedChatIds = rawList.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+          notifyListeners();
+        }
       }
     } catch (_) {}
   }
@@ -1146,6 +1344,7 @@ class AppState extends ChangeNotifier {
     activeChatId = chatId;
     selectedTabIndex = 0;
     ws.sendActiveChat(chatId);
+    unawaited(notifications.cancelChatNotification(chatId));
     final idx = chats.indexWhere((c) => c.id == chatId);
     if (idx != -1) {
       chats[idx] = chats[idx].copyWith(
@@ -1530,7 +1729,7 @@ class AppState extends ChangeNotifier {
         notifyChess = res['chess'] != false;
         notifyChessOnline = res['chessOnline'] != false;
         notifySound = res['sound'] != false;
-        notifySmart = res['smart'] != false;
+        notifySmart = true;
         final rawModes = res['chatModes'];
         if (rawModes is Map) {
           final parsed = <String, String>{};
@@ -1558,7 +1757,7 @@ class AppState extends ChangeNotifier {
     if (chess != null) notifyChess = chess;
     if (chessOnline != null) notifyChessOnline = chessOnline;
     if (sound != null) notifySound = sound;
-    if (smart != null) notifySmart = smart;
+    notifySmart = true;
     notifyListeners();
     try {
       await api.put('/profile/me/notifications', body: {
@@ -1566,7 +1765,7 @@ class AppState extends ChangeNotifier {
         'chess': notifyChess,
         'chessOnline': notifyChessOnline,
         'sound': notifySound,
-        'smart': notifySmart,
+        'smart': true,
       });
     } catch (_) {}
   }

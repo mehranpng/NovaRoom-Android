@@ -1000,7 +1000,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               child: RepaintBoundary(
                 child: ListView.builder(
                   controller: _scrollController,
-                  physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+                  physics: const AlwaysScrollableScrollPhysics(parent: NovaBouncingScrollPhysics()),
                   itemExtent: state.chatListThreeLines ? 84.0 : 72.0,
                   scrollCacheExtent: const ScrollCacheExtent.pixels(800),
                   padding: EdgeInsets.only(

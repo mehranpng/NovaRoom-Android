@@ -45,6 +45,9 @@ class WsService {
   void Function(String userId)? onPrivacyUpdated;
   void Function(Map<String, dynamic>? champion)? onChessChampionUpdated;
   void Function(String gameId, String opponentName)? onChessMatchFound;
+  void Function(String gameId, String opponentName)? onChessJoined;
+  void Function(String gameId, String senderName, String creatorId)? onChessOnlineSearching;
+  void Function(String gameId, String reason, int remainingSeconds)? onChessTimerWarning;
   void Function(String gameId)? onChessSearchExpired;
   void Function(String chatId, String messageId, Map<String, dynamic> ticTacToe)? onTicTacToeUpdated;
   void Function()? onBlockStatusChanged;
@@ -400,6 +403,21 @@ class WsService {
         );
       } else if (dataType == 'chess_match_found' && data['gameId'] != null) {
         onChessMatchFound?.call(data['gameId'].toString(), (data['opponentName'] ?? '').toString());
+      } else if (dataType == 'chess_joined' && data['gameId'] != null) {
+        onChessJoined?.call(data['gameId'].toString(), (data['opponentName'] ?? '').toString());
+      } else if (dataType == 'chess_online_searching' && data['gameId'] != null) {
+        onChessOnlineSearching?.call(
+          data['gameId'].toString(),
+          (data['senderName'] ?? '').toString(),
+          (data['creatorId'] ?? '').toString(),
+        );
+      } else if (dataType == 'chess_timer_warning' && data['gameId'] != null) {
+        final rem = data['remainingSeconds'] is num ? (data['remainingSeconds'] as num).toInt() : 0;
+        onChessTimerWarning?.call(
+          data['gameId'].toString(),
+          (data['reason'] ?? '').toString(),
+          rem,
+        );
       } else if (dataType == 'chess_search_expired' && data['gameId'] != null) {
         onChessSearchExpired?.call(data['gameId'].toString());
       } else if (dataType == 'tictactoe_updated') {

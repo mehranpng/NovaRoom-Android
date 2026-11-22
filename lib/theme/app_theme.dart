@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 enum AppThemeMode { system, light, dark }
@@ -687,4 +689,25 @@ class AppPalette {
   static Color danger(BuildContext context) => const Color(0xFFE53935);
   static Color success(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A);
+}
+
+class NovaBouncingScrollPhysics extends BouncingScrollPhysics {
+  const NovaBouncingScrollPhysics({
+    super.decelerationRate = ScrollDecelerationRate.normal,
+    super.parent,
+  });
+
+  @override
+  NovaBouncingScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return NovaBouncingScrollPhysics(
+      parent: buildParent(ancestor),
+      decelerationRate: decelerationRate,
+    );
+  }
+
+  @override
+  double frictionFactor(double overscrollFraction) {
+    final clamped = overscrollFraction.clamp(0.0, 1.0);
+    return 0.24 * math.pow(1.0 - clamped, 2);
+  }
 }

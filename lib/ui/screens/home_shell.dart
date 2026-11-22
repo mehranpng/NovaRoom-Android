@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/app_state.dart';
@@ -13,6 +14,7 @@ import '../widgets/notification_toast.dart';
 import '../widgets/screen_transition.dart';
 import '../widgets/telegram_icons.dart';
 import 'chat_list_screen.dart';
+import 'chat_room_screen.dart';
 import 'chess_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
@@ -214,6 +216,26 @@ class _HomeShellState extends State<HomeShell> {
     final showBottomNav = !_inProfileEdit && !(_inChessMatch && idx == 1);
     final hasMusic = state.playingAudioFile != null;
 
+    final pendingChatId = state.consumePendingNotificationChatId();
+    if (pendingChatId != null && pendingChatId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        final nav = Navigator.of(context, rootNavigator: true);
+        _selectTab(state, 0);
+        await state.openChat(pendingChatId);
+        if (!mounted) return;
+        await nav.push(
+          novaPageRoute(
+            builder: (_) => ChatRoomScreen(chatId: pendingChatId),
+            visualEffects: state.visualEffects,
+          ),
+        );
+        if (mounted) {
+          state.closeActiveChat();
+        }
+      });
+    }
+
     if (idx != _lastObservedTab) {
       _lastObservedTab = idx;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -409,10 +431,9 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
   static const _labels = ['گفتگوها', 'شطرنج', 'تنظیمات', 'پروفایل'];
   final ValueNotifier<double?> _navDragPos = ValueNotifier<double?>(null);
   bool _longPressActive = false;
-  bool _horizontalDragActive = false;
   int _lastNavTarget = -1;
 
-  bool get _isNavDragging => _longPressActive || _horizontalDragActive;
+  bool get _isNavDragging => _longPressActive;
 
   @override
   void dispose() {
@@ -425,12 +446,8 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
     return ((localDx - 4.0) / tabWidth - 0.5).clamp(0.0, 3.0);
   }
 
-  void _beginDrag(double initialPos, {required bool isLongPress}) {
-    if (isLongPress) {
-      _longPressActive = true;
-    } else {
-      _horizontalDragActive = true;
-    }
+  void _beginDrag(double initialPos) {
+    _longPressActive = true;
     _lastNavTarget = widget.activeIndex;
     _navDragPos.value = initialPos.clamp(0.0, 3.0);
     widget.onDragActiveChanged(true);
@@ -448,15 +465,16 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
     final target = clamped.round().clamp(0, 3);
     if (target != _lastNavTarget) {
       _lastNavTarget = target;
+      HapticFeedback.selectionClick();
       widget.onSelect(target);
     }
   }
 
   void _handleLongPressStart(LongPressStartDetails details, double tabWidth) {
-    if (_horizontalDragActive) return;
     final touchedTab = ((details.localPosition.dx - 4.0) / tabWidth).floor().clamp(0, 3);
     if (touchedTab != widget.activeIndex) return;
-    _beginDrag(_pageForLocalDx(details.localPosition.dx, tabWidth), isLongPress: true);
+    HapticFeedback.mediumImpact();
+    _beginDrag(_pageForLocalDx(details.localPosition.dx, tabWidth));
   }
 
   void _handleLongPressMoveUpdate(LongPressMoveUpdateDetails details, double tabWidth) {
@@ -464,22 +482,10 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
     _updateDragToPage(_pageForLocalDx(details.localPosition.dx, tabWidth));
   }
 
-  void _handleHorizontalDragStart(DragStartDetails details, double tabWidth) {
-    if (_longPressActive) return;
-    _beginDrag(_pageForLocalDx(details.localPosition.dx, tabWidth), isLongPress: false);
-  }
-
-  void _handleHorizontalDragUpdate(DragUpdateDetails details, double tabWidth) {
-    if (!_horizontalDragActive || tabWidth <= 0) return;
-    _updateDragToPage(_pageForLocalDx(details.localPosition.dx, tabWidth));
-  }
-
-  void _finishDrag({required bool isLongPress}) {
-    if (isLongPress && !_longPressActive) return;
-    if (!isLongPress && !_horizontalDragActive) return;
+  void _finishDrag() {
+    if (!_longPressActive) return;
     final target = (_navDragPos.value ?? widget.activeIndex.toDouble()).round().clamp(0, 3);
     _longPressActive = false;
-    _horizontalDragActive = false;
     _navDragPos.value = null;
     widget.onDragActiveChanged(false);
     setState(() {});
@@ -599,14 +605,10 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
       textDirection: TextDirection.ltr,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onHorizontalDragStart: (d) => _handleHorizontalDragStart(d, tabWidth),
-        onHorizontalDragUpdate: (d) => _handleHorizontalDragUpdate(d, tabWidth),
-        onHorizontalDragEnd: (_) => _finishDrag(isLongPress: false),
-        onHorizontalDragCancel: () => _finishDrag(isLongPress: false),
         onLongPressStart: (d) => _handleLongPressStart(d, tabWidth),
         onLongPressMoveUpdate: (d) => _handleLongPressMoveUpdate(d, tabWidth),
-        onLongPressEnd: (_) => _finishDrag(isLongPress: true),
-        onLongPressCancel: () => _finishDrag(isLongPress: true),
+        onLongPressEnd: (_) => _finishDrag(),
+        onLongPressCancel: () => _finishDrag(),
         child: AnimatedScale(
           duration: widget.visualEffects ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,

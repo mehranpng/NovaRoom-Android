@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../models/models.dart';
 import '../../services/api_service.dart';
@@ -426,7 +427,7 @@ Widget _tgRow(
   NovaColors nova, {
   IconData? icon,
   Widget? iconWidget,
-  required Color iconBg,
+  Color? iconBg,
   Color? iconBgBottom,
   required String title,
   String? subtitle,
@@ -443,15 +444,17 @@ Widget _tgRow(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
       child: Row(
         children: [
-          SettingsIconBadge(
-            icon: icon,
-            backgroundColor: iconBg,
-            gradientBottomColor: iconBgBottom,
-            size: 28,
-            borderRadius: 10,
-            child: iconWidget,
-          ),
-          const SizedBox(width: 16),
+          if (icon != null || iconWidget != null) ...[
+            SettingsIconBadge(
+              icon: icon,
+              backgroundColor: iconBg ?? nova.accent,
+              gradientBottomColor: iconBgBottom,
+              size: 28,
+              borderRadius: 10,
+              child: iconWidget,
+            ),
+            const SizedBox(width: 16),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1770,14 +1773,43 @@ class _TgColorSwatchState extends State<_TgColorSwatch> with SingleTickerProvide
   }
 }
 
-class _NotificationsPage extends StatelessWidget {
+class _NotificationsPage extends StatefulWidget {
   const _NotificationsPage();
+
+  @override
+  State<_NotificationsPage> createState() => _NotificationsPageState();
+}
+
+class _NotificationsPageState extends State<_NotificationsPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppScope.read(context).notifications.refreshPermissionStatus();
+    });
+  }
+
+  Future<void> _handlePermissionTap(AppState state) async {
+    final res = await state.notifications.requestPermission();
+    if (!mounted) return;
+    if (res == 'granted') {
+      state.showToast('دسترسی اعلان فعال شد', type: 'success');
+    } else if (!state.notifications.nativeAvailable) {
+      state.showToast('برای فعال‌سازی اعلان سیستمی نسخه جدید اپ را بیلد کنید', type: 'info');
+    } else {
+      state.showToast('از تنظیمات دستگاه اعلان‌های نواروم را فعال کنید', type: 'info');
+    }
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final nova = AppPalette.of(context);
     final anyEnabled = state.notifyMessages || state.notifyChess || state.notifyChessOnline;
+    final perm = state.notifications.permissionStatus;
+    final permDenied = perm == 'denied';
 
     return _SettingsSubScaffold(
       title: 'اعلان‌ها و صداها',
@@ -1792,19 +1824,31 @@ class _NotificationsPage extends StatelessWidget {
             child: TgSettingsSoundsIcon(size: 40, color: Colors.white),
           ),
           subtitle: anyEnabled
-              ? 'اعلان‌های نواروم برای پیام‌ها و بازی‌ها فعال هستند'
+              ? 'اعلان‌های هوشمند نواروم برای پیام‌ها و بازی‌ها فعال هستند'
               : 'تمام اعلان‌ها غیرفعال هستند',
         ),
         const SizedBox(height: 8),
-        _tgSectionHeader(nova, 'اعلان‌های گفتگو و بازی'),
+        _tgSectionHeader(nova, 'اعلان‌ها و صدا'),
         _tgIsland(
           nova,
           children: [
+            if (permDenied)
+              _tgRow(
+                nova,
+                title: 'اجازه اعلان دستگاه',
+                subtitle: 'دسترسی اعلان در سیستم مسدود یا غیرفعال است',
+                trailing: Text(
+                  'فعال‌سازی',
+                  style: TextStyle(
+                    color: nova.accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () => _handlePermissionTap(state),
+              ),
             _tgSwitchRow(
               nova,
-              iconWidget: const TgSettingsChatIcon(size: 20, color: Colors.white),
-              iconBg: const Color(0xFF4F85F6),
-              iconBgBottom: const Color(0xFF3568E8),
               title: 'اعلان پیام‌ها',
               subtitle: 'دریافت اعلان پیام‌های جدید در گفتگوها',
               value: state.notifyMessages,
@@ -1812,9 +1856,6 @@ class _NotificationsPage extends StatelessWidget {
             ),
             _tgSwitchRow(
               nova,
-              iconWidget: const TgMainTabsChessIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFFF09F1B),
-              iconBgBottom: const Color(0xFFE18A11),
               title: 'اعلان شطرنج',
               subtitle: 'دریافت اعلان شروع بازی و هشدار تایمر شطرنج',
               value: state.notifyChess,
@@ -1822,46 +1863,19 @@ class _NotificationsPage extends StatelessWidget {
             ),
             _tgSwitchRow(
               nova,
-              iconWidget: const TgGlobeGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF55CA47),
-              iconBgBottom: const Color(0xFF27B434),
               title: 'اعلان شطرنج آنلاین',
               subtitle: 'اطلاع‌رسانی وقتی بازیکنی در شطرنج آنلاین منتظر حریف است',
               value: state.notifyChessOnline,
               onChanged: (v) => state.updateNotificationSettings(chessOnline: v),
             ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _tgSectionHeader(nova, 'صدا و هوشمندی'),
-        _tgIsland(
-          nova,
-          children: [
             _tgSwitchRow(
               nova,
-              iconWidget: const TgSoundGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF32C0CE),
-              iconBgBottom: const Color(0xFF1D9CC6),
               title: 'صدای اعلان',
-              subtitle: 'پخش صدا داخل برنامه هنگام دریافت اعلان',
+              subtitle: 'پخش صدا و لرزش هنگام دریافت اعلان',
               value: state.notifySound,
               onChanged: anyEnabled ? (v) => state.updateNotificationSettings(sound: v) : null,
             ),
-            _tgSwitchRow(
-              nova,
-              iconWidget: const TgSparkleGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF8B5CF6),
-              iconBgBottom: const Color(0xFF7C3AED),
-              title: 'اعلان هوشمند',
-              subtitle: 'کاهش صدای اعلان در پیام‌های پشت‌سرهم از یک گفتگو',
-              value: state.notifySmart,
-              onChanged: state.notifyMessages ? (v) => state.updateNotificationSettings(smart: v) : null,
-            ),
           ],
-        ),
-        _tgSectionFooter(
-          nova,
-          'تنظیمات بی‌صدا کردن هر گفتگو به صورت جداگانه در صفحه پروفایل همان گفتگو قابل تغییر است.',
         ),
       ],
     );
@@ -1876,62 +1890,276 @@ class _PrivacyPage extends StatefulWidget {
 }
 
 class _PrivacyPageState extends State<_PrivacyPage> {
-  String _subView = 'main';
-  bool _busy = false;
-  String _error = '';
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppScope.read(context).loadRecoveryStatus();
+    });
+  }
 
+  void _pushSecuritySubpage(Widget page) {
+    final state = AppScope.read(context);
+    Navigator.of(context).push(
+      novaPageRoute(
+        visualEffects: state.visualEffects,
+        builder: (_) => page,
+      ),
+    );
+  }
+
+  String _visLabel(String? v) {
+    switch (v) {
+      case 'friends':
+        return 'دوستان';
+      case 'none':
+      case 'nobody':
+        return 'هیچ‌کس';
+      default:
+        return 'همه';
+    }
+  }
+
+  Future<void> _setVisibility(String field, String value) async {
+    final state = AppScope.read(context);
+    try {
+      await state.api.patch('/profile/me/privacy', body: {field: value});
+      await state.refreshProfile();
+      state.showToast('تنظیمات حریم خصوصی ذخیره شد', type: 'success');
+    } catch (_) {
+      state.showToast('ذخیره تغییر انجام نشد', type: 'error');
+    }
+  }
+
+  void _pickVisibility(String title, String field, String? current) {
+    final nova = AppPalette.of(context);
+    final normalizedCurrent = current == 'none' ? 'nobody' : (current ?? 'everyone');
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: nova.bgSecondary,
+      showDragHandle: true,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Text(
+                    'چه کسانی بتوانند $title شما را ببینند؟',
+                    style: TextStyle(color: nova.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _tgIsland(
+                  nova,
+                  children: [
+                    for (final opt in [
+                      ('everyone', 'همه', 'برای تمام کاربران نواروم نمایش داده می‌شود'),
+                      ('friends', 'دوستان', 'فقط کاربرانی که گفتگوی دوطرفه داشته‌اید'),
+                      ('nobody', 'هیچ‌کس', 'برای هیچ کاربری نمایش داده نمی‌شود'),
+                    ])
+                      InkWell(
+                        onTap: () {
+                          Navigator.of(ctx).pop();
+                          _setVisibility(field, opt.$1);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      opt.$2,
+                                      style: TextStyle(
+                                        color: nova.textPrimary,
+                                        fontSize: 15,
+                                        fontWeight: normalizedCurrent == opt.$1 ? FontWeight.w700 : FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opt.$3,
+                                      style: TextStyle(color: nova.textSecondary, fontSize: 12),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (normalizedCurrent == opt.$1)
+                                Icon(Icons.check_rounded, color: nova.accent, size: 22),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final nova = AppPalette.of(context);
+    final user = state.currentUser;
+
+    return _SettingsSubScaffold(
+      title: 'حریم خصوصی و امنیت',
+      children: [
+        _tgHeroHeader(
+          nova,
+          badge: const SettingsIconBadge(
+            backgroundColor: Color(0xFF55CA47),
+            gradientBottomColor: Color(0xFF27B434),
+            size: 62,
+            borderRadius: 999,
+            child: TgSettingsPrivacyIcon(size: 40, color: Colors.white),
+          ),
+          subtitle: 'کنترل امنیت حساب، کلمات بازیابی و حریم خصوصی نمایش پروفایل',
+        ),
+        const SizedBox(height: 8),
+        _tgSectionHeader(nova, 'حریم خصوصی'),
+        _tgIsland(
+          nova,
+          children: [
+            _tgRow(
+              nova,
+              title: 'آخرین بازدید',
+              trailing: Text(
+                _visLabel(user?.lastSeenVisibility),
+                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              onTap: () => _pickVisibility('آخرین بازدید', 'lastSeenVisibility', user?.lastSeenVisibility),
+            ),
+            _tgRow(
+              nova,
+              title: 'عکس پروفایل',
+              trailing: Text(
+                _visLabel(user?.avatarVisibility),
+                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              onTap: () => _pickVisibility('عکس پروفایل', 'avatarVisibility', user?.avatarVisibility),
+            ),
+            _tgRow(
+              nova,
+              title: 'بیوگرافی',
+              trailing: Text(
+                _visLabel(user?.bioVisibility),
+                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
+              ),
+              onTap: () => _pickVisibility('بیوگرافی', 'bioVisibility', user?.bioVisibility),
+            ),
+          ],
+        ),
+        _tgSectionFooter(
+          nova,
+          'در حالت «دوستان»، فقط کاربرانی که با آن‌ها گفتگوی دوطرفه داشته‌اید اطلاعات شما را می‌بینند.',
+        ),
+        const SizedBox(height: 16),
+        _tgSectionHeader(nova, 'امنیت'),
+        _tgIsland(
+          nova,
+          children: [
+            _tgRow(
+              nova,
+              iconWidget: const TgShieldKeyGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFF55CA47),
+              iconBgBottom: const Color(0xFF27B434),
+              title: 'تغییر رمز عبور',
+              subtitle: 'به‌روزرسانی رمز عبور با ۱۲ کلمه بازیابی',
+              onTap: () => _pushSecuritySubpage(
+                _ChangePasswordPage(
+                  initialRecoveryConfirmed: state.recoveryConfirmed == true,
+                  onRecoveryConfirmed: () => state.setRecoveryConfirmed(true),
+                ),
+              ),
+            ),
+            _tgRow(
+              nova,
+              iconWidget: const TgKeyGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFFF09F1B),
+              iconBgBottom: const Color(0xFFE18A11),
+              title: 'عبارت بازیابی ۱۲ کلمه‌ای',
+              subtitle: state.recoveryConfirmed == true ? 'ذخیره‌سازی تایید شده' : 'مشاهده و تایید کلمات بازیابی',
+              dotColor: state.recoveryConfirmed == false ? nova.accent : null,
+              onTap: () => _pushSecuritySubpage(
+                _RecoveryPhrasePage(
+                  initialConfirmed: state.recoveryConfirmed == true,
+                  onConfirmed: () => state.setRecoveryConfirmed(true),
+                ),
+              ),
+            ),
+            _tgRow(
+              nova,
+              iconWidget: const TgTrashGlyphIcon(size: 18, color: Colors.white),
+              iconBg: const Color(0xFFF45255),
+              iconBgBottom: const Color(0xFFDF3955),
+              title: 'حذف حساب کاربری',
+              subtitle: user?.deletionScheduledFor != null ? 'حذف حساب در صف انتظار است' : 'حذف دائمی حساب و پیام‌ها',
+              titleColor: AppPalette.danger(context),
+              dotColor: user?.deletionScheduledFor != null ? AppPalette.danger(context) : null,
+              onTap: () => _pushSecuritySubpage(const _DeleteAccountPage()),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _RecoveryPhrasePage extends StatefulWidget {
+  final bool initialConfirmed;
+  final VoidCallback? onConfirmed;
+
+  const _RecoveryPhrasePage({
+    this.initialConfirmed = false,
+    this.onConfirmed,
+  });
+
+  @override
+  State<_RecoveryPhrasePage> createState() => _RecoveryPhrasePageState();
+}
+
+class _RecoveryPhrasePageState extends State<_RecoveryPhrasePage> {
   List<String>? _recoveryWords;
-  bool _recoveryLoading = false;
-  bool _recoveryConfirmed = false;
+  bool _loading = true;
+  late bool _confirmed = widget.initialConfirmed;
   bool _wordsHidden = true;
-  String _recoveryError = '';
-
-  final _curPassCtrl = TextEditingController();
-  final _newPassCtrl = TextEditingController();
-  final _confirmPassCtrl = TextEditingController();
-  final _delPassCtrl = TextEditingController();
+  String _error = '';
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadE2eeStatus());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  @override
-  void dispose() {
-    _curPassCtrl.dispose();
-    _newPassCtrl.dispose();
-    _confirmPassCtrl.dispose();
-    _delPassCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadE2eeStatus() async {
-    final state = AppScope.read(context);
-    try {
-      final res = await state.api.get('/e2ee/me');
-      if (mounted && res is Map) {
-        setState(() {
-          _recoveryConfirmed = res['recoveryConfirmed'] == true;
-        });
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _openRecoveryView() async {
+  Future<void> _load() async {
     final state = AppScope.read(context);
     setState(() {
-      _subView = 'recovery';
-      _wordsHidden = true;
-      _recoveryLoading = true;
-      _recoveryError = '';
+      _loading = true;
       _error = '';
     });
     try {
       final res = await state.api.get('/e2ee/me');
       if (!mounted) return;
       if (res is Map) {
-        _recoveryConfirmed = res['recoveryConfirmed'] == true;
+        final serverConfirmed = res['recoveryConfirmed'] == true;
+        if (serverConfirmed && !_confirmed) {
+          _confirmed = true;
+          widget.onConfirmed?.call();
+        }
         final encPhrase = res['encryptedRecoveryPhrase']?.toString();
         final words = await state.e2ee.decryptRecoveryPhraseWithPrivateKey(
           encPhrase,
@@ -1941,18 +2169,18 @@ class _PrivacyPageState extends State<_PrivacyPage> {
         if (words != null) {
           setState(() => _recoveryWords = words);
         } else {
-          setState(() => _recoveryError = 'دریافت کلمات بازیابی از کلید این دستگاه ممکن نشد.');
+          setState(() => _error = 'دریافت کلمات بازیابی از کلید این دستگاه ممکن نشد.');
         }
       } else {
-        setState(() => _recoveryError = 'اطلاعات بازیابی یافت نشد.');
+        setState(() => _error = 'اطلاعات بازیابی یافت نشد.');
       }
     } catch (_) {
       if (mounted) {
-        setState(() => _recoveryError = 'خطا در بارگذاری کلمات بازیابی.');
+        setState(() => _error = 'خطا در بارگذاری کلمات بازیابی.');
       }
     } finally {
       if (mounted) {
-        setState(() => _recoveryLoading = false);
+        setState(() => _loading = false);
       }
     }
   }
@@ -2063,7 +2291,8 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                                 try {
                                   await state.api.post('/e2ee/me/recovery/confirm');
                                   if (mounted) {
-                                    setState(() => _recoveryConfirmed = true);
+                                    setState(() => _confirmed = true);
+                                    widget.onConfirmed?.call();
                                   }
                                   if (ctx.mounted) Navigator.of(ctx).pop();
                                   state.showToast('ذخیره کلمات بازیابی تایید شد', type: 'success');
@@ -2097,104 +2326,283 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     }
   }
 
-  String _visLabel(String? v) {
-    switch (v) {
-      case 'friends':
-        return 'دوستان';
-      case 'none':
-      case 'nobody':
-        return 'هیچ‌کس';
-      default:
-        return 'همه';
-    }
-  }
-
-  Future<void> _setVisibility(String field, String value) async {
-    final state = AppScope.read(context);
-    try {
-      await state.api.patch('/profile/me/privacy', body: {field: value});
-      await state.refreshProfile();
-      state.showToast('تنظیمات حریم خصوصی ذخیره شد', type: 'success');
-    } catch (_) {
-      state.showToast('ذخیره تغییر انجام نشد', type: 'error');
-    }
-  }
-
-  void _pickVisibility(String title, String field, String? current) {
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
     final nova = AppPalette.of(context);
-    final normalizedCurrent = current == 'none' ? 'nobody' : (current ?? 'everyone');
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: nova.bgSecondary,
-      showDragHandle: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                  child: Text(
-                    'چه کسانی بتوانند $title شما را ببینند؟',
-                    style: TextStyle(color: nova.textPrimary, fontSize: 16, fontWeight: FontWeight.w700),
+
+    return _SettingsSubScaffold(
+      title: 'عبارت بازیابی ۱۲ کلمه‌ای',
+      children: [
+        _tgHeroHeader(
+          nova,
+          badge: const SettingsIconBadge(
+            backgroundColor: Color(0xFFF09F1B),
+            gradientBottomColor: Color(0xFFE18A11),
+            size: 62,
+            borderRadius: 999,
+            child: TgKeyGlyphIcon(size: 38, color: Colors.white),
+          ),
+          subtitle: 'این ۱۲ کلمه برای بازیابی پیام‌های رمزنگاری‌شده ضروری است. آن را در جای امن نگهداری کنید.',
+        ),
+        const SizedBox(height: 8),
+        _tgIsland(
+          nova,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'عبارت ۱۲ کلمه‌ای شما',
+                        style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
+                      ),
+                      NovaTapButton(
+                        onPressed: _recoveryWords == null
+                            ? null
+                            : () => setState(() => _wordsHidden = !_wordsHidden),
+                        color: nova.bgTertiary,
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _wordsHidden ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                              size: 15,
+                              color: nova.accent,
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              _wordsHidden ? 'نمایش' : 'مخفی',
+                              style: TextStyle(color: nova.accent, fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: 10),
-                _tgIsland(
-                  nova,
-                  children: [
-                    for (final opt in [
-                      ('everyone', 'همه', 'برای تمام کاربران نواروم نمایش داده می‌شود'),
-                      ('friends', 'دوستان', 'فقط کاربرانی که گفتگوی دوطرفه داشته‌اید'),
-                      ('nobody', 'هیچ‌کس', 'برای هیچ کاربری نمایش داده نمی‌شود'),
-                    ])
-                      InkWell(
-                        onTap: () {
-                          Navigator.of(ctx).pop();
-                          _setVisibility(field, opt.$1);
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      opt.$2,
-                                      style: TextStyle(
-                                        color: nova.textPrimary,
-                                        fontSize: 15,
-                                        fontWeight: normalizedCurrent == opt.$1 ? FontWeight.w700 : FontWeight.w500,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      opt.$3,
-                                      style: TextStyle(color: nova.textSecondary, fontSize: 12),
-                                    ),
-                                  ],
-                                ),
+                  const SizedBox(height: 14),
+                  if (_loading)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 28),
+                      child: Center(child: CircularProgressIndicator(color: nova.accent)),
+                    )
+                  else if (_error.isNotEmpty)
+                    Text(_error, style: TextStyle(color: AppPalette.danger(context), fontSize: 13))
+                  else if (_recoveryWords != null)
+                    GestureDetector(
+                      onTap: () {
+                        if (_wordsHidden) setState(() => _wordsHidden = false);
+                      },
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 2.5,
+                          ),
+                          itemCount: _recoveryWords!.length,
+                          itemBuilder: (ctx, i) => Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            decoration: BoxDecoration(
+                              color: nova.bgTertiary,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${i + 1}. ${_wordsHidden ? '•••••' : _recoveryWords![i]}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: nova.textPrimary,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                fontFamily: 'Nunito',
                               ),
-                              if (normalizedCurrent == opt.$1)
-                                Icon(Icons.check_rounded, color: nova.accent, size: 22),
-                            ],
+                            ),
                           ),
                         ),
                       ),
+                    ),
+                  if (_recoveryWords != null) ...[
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: NovaTapButton(
+                            onPressed: () async {
+                              await Clipboard.setData(ClipboardData(text: _recoveryWords!.join(' ')));
+                              state.showToast('۱۲ کلمه بازیابی کپی شدند', type: 'success');
+                            },
+                            color: nova.bgTertiary,
+                            borderRadius: BorderRadius.circular(999),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.copy_rounded, size: 17, color: nova.textPrimary),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'کپی کلمات',
+                                  style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w700, fontSize: 13.5),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (!_confirmed) ...[
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: NovaTapButton(
+                              onPressed: _showVerifyRecoveryDialog,
+                              color: nova.accent,
+                              borderRadius: BorderRadius.circular(999),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: const Center(
+                                child: Text(
+                                  'تایید ذخیره',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (_confirmed) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: AppPalette.success(context).withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.check_circle_rounded, size: 18, color: AppPalette.success(context)),
+                            const SizedBox(width: 6),
+                            Text(
+                              'ذخیره‌سازی کلمات بازیابی تایید شده است',
+                              style: TextStyle(
+                                color: AppPalette.success(context),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ],
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
+          ],
         ),
-      ),
+      ],
     );
+  }
+}
+
+class _ChangePasswordPage extends StatefulWidget {
+  final bool initialRecoveryConfirmed;
+  final VoidCallback? onRecoveryConfirmed;
+
+  const _ChangePasswordPage({
+    this.initialRecoveryConfirmed = false,
+    this.onRecoveryConfirmed,
+  });
+
+  @override
+  State<_ChangePasswordPage> createState() => _ChangePasswordPageState();
+}
+
+class _ChangePasswordPageState extends State<_ChangePasswordPage> {
+  bool _busy = false;
+  String _error = '';
+  late bool _recoveryConfirmed = widget.initialRecoveryConfirmed;
+
+  final _curPassCtrl = TextEditingController();
+  final _newPassCtrl = TextEditingController();
+  final _confirmPassCtrl = TextEditingController();
+  late final List<TextEditingController> _recoveryInputCtrls =
+      List.generate(12, (_) => TextEditingController());
+  late final List<FocusNode> _recoveryFocusNodes =
+      List.generate(12, (_) => FocusNode());
+
+  @override
+  void dispose() {
+    _curPassCtrl.dispose();
+    _newPassCtrl.dispose();
+    _confirmPassCtrl.dispose();
+    for (final c in _recoveryInputCtrls) {
+      c.dispose();
+    }
+    for (final f in _recoveryFocusNodes) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  List<String> _parseRecoveryWords(String raw) {
+    return raw
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z\s]+'), ' ')
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((w) => w.isNotEmpty)
+        .toList();
+  }
+
+  bool _applyRecoveryPaste(String raw, int startIndex) {
+    final parsed = _parseRecoveryWords(raw);
+    if (parsed.length <= 1) return false;
+    if (parsed.length >= 12) {
+      for (var i = 0; i < 12; i++) {
+        _recoveryInputCtrls[i].text = parsed[i];
+      }
+      setState(() => _error = '');
+      _recoveryFocusNodes[11].requestFocus();
+      return true;
+    }
+    for (var offset = 0; offset < parsed.length && startIndex + offset < 12; offset++) {
+      _recoveryInputCtrls[startIndex + offset].text = parsed[offset];
+    }
+    setState(() => _error = '');
+    final target = math.min(11, startIndex + parsed.length);
+    _recoveryFocusNodes[target].requestFocus();
+    return true;
+  }
+
+  Future<void> _pasteRecoveryFromClipboard() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text ?? '';
+    if (text.trim().isEmpty) return;
+    if (!_applyRecoveryPaste(text, 0)) {
+      final parsed = _parseRecoveryWords(text);
+      if (parsed.isNotEmpty) {
+        _recoveryInputCtrls[0].text = parsed.first;
+        setState(() => _error = '');
+      }
+    }
+  }
+
+  void _clearRecoveryInputs() {
+    for (final c in _recoveryInputCtrls) {
+      c.clear();
+    }
+    setState(() => _error = '');
+    _recoveryFocusNodes[0].requestFocus();
   }
 
   Future<void> _changePassword() async {
@@ -2205,46 +2613,18 @@ class _PrivacyPageState extends State<_PrivacyPage> {
       setState(() => _error = 'رمز عبور جدید باید حداقل ۸ کاراکتر باشد');
       return;
     }
+    if (next == cur) {
+      setState(() => _error = 'رمز عبور جدید باید با رمز فعلی متفاوت باشد');
+      return;
+    }
     if (next != conf) {
       setState(() => _error = 'رمز جدید و تکرار آن یکسان نیستند');
       return;
     }
-    final state = AppScope.read(context);
-    setState(() {
-      _busy = true;
-      _error = '';
-    });
-    try {
-      final rewrapped = await state.e2ee.rewrapPrivateKeyWithNewPassword(
-        next,
-        userChatId: state.currentUser?.chatId,
-      );
-      final bundle = rewrapped ?? (await state.e2ee.generateUserE2EEBundle(next)).bundle;
-      await state.api.post('/auth/change-password', body: {
-        'currentPassword': cur,
-        'newPassword': next,
-        'e2ee': bundle.toJson(),
-      });
-      _curPassCtrl.clear();
-      _newPassCtrl.clear();
-      _confirmPassCtrl.clear();
-      if (mounted) {
-        setState(() => _subView = 'main');
-        state.showToast('رمز عبور با موفقیت تغییر یافت', type: 'success');
-      }
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'تغییر رمز عبور ممکن نشد');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _scheduleDeletion() async {
-    final pass = _delPassCtrl.text;
-    if (pass.isEmpty) {
-      setState(() => _error = 'رمز عبور را وارد کنید');
+    final words = _recoveryInputCtrls.map((c) => c.text.trim().toLowerCase()).toList();
+    final wordRe = RegExp(r'^[a-z]+$');
+    if (words.any((w) => w.isEmpty || !wordRe.hasMatch(w))) {
+      setState(() => _error = 'لطفاً هر ۱۲ کلمه بازیابی را به ترتیب و با املای صحیح وارد کنید');
       return;
     }
     final state = AppScope.read(context);
@@ -2253,30 +2633,47 @@ class _PrivacyPageState extends State<_PrivacyPage> {
       _error = '';
     });
     try {
-      await state.api.post('/account/deletion', body: {'password': pass});
-      _delPassCtrl.clear();
-      await state.refreshProfile();
+      final meRes = await state.api.get('/e2ee/me');
+      if (meRes is! Map) {
+        if (mounted) setState(() => _error = 'اطلاعات کلید رمزنگاری یافت نشد');
+        return;
+      }
+      final pubKey = meRes['publicKey']?.toString();
+      final recEnc = meRes['recoveryEncryptedPrivateKey']?.toString();
+      final recSalt = meRes['recoverySalt']?.toString();
+      final rewrapped = await state.e2ee.rewrapPrivateKeyWithRecoveryPhrase(
+        words: words,
+        newPassword: next,
+        publicKey: pubKey,
+        recoveryEncryptedPrivateKey: recEnc,
+        recoverySalt: recSalt,
+      );
+      if (rewrapped == null) {
+        if (mounted) setState(() => _error = '۱۲ کلمه بازیابی اشتباه است یا ترتیب آن‌ها درست نیست');
+        return;
+      }
+      await state.api.post('/auth/change-password', body: {
+        'currentPassword': cur,
+        'newPassword': next,
+        'e2ee': rewrapped.toJson(),
+      });
       if (mounted) {
-        setState(() => _subView = 'main');
-        state.showToast('درخواست حذف حساب ثبت شد', type: 'info');
+        state.showToast('رمز عبور با موفقیت تغییر یافت', type: 'success');
+        Navigator.of(context).pop();
       }
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      final msg = e.message;
+      if (mounted) {
+        if (msg.contains('Current password is incorrect')) {
+          setState(() => _error = 'رمز عبور فعلی اشتباه است');
+        } else if (msg.contains('Recovery verification')) {
+          setState(() => _error = 'تایید ۱۲ کلمه بازیابی انجام نشد');
+        } else {
+          setState(() => _error = msg);
+        }
+      }
     } catch (_) {
-      if (mounted) setState(() => _error = 'عملیات انجام نشد');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _cancelDeletion() async {
-    final state = AppScope.read(context);
-    setState(() => _busy = true);
-    try {
-      await state.api.post('/account/deletion/cancel');
-      await state.refreshProfile();
-      state.showToast('حذف حساب لغو شد', type: 'success');
-    } catch (_) {
+      if (mounted) setState(() => _error = 'تغییر رمز عبور ممکن نشد');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2299,24 +2696,24 @@ class _PrivacyPageState extends State<_PrivacyPage> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final nova = AppPalette.of(context);
-    final user = state.currentUser;
+    final hasAnyWord = _recoveryInputCtrls.any((c) => c.text.trim().isNotEmpty);
 
-    if (_subView == 'recovery') {
-      return _SettingsSubScaffold(
-        title: 'عبارت بازیابی ۱۲ کلمه‌ای',
-        children: [
-          _tgHeroHeader(
-            nova,
-            badge: const SettingsIconBadge(
-              icon: Icons.key_rounded,
-              backgroundColor: Color(0xFFF09F1B),
-              gradientBottomColor: Color(0xFFE18A11),
-              size: 62,
-              borderRadius: 999,
-            ),
-            subtitle: 'این ۱۲ کلمه برای بازیابی پیام‌های رمزنگاری‌شده ضروری است. آن را در جای امن نگهداری کنید.',
+    return _SettingsSubScaffold(
+      title: 'تغییر رمز عبور',
+      children: [
+        _tgHeroHeader(
+          nova,
+          badge: const SettingsIconBadge(
+            backgroundColor: Color(0xFF55CA47),
+            gradientBottomColor: Color(0xFF27B434),
+            size: 62,
+            borderRadius: 999,
+            child: TgShieldKeyGlyphIcon(size: 36, color: Colors.white),
           ),
-          const SizedBox(height: 8),
+          subtitle: 'با تغییر رمز عبور، کلید رمزنگاری پیام‌های شما نیز با رمز جدید به‌روزرسانی می‌شود.',
+        ),
+        const SizedBox(height: 8),
+        if (!_recoveryConfirmed) ...[
           _tgIsland(
             nova,
             children: [
@@ -2326,446 +2723,339 @@ class _PrivacyPageState extends State<_PrivacyPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'عبارت ۱۲ کلمه‌ای شما',
-                          style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w700),
-                        ),
-                        NovaTapButton(
-                          onPressed: _recoveryWords == null
-                              ? null
-                              : () => setState(() => _wordsHidden = !_wordsHidden),
-                          color: nova.bgTertiary,
-                          borderRadius: BorderRadius.circular(999),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                _wordsHidden ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-                                size: 15,
-                                color: nova.accent,
-                              ),
-                              const SizedBox(width: 5),
-                              Text(
-                                _wordsHidden ? 'نمایش' : 'مخفی',
-                                style: TextStyle(color: nova.accent, fontSize: 12.5, fontWeight: FontWeight.w600),
-                              ),
-                            ],
+                        Icon(Icons.key_rounded, size: 18, color: nova.accent),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'ابتدا ۱۲ کلمه بازیابی خود را ذخیره کنید',
+                            style: TextStyle(
+                              color: nova.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    if (_recoveryLoading)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 28),
-                        child: Center(child: CircularProgressIndicator(color: nova.accent)),
-                      )
-                    else if (_recoveryError.isNotEmpty)
-                      Text(_recoveryError, style: TextStyle(color: AppPalette.danger(context), fontSize: 13))
-                    else if (_recoveryWords != null)
-                      GestureDetector(
-                        onTap: () {
-                          if (_wordsHidden) setState(() => _wordsHidden = false);
-                        },
-                        child: Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: GridView.builder(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              mainAxisSpacing: 8,
-                              crossAxisSpacing: 8,
-                              childAspectRatio: 2.5,
+                    const SizedBox(height: 6),
+                    Text(
+                      'برای تغییر رمز عبور باید ۱۲ کلمه بازیابی حساب را به ترتیب وارد کنید. اگر هنوز آن‌ها را ندیده‌اید، از بخش عبارت بازیابی مشاهده کنید.',
+                      style: TextStyle(color: nova.textSecondary, fontSize: 12.5, height: 1.5),
+                    ),
+                    const SizedBox(height: 12),
+                    NovaTapButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          novaPageRoute(
+                            visualEffects: state.visualEffects,
+                            builder: (_) => _RecoveryPhrasePage(
+                              initialConfirmed: _recoveryConfirmed,
+                              onConfirmed: () {
+                                if (mounted) setState(() => _recoveryConfirmed = true);
+                                widget.onRecoveryConfirmed?.call();
+                              },
                             ),
-                            itemCount: _recoveryWords!.length,
-                            itemBuilder: (ctx, i) => Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                              decoration: BoxDecoration(
-                                color: nova.bgTertiary,
-                                borderRadius: BorderRadius.circular(12),
+                          ),
+                        );
+                      },
+                      color: nova.bgTertiary,
+                      borderRadius: BorderRadius.circular(999),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Center(
+                        child: Text(
+                          'مشاهده ۱۲ کلمه بازیابی',
+                          style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
+        _tgIsland(
+          nova,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: _curPassCtrl,
+                    obscureText: true,
+                    textDirection: TextDirection.ltr,
+                    onChanged: (_) {
+                      if (_error.isNotEmpty) setState(() => _error = '');
+                    },
+                    decoration: _pillField(nova, 'رمز عبور فعلی'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _newPassCtrl,
+                    obscureText: true,
+                    textDirection: TextDirection.ltr,
+                    onChanged: (_) {
+                      if (_error.isNotEmpty) setState(() => _error = '');
+                    },
+                    decoration: _pillField(nova, 'رمز عبور جدید (حداقل ۸ کاراکتر)'),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _confirmPassCtrl,
+                    obscureText: true,
+                    textDirection: TextDirection.ltr,
+                    onChanged: (_) {
+                      if (_error.isNotEmpty) setState(() => _error = '');
+                    },
+                    decoration: _pillField(nova, 'تکرار رمز عبور جدید'),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '۱۲ کلمه بازیابی (به ترتیب ۱ تا ۱۲)',
+                          style: TextStyle(
+                            color: nova.textPrimary,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      NovaTapButton(
+                        onPressed: _busy ? null : _pasteRecoveryFromClipboard,
+                        color: nova.bgTertiary,
+                        borderRadius: BorderRadius.circular(999),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.content_paste_rounded, size: 14, color: nova.accent),
+                            const SizedBox(width: 4),
+                            Text(
+                              'جای‌گذاری',
+                              style: TextStyle(color: nova.accent, fontSize: 12, fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (hasAnyWord) ...[
+                        const SizedBox(width: 6),
+                        NovaTapButton(
+                          onPressed: _busy ? null : _clearRecoveryInputs,
+                          color: nova.bgTertiary,
+                          borderRadius: BorderRadius.circular(999),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          child: Icon(Icons.close_rounded, size: 15, color: nova.textSecondary),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 2.35,
+                      ),
+                      itemCount: 12,
+                      itemBuilder: (ctx, i) => Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        decoration: BoxDecoration(
+                          color: nova.inputBg,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        alignment: Alignment.center,
+                        child: Row(
+                          children: [
+                            Text(
+                              '${i + 1}.',
+                              style: TextStyle(
+                                color: nova.textTertiary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                fontFamily: 'Nunito',
                               ),
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                '${i + 1}. ${_wordsHidden ? '•••••' : _recoveryWords![i]}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: TextField(
+                                controller: _recoveryInputCtrls[i],
+                                focusNode: _recoveryFocusNodes[i],
+                                enabled: !_busy,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                textInputAction: i < 11 ? TextInputAction.next : TextInputAction.done,
                                 style: TextStyle(
                                   color: nova.textPrimary,
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
                                   fontFamily: 'Nunito',
                                 ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (_recoveryWords != null) ...[
-                      const SizedBox(height: 16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NovaTapButton(
-                              onPressed: () async {
-                                await Clipboard.setData(ClipboardData(text: _recoveryWords!.join(' ')));
-                                state.showToast('۱۲ کلمه بازیابی کپی شدند', type: 'success');
-                              },
-                              color: nova.bgTertiary,
-                              borderRadius: BorderRadius.circular(999),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.copy_rounded, size: 17, color: nova.textPrimary),
-                                  const SizedBox(width: 6),
-                                  Text(
-                                    'کپی کلمات',
-                                    style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w700, fontSize: 13.5),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          if (!_recoveryConfirmed) ...[
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: NovaTapButton(
-                                onPressed: _showVerifyRecoveryDialog,
-                                color: nova.accent,
-                                borderRadius: BorderRadius.circular(999),
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                child: const Center(
-                                  child: Text(
-                                    'تایید ذخیره',
-                                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13.5),
-                                  ),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  border: InputBorder.none,
+                                  contentPadding: EdgeInsets.symmetric(vertical: 6),
+                                  hintText: '...',
                                 ),
+                                onChanged: (val) {
+                                  if (val.contains(RegExp(r'\s'))) {
+                                    if (_applyRecoveryPaste(val, i)) return;
+                                    final trimmed = val.trim().toLowerCase();
+                                    _recoveryInputCtrls[i].value = TextEditingValue(
+                                      text: trimmed,
+                                      selection: TextSelection.collapsed(offset: trimmed.length),
+                                    );
+                                    if (trimmed.isNotEmpty && i < 11) {
+                                      _recoveryFocusNodes[i + 1].requestFocus();
+                                    }
+                                  }
+                                  if (_error.isNotEmpty) {
+                                    setState(() => _error = '');
+                                  } else {
+                                    setState(() {});
+                                  }
+                                },
                               ),
                             ),
                           ],
-                        ],
-                      ),
-                      if (_recoveryConfirmed) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: AppPalette.success(context).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.check_circle_rounded, size: 18, color: AppPalette.success(context)),
-                              const SizedBox(width: 6),
-                              Text(
-                                'ذخیره‌سازی کلمات بازیابی تایید شده است',
-                                style: TextStyle(
-                                  color: AppPalette.success(context),
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
-                      ],
-                    ],
-                    const SizedBox(height: 8),
-                    TextButton(
-                      onPressed: () => setState(() => _subView = 'main'),
-                      child: const Text('بازگشت'),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    if (_subView == 'password') {
-      return _SettingsSubScaffold(
-        title: 'تغییر رمز عبور',
-        children: [
-          _tgHeroHeader(
-            nova,
-            badge: const SettingsIconBadge(
-              icon: Icons.key_rounded,
-              backgroundColor: Color(0xFF55CA47),
-              gradientBottomColor: Color(0xFF27B434),
-              size: 62,
-              borderRadius: 999,
-            ),
-            subtitle: 'با تغییر رمز عبور، کلید رمزنگاری پیام‌های شما نیز با رمز جدید به‌روزرسانی می‌شود.',
-          ),
-          const SizedBox(height: 8),
-          _tgIsland(
-            nova,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: _curPassCtrl,
-                      obscureText: true,
-                      textDirection: TextDirection.ltr,
-                      decoration: _pillField(nova, 'رمز عبور فعلی'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _newPassCtrl,
-                      obscureText: true,
-                      textDirection: TextDirection.ltr,
-                      decoration: _pillField(nova, 'رمز عبور جدید (حداقل ۸ کاراکتر)'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: _confirmPassCtrl,
-                      obscureText: true,
-                      textDirection: TextDirection.ltr,
-                      decoration: _pillField(nova, 'تکرار رمز عبور جدید'),
-                    ),
-                    if (_error.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(_error, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
-                    ],
-                    const SizedBox(height: 16),
-                    NovaTapButton(
-                      onPressed: _busy ? null : _changePassword,
-                      color: nova.accent,
-                      borderRadius: BorderRadius.circular(9999),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      child: Center(
-                        child: _busy
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Text('تغییر رمز عبور', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                       ),
                     ),
-                    TextButton(
-                      onPressed: () => setState(() {
-                        _subView = 'main';
-                        _error = '';
-                      }),
-                      child: const Text('بازگشت'),
-                    ),
+                  ),
+                  if (_error.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(_error, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
                   ],
-                ),
+                  const SizedBox(height: 16),
+                  NovaTapButton(
+                    onPressed: _busy ? null : _changePassword,
+                    color: nova.accent,
+                    borderRadius: BorderRadius.circular(9999),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    child: Center(
+                      child: _busy
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Text('تغییر رمز عبور', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ],
-      );
-    }
-
-    if (_subView == 'deleteAccount') {
-      final scheduled = user?.deletionScheduledFor != null;
-      return _SettingsSubScaffold(
-        title: 'حذف حساب کاربری',
-        children: [
-          _tgHeroHeader(
-            nova,
-            badge: const SettingsIconBadge(
-              icon: Icons.delete_forever_rounded,
-              backgroundColor: Color(0xFFF45255),
-              gradientBottomColor: Color(0xFFDF3955),
-              size: 62,
-              borderRadius: 999,
             ),
-            subtitle: scheduled
-                ? 'حساب شما در صف حذف خودکار قرار دارد و تا ۲۴ ساعت قابل لغو است.'
-                : 'با حذف حساب، تمام پیام‌ها، گفتگوها و اطلاعات شما برای همیشه پاک می‌شوند.',
-          ),
-          const SizedBox(height: 8),
-          _tgIsland(
-            nova,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: scheduled
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'زمان حذف: ${formatJalaliDateTime(user!.deletionScheduledFor!)}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 14),
-                          NovaTapButton(
-                            onPressed: _busy ? null : _cancelDeletion,
-                            color: nova.accent,
-                            borderRadius: BorderRadius.circular(9999),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: const Center(
-                              child: Text('لغو حذف حساب', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() => _subView = 'main'),
-                            child: const Text('بازگشت'),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          TextField(
-                            controller: _delPassCtrl,
-                            obscureText: true,
-                            textDirection: TextDirection.ltr,
-                            decoration: _pillField(nova, 'رمز عبور فعلی جهت تایید'),
-                          ),
-                          if (_error.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Text(_error, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
-                          ],
-                          const SizedBox(height: 16),
-                          NovaTapButton(
-                            onPressed: _busy ? null : _scheduleDeletion,
-                            color: AppPalette.danger(context),
-                            borderRadius: BorderRadius.circular(9999),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            child: Center(
-                              child: _busy
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                    )
-                                  : const Text('زمان‌بندی حذف حساب', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              _subView = 'main';
-                              _error = '';
-                            }),
-                            child: const Text('انصراف'),
-                          ),
-                        ],
-                      ),
-              ),
-            ],
-          ),
-        ],
-      );
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _DeleteAccountPage extends StatelessWidget {
+  const _DeleteAccountPage();
+
+  String _websiteUrl(AppState state) {
+    final uri = Uri.tryParse(state.api.baseUrl);
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.host != '10.0.2.2' &&
+        uri.host != 'localhost') {
+      return uri.hasPort ? '${uri.scheme}://${uri.host}:${uri.port}' : '${uri.scheme}://${uri.host}';
     }
+    return 'https://novaroom.co';
+  }
+
+  Future<void> _openWebsite(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final nova = AppPalette.of(context);
+    final webUrl = _websiteUrl(state);
 
     return _SettingsSubScaffold(
-      title: 'حریم خصوصی و امنیت',
+      title: 'حذف حساب کاربری',
       children: [
         _tgHeroHeader(
           nova,
           badge: const SettingsIconBadge(
-            backgroundColor: Color(0xFF55CA47),
-            gradientBottomColor: Color(0xFF27B434),
+            backgroundColor: Color(0xFFF45255),
+            gradientBottomColor: Color(0xFFDF3955),
             size: 62,
             borderRadius: 999,
-            child: TgSettingsPrivacyIcon(size: 40, color: Colors.white),
+            child: TgTrashGlyphIcon(size: 34, color: Colors.white),
           ),
-          subtitle: 'کنترل امنیت حساب، کلمات بازیابی و حریم خصوصی نمایش پروفایل',
+          subtitle: 'حذف حساب کاربری در نسخه موبایل امکان‌پذیر نیست و فقط از طریق وب‌سایت نواروم انجام می‌شود.',
         ),
         const SizedBox(height: 8),
-        _tgSectionHeader(nova, 'امنیت'),
         _tgIsland(
           nova,
           children: [
-            _tgRow(
-              nova,
-              iconWidget: const TgShieldKeyGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF55CA47),
-              iconBgBottom: const Color(0xFF27B434),
-              title: 'تغییر رمز عبور',
-              subtitle: 'به‌روزرسانی رمز عبور و کلید رمزنگاری',
-              onTap: () => setState(() {
-                _subView = 'password';
-                _error = '';
-              }),
-            ),
-            _tgRow(
-              nova,
-              iconWidget: const TgKeyGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFFF09F1B),
-              iconBgBottom: const Color(0xFFE18A11),
-              title: 'عبارت بازیابی ۱۲ کلمه‌ای',
-              subtitle: _recoveryConfirmed ? 'ذخیره‌سازی تایید شده' : 'مشاهده و تایید کلمات بازیابی',
-              dotColor: _recoveryConfirmed ? null : nova.accent,
-              onTap: _openRecoveryView,
-            ),
-            _tgRow(
-              nova,
-              iconWidget: const TgTrashGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFFF45255),
-              iconBgBottom: const Color(0xFFDF3955),
-              title: 'حذف حساب کاربری',
-              subtitle: user?.deletionScheduledFor != null ? 'حذف حساب در صف انتظار است' : 'حذف دائمی حساب و پیام‌ها',
-              titleColor: AppPalette.danger(context),
-              dotColor: user?.deletionScheduledFor != null ? AppPalette.danger(context) : null,
-              onTap: () => setState(() {
-                _subView = 'deleteAccount';
-                _error = '';
-              }),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'برای حذف حساب کاربری (یا لغو حذف زمان‌بندی‌شده) از طریق وب‌سایت اقدام کنید:',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: nova.textPrimary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  NovaTapButton(
+                    onPressed: () => _openWebsite(webUrl),
+                    color: nova.bgTertiary,
+                    borderRadius: BorderRadius.circular(16),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.open_in_new_rounded, size: 18, color: nova.accent),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            webUrl,
+                            textDirection: TextDirection.ltr,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: nova.accent,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              fontFamily: 'Nunito',
+                              decoration: TextDecoration.underline,
+                              decorationColor: nova.accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
-        ),
-        const SizedBox(height: 16),
-        _tgSectionHeader(nova, 'حریم خصوصی'),
-        _tgIsland(
-          nova,
-          children: [
-            _tgRow(
-              nova,
-              iconWidget: const TgClockGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF4F85F6),
-              iconBgBottom: const Color(0xFF3568E8),
-              title: 'آخرین بازدید',
-              trailing: Text(
-                _visLabel(user?.lastSeenVisibility),
-                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-              onTap: () => _pickVisibility('آخرین بازدید', 'lastSeenVisibility', user?.lastSeenVisibility),
-            ),
-            _tgRow(
-              nova,
-              iconWidget: const TgMainTabsUserIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF8B5CF6),
-              iconBgBottom: const Color(0xFF7C3AED),
-              title: 'عکس پروفایل',
-              trailing: Text(
-                _visLabel(user?.avatarVisibility),
-                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-              onTap: () => _pickVisibility('عکس پروفایل', 'avatarVisibility', user?.avatarVisibility),
-            ),
-            _tgRow(
-              nova,
-              iconWidget: const TgInfoGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFFF97316),
-              iconBgBottom: const Color(0xFFEA580C),
-              title: 'بیوگرافی',
-              trailing: Text(
-                _visLabel(user?.bioVisibility),
-                style: TextStyle(color: nova.accent, fontSize: 13.5, fontWeight: FontWeight.w600),
-              ),
-              onTap: () => _pickVisibility('بیوگرافی', 'bioVisibility', user?.bioVisibility),
-            ),
-          ],
-        ),
-        _tgSectionFooter(
-          nova,
-          'در حالت «دوستان»، فقط کاربرانی که با آن‌ها گفتگوی دوطرفه داشته‌اید اطلاعات شما را می‌بینند.',
         ),
       ],
     );
@@ -2841,10 +3131,7 @@ class _DataStoragePageState extends State<_DataStoragePage> {
           children: [
             _tgRow(
               nova,
-              iconWidget: const TgSettingsDataIcon(size: 22, color: Colors.white),
-              iconBg: const Color(0xFF55CA47),
-              iconBgBottom: const Color(0xFF27B434),
-              title: 'استفاده از حافظه (کش)',
+              title: 'استفاده از حافظه',
               subtitle: 'برای پاک‌سازی فایل‌های موقت لمس کنید',
               trailing: _loading
                   ? SizedBox(
@@ -2854,7 +3141,7 @@ class _DataStoragePageState extends State<_DataStoragePage> {
                     )
                   : Text(
                       formatFileSize(_cacheBytes),
-                      textDirection: TextDirection.ltr,
+                      textDirection: TextDirection.rtl,
                       style: TextStyle(
                         color: nova.accent,
                         fontSize: 13.5,
@@ -2873,9 +3160,6 @@ class _DataStoragePageState extends State<_DataStoragePage> {
           children: [
             _tgSwitchRow(
               nova,
-              iconWidget: const TgWallpaperGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF4F85F6),
-              iconBgBottom: const Color(0xFF3568E8),
               title: 'تصاویر',
               subtitle: 'دریافت خودکار عکس‌ها در گفتگوها',
               value: state.autoDownloadImages,
@@ -2883,9 +3167,6 @@ class _DataStoragePageState extends State<_DataStoragePage> {
             ),
             _tgSwitchRow(
               nova,
-              iconWidget: const TgVideoGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF8B5CF6),
-              iconBgBottom: const Color(0xFF7C3AED),
               title: 'ویدیوها',
               subtitle: 'دریافت خودکار ویدیوها در گفتگوها',
               value: state.autoDownloadVideos,
@@ -2893,9 +3174,6 @@ class _DataStoragePageState extends State<_DataStoragePage> {
             ),
             _tgSwitchRow(
               nova,
-              iconWidget: const TgMusicGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFFF09F1B),
-              iconBgBottom: const Color(0xFFE18A11),
               title: 'آهنگ‌ها و صدا',
               subtitle: 'دریافت خودکار فایل‌های صوتی و موسیقی',
               value: state.autoDownloadAudio,
@@ -2903,9 +3181,6 @@ class _DataStoragePageState extends State<_DataStoragePage> {
             ),
             _tgSwitchRow(
               nova,
-              iconWidget: const TgFileGlyphIcon(size: 18, color: Colors.white),
-              iconBg: const Color(0xFF32C0CE),
-              iconBgBottom: const Color(0xFF1D9CC6),
               title: 'فایل‌ها و اسناد',
               subtitle: 'دریافت خودکار اسناد و فایل‌های ارسالی',
               value: state.autoDownloadFiles,
