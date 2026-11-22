@@ -297,17 +297,13 @@ class _NewChatScreenState extends State<NewChatScreen> {
     return Scaffold(
       backgroundColor: nova.bgPrimary,
       body: ScreenTransitionWrapper(
-        child: SafeArea(
-          child: Column(
+        child: NovaSimpleHeaderScaffold(
+          title: _mode == 'chat' ? 'گفتگوی جدید' : 'ساخت یا عضویت در گروه',
+          bodyBuilder: (context, topPadding) => Column(
             children: [
+              SizedBox(height: topPadding + 4),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                child: NovaSubpageHeader(
-                  title: _mode == 'chat' ? 'گفتگوی جدید' : 'ساخت یا عضویت در گروه',
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                 child: Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(

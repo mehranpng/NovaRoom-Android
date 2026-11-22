@@ -77,101 +77,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final nova = AppPalette.of(context);
     final pad = MediaQuery.paddingOf(context);
     final hasMusic = state.playingAudioFile != null;
-    final headerTop = pad.top + (hasMusic ? 60.0 : 8.0);
     final user = state.currentUser;
     final hasDeletion = user?.deletionScheduledFor != null;
 
     return Scaffold(
       backgroundColor: nova.bgPrimary,
-      body: Stack(
-        children: [
-          ListView(
-            padding: EdgeInsets.fromLTRB(16, headerTop + 66, 16, 108 + pad.bottom),
-            children: [
+      body: NovaSimpleHeaderScaffold(
+        title: 'تنظیمات',
+        showBack: false,
+        extraTopOffset: hasMusic ? 56.0 : 0.0,
+        bodyBuilder: (context, topPadding) => ListView(
+          padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 108 + pad.bottom),
+          children: [
+            _tgIsland(
+              nova,
+              children: [
+                _tgRow(
+                  nova,
+                  iconWidget: const TgSettingsChatIcon(size: 24, color: Colors.white),
+                  iconBg: const Color(0xFFF09F1B),
+                  iconBgBottom: const Color(0xFFE18A11),
+                  title: 'تنظیمات گفتگو و ظاهر',
+                  subtitle: 'پس‌زمینه، تم‌ها، اندازه متن و حباب پیام',
+                  onTap: () => _pushSubPage(const _ThemeSettingsPage()),
+                ),
+                _tgRow(
+                  nova,
+                  iconWidget: const TgSettingsPrivacyIcon(size: 24, color: Colors.white),
+                  iconBg: const Color(0xFF55CA47),
+                  iconBgBottom: const Color(0xFF27B434),
+                  title: 'حریم خصوصی و امنیت',
+                  subtitle: 'رمز عبور، کلمات بازیابی و نمایش پروفایل',
+                  dotColor: hasDeletion ? const Color(0xFFEF4444) : null,
+                  onTap: () => _pushSubPage(const _PrivacyPage()),
+                ),
+                _tgRow(
+                  nova,
+                  iconWidget: const TgSettingsSoundsIcon(size: 24, color: Colors.white),
+                  iconBg: const Color(0xFFF45255),
+                  iconBgBottom: const Color(0xFFDF3955),
+                  title: 'اعلان‌ها و صداها',
+                  subtitle: 'پیام‌ها، شطرنج، صدا و اعلان هوشمند',
+                  onTap: () => _pushSubPage(const _NotificationsPage()),
+                ),
+                _tgRow(
+                  nova,
+                  iconWidget: const TgSettingsDataIcon(size: 24, color: Colors.white),
+                  iconBg: const Color(0xFF4F85F6),
+                  iconBgBottom: const Color(0xFF3568E8),
+                  title: 'داده‌ها و ذخیره‌سازی',
+                  subtitle: 'حافظه پنهان و دانلود خودکار رسانه',
+                  onTap: () => _pushSubPage(const _DataStoragePage()),
+                ),
+                _tgRow(
+                  nova,
+                  iconWidget: const TgSettingsDevicesIcon(size: 24, color: Colors.white),
+                  iconBg: const Color(0xFF32C0CE),
+                  iconBgBottom: const Color(0xFF1D9CC6),
+                  title: 'دستگاه‌ها',
+                  subtitle: 'نشست‌های فعال و گزارش ورود',
+                  dotColor: state.hasUnseenLoginLogs ? nova.accent : null,
+                  onTap: () => _pushSubPage(const _DevicesPage()),
+                ),
+              ],
+            ),
+            if (!kReleaseMode) ...[
+              const SizedBox(height: 16),
               _tgIsland(
                 nova,
                 children: [
                   _tgRow(
                     nova,
-                    iconWidget: const TgSettingsChatIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFFF09F1B),
-                    iconBgBottom: const Color(0xFFE18A11),
-                    title: 'تنظیمات گفتگو و ظاهر',
-                    subtitle: 'پس‌زمینه، تم‌ها، اندازه متن و حباب پیام',
-                    onTap: () => _pushSubPage(const _ThemeSettingsPage()),
-                  ),
-                  _tgRow(
-                    nova,
-                    iconWidget: const TgSettingsPrivacyIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFF55CA47),
-                    iconBgBottom: const Color(0xFF27B434),
-                    title: 'حریم خصوصی و امنیت',
-                    subtitle: 'رمز عبور، کلمات بازیابی و نمایش پروفایل',
-                    dotColor: hasDeletion ? const Color(0xFFEF4444) : null,
-                    onTap: () => _pushSubPage(const _PrivacyPage()),
-                  ),
-                  _tgRow(
-                    nova,
-                    iconWidget: const TgSettingsSoundsIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFFF45255),
-                    iconBgBottom: const Color(0xFFDF3955),
-                    title: 'اعلان‌ها و صداها',
-                    subtitle: 'پیام‌ها، شطرنج، صدا و اعلان هوشمند',
-                    onTap: () => _pushSubPage(const _NotificationsPage()),
-                  ),
-                  _tgRow(
-                    nova,
-                    iconWidget: const TgSettingsDataIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFF4F85F6),
-                    iconBgBottom: const Color(0xFF3568E8),
-                    title: 'داده‌ها و ذخیره‌سازی',
-                    subtitle: 'حافظه پنهان و دانلود خودکار رسانه',
-                    onTap: () => _pushSubPage(const _DataStoragePage()),
-                  ),
-                  _tgRow(
-                    nova,
-                    iconWidget: const TgSettingsDevicesIcon(size: 24, color: Colors.white),
-                    iconBg: const Color(0xFF32C0CE),
-                    iconBgBottom: const Color(0xFF1D9CC6),
-                    title: 'دستگاه‌ها',
-                    subtitle: 'نشست‌های فعال و گزارش ورود',
-                    dotColor: state.hasUnseenLoginLogs ? nova.accent : null,
-                    onTap: () => _pushSubPage(const _DevicesPage()),
+                    iconWidget: const TgSettingsFeaturesIcon(size: 24, color: Colors.white),
+                    iconBg: const Color(0xFF1CA5ED),
+                    iconBgBottom: const Color(0xFF1488E1),
+                    title: 'آدرس سرور',
+                    subtitle: state.api.baseUrl,
+                    onTap: _showServerUrlDialog,
                   ),
                 ],
               ),
-              if (!kReleaseMode) ...[
-                const SizedBox(height: 16),
-                _tgIsland(
-                  nova,
-                  children: [
-                    _tgRow(
-                      nova,
-                      iconWidget: const TgSettingsFeaturesIcon(size: 24, color: Colors.white),
-                      iconBg: const Color(0xFF1CA5ED),
-                      iconBgBottom: const Color(0xFF1488E1),
-                      title: 'آدرس سرور',
-                      subtitle: state.api.baseUrl,
-                      onTap: _showServerUrlDialog,
-                    ),
-                  ],
-                ),
-              ],
             ],
-          ),
-          Positioned(
-            top: headerTop,
-            left: 12,
-            right: 12,
-            child: const Center(
-              child: NovaTitlePill(
-                title: 'تنظیمات',
-                fontSize: 16.5,
-                padding: EdgeInsets.symmetric(horizontal: 22, vertical: 11),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -514,24 +502,12 @@ class _SettingsSubScaffold extends StatelessWidget {
     return Scaffold(
       backgroundColor: nova.bgPrimary,
       body: ScreenTransitionWrapper(
-        child: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                child: NovaSubpageHeader(
-                  title: title,
-                  trailing: trailing,
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(16, 10, 16, pad.bottom + 28),
-                  children: children,
-                ),
-              ),
-            ],
+        child: NovaSimpleHeaderScaffold(
+          title: title,
+          trailing: trailing,
+          bodyBuilder: (context, topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, pad.bottom + 28),
+            children: children,
           ),
         ),
       ),
@@ -772,23 +748,23 @@ class _ThemeSettingsPage extends StatelessWidget {
                     _modeSegment(
                       nova,
                       label: 'خودکار',
-                      icon: Icons.brightness_auto_rounded,
+                      icon: Icons.brightness_auto_outlined,
                       selected: state.themeMode == AppThemeMode.system,
-                      onTap: () => state.setThemeMode(AppThemeMode.system),
+                      mode: AppThemeMode.system,
                     ),
                     _modeSegment(
                       nova,
                       label: 'روشن',
-                      icon: Icons.light_mode_rounded,
+                      icon: Icons.light_mode_outlined,
                       selected: state.themeMode == AppThemeMode.light,
-                      onTap: () => state.setThemeMode(AppThemeMode.light),
+                      mode: AppThemeMode.light,
                     ),
                     _modeSegment(
                       nova,
                       label: 'تاریک',
-                      icon: Icons.dark_mode_rounded,
+                      icon: Icons.dark_mode_outlined,
                       selected: state.themeMode == AppThemeMode.dark,
-                      onTap: () => state.setThemeMode(AppThemeMode.dark),
+                      mode: AppThemeMode.dark,
                     ),
                   ],
                 ),
@@ -1092,28 +1068,38 @@ class _ThemeSettingsPage extends StatelessWidget {
     required String label,
     required IconData icon,
     required bool selected,
-    required VoidCallback onTap,
+    required AppThemeMode mode,
   }) {
     return Expanded(
-      child: NovaTapButton(
-        onPressed: onTap,
-        borderRadius: BorderRadius.circular(999),
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        color: selected ? nova.bgSecondary : Colors.transparent,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 16, color: selected ? nova.accent : nova.textSecondary),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? nova.accent : nova.textSecondary,
+      child: Builder(
+        builder: (btnCtx) => NovaTapButton(
+          onPressed: () {
+            final box = btnCtx.findRenderObject() as RenderBox?;
+            final origin = box?.localToGlobal(Offset(box.size.width / 2, box.size.height / 2));
+            ThemeRevealHost.switchThemeWithReveal(
+              btnCtx,
+              nextMode: mode,
+              origin: origin,
+            );
+          },
+          borderRadius: BorderRadius.circular(999),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          color: selected ? nova.bgSecondary : Colors.transparent,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: selected ? nova.accent : nova.textSecondary),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? nova.accent : nova.textSecondary,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -3518,22 +3504,17 @@ class _DevicesPageState extends State<_DevicesPage> {
       trailing: Stack(
         clipBehavior: Clip.none,
         children: [
-          GlassSurface(
-            borderRadius: BorderRadius.circular(999),
-            child: NovaTapButton(
-              onPressed: () {
-                state.markLoginEventsSeen();
-                Navigator.of(context).push(
-                  novaPageRoute(
-                    visualEffects: state.visualEffects,
-                    builder: (_) => const _LoginLogsPage(),
-                  ),
-                );
-              },
-              padding: const EdgeInsets.all(10),
-              borderRadius: BorderRadius.circular(999),
-              child: Icon(Icons.history_rounded, color: nova.textPrimary, size: 22),
-            ),
+          NovaHeaderIconButton(
+            onPressed: () {
+              state.markLoginEventsSeen();
+              Navigator.of(context).push(
+                novaPageRoute(
+                  visualEffects: state.visualEffects,
+                  builder: (_) => const _LoginLogsPage(),
+                ),
+              );
+            },
+            child: Icon(Icons.history_rounded, color: nova.textPrimary, size: 21),
           ),
           if (state.hasUnseenLoginLogs)
             Positioned(

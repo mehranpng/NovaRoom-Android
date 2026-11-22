@@ -124,16 +124,28 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
     if (box == null || overlay == null) return;
     final pos = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final menuOrigin = Offset(pos.dx + box.size.width / 2, pos.dy + box.size.height / 2);
     final top = pos.dy + box.size.height + 4;
     final right = (overlay.size.width - (pos.dx + box.size.width)).clamp(12.0, overlay.size.width - 220.0);
-
-    final selected = await showGeneralDialog<String>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'menu',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (dialogCtx, anim, secondaryAnim) {
+    final currentThemeMode = AppScope.read(context).themeMode;
+    final nextThemeMode = switch (currentThemeMode) {
+      AppThemeMode.system => AppThemeMode.light,
+      AppThemeMode.light => AppThemeMode.dark,
+      AppThemeMode.dark => AppThemeMode.system,
+    };
+    final nextThemeIcon = switch (nextThemeMode) {
+      AppThemeMode.light => Icons.light_mode_outlined,
+      AppThemeMode.dark => Icons.dark_mode_outlined,
+      AppThemeMode.system => Icons.brightness_auto_outlined,
+    };
+    final nextThemeLabel = switch (nextThemeMode) {
+      AppThemeMode.light => 'حالت روشن',
+      AppThemeMode.dark => 'حالت تاریک',
+      AppThemeMode.system => 'حالت خودکار',
+    };
+    final selected = await ThemeRevealHost.showPopupMenu<String>(
+      context,
+      builder: (popupCtx, close) {
         final radius = BorderRadius.circular(24);
         final menuContent = Material(
           color: nova.glassElevated.withValues(alpha: nova.blurEffect ? 0.76 : 0.98),
@@ -152,17 +164,24 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _HeaderMenuItem(
+                      icon: Icon(nextThemeIcon, size: 20, color: nova.textPrimary),
+                      label: nextThemeLabel,
+                      nova: nova,
+                      onTap: () => close('theme'),
+                    ),
+                    Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
+                    _HeaderMenuItem(
                       icon: TgHeaderSearchIcon(size: 20, color: nova.textPrimary),
                       label: 'جستجو',
                       nova: nova,
-                      onTap: () => Navigator.of(dialogCtx).pop('search'),
+                      onTap: () => close('search'),
                     ),
                     Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
                     _HeaderMenuItem(
                       icon: TgSavedMessagesIcon(size: 20, color: nova.textPrimary),
                       label: 'پیام‌های ذخیره شده',
                       nova: nova,
-                      onTap: () => Navigator.of(dialogCtx).pop('saved'),
+                      onTap: () => close('saved'),
                     ),
                   ],
                 ),
@@ -201,21 +220,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
           ],
         );
       },
-      transitionBuilder: (dialogCtx, anim, secondaryAnim, child) {
-        final curved = CurvedAnimation(
-          parent: anim,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            alignment: Alignment.topRight,
-            scale: Tween<double>(begin: 0.86, end: 1.0).animate(curved),
-            child: child,
-          ),
-        );
-      },
     );
 
     if (!mounted) return;
@@ -226,6 +230,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
       });
     } else if (selected == 'saved') {
       await _openSavedMessages();
+    } else if (selected == 'theme') {
+      await ThemeRevealHost.switchThemeWithReveal(
+        context,
+        nextMode: nextThemeMode,
+        origin: menuOrigin,
+      );
     }
   }
 

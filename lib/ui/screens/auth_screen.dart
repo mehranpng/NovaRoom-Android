@@ -348,14 +348,20 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  void _cycleThemeMode() {
+  void _cycleThemeMode(BuildContext btnCtx) {
     final state = AppScope.read(context);
     final next = switch (state.themeMode) {
       AppThemeMode.system => AppThemeMode.light,
       AppThemeMode.light => AppThemeMode.dark,
       AppThemeMode.dark => AppThemeMode.system,
     };
-    state.setThemeMode(next);
+    final box = btnCtx.findRenderObject() as RenderBox?;
+    final origin = box?.localToGlobal(Offset(box.size.width / 2, box.size.height / 2));
+    ThemeRevealHost.switchThemeWithReveal(
+      btnCtx,
+      nextMode: next,
+      origin: origin,
+    );
   }
 
   @override
@@ -372,9 +378,9 @@ class _AuthScreenState extends State<AuthScreen> {
           ];
 
     final themeIcon = switch (state.themeMode) {
-      AppThemeMode.system => Icons.brightness_auto_rounded,
-      AppThemeMode.light => Icons.light_mode_rounded,
-      AppThemeMode.dark => Icons.dark_mode_rounded,
+      AppThemeMode.system => Icons.brightness_auto_outlined,
+      AppThemeMode.light => Icons.light_mode_outlined,
+      AppThemeMode.dark => Icons.dark_mode_outlined,
     };
 
     return Scaffold(
@@ -419,18 +425,20 @@ class _AuthScreenState extends State<AuthScreen> {
                             )
                           else
                             const SizedBox.shrink(),
-                          NovaTapButton(
-                            onPressed: _cycleThemeMode,
-                            padding: const EdgeInsets.all(9),
-                            borderRadius: BorderRadius.circular(999),
-                            color: nova.bgTertiary.withValues(alpha: 0.7),
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 220),
-                              child: Icon(
-                                themeIcon,
-                                key: ValueKey(state.themeMode),
-                                size: 19,
-                                color: nova.textPrimary,
+                          Builder(
+                            builder: (btnCtx) => NovaTapButton(
+                              onPressed: () => _cycleThemeMode(btnCtx),
+                              padding: const EdgeInsets.all(9),
+                              borderRadius: BorderRadius.circular(999),
+                              color: nova.bgTertiary.withValues(alpha: 0.7),
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 220),
+                                child: Icon(
+                                  themeIcon,
+                                  key: ValueKey(state.themeMode),
+                                  size: 19,
+                                  color: nova.textPrimary,
+                                ),
                               ),
                             ),
                           ),

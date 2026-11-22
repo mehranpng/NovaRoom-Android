@@ -9,6 +9,7 @@ import 'package:video_player/video_player.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import 'nova_tap_button.dart';
+import 'screen_transition.dart';
 
 class ImageMediaViewerScreen extends StatelessWidget {
   final Uint8List bytes;
@@ -24,6 +25,7 @@ class ImageMediaViewerScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topPad = MediaQuery.paddingOf(context).top;
     Widget img = Image.memory(bytes, fit: BoxFit.contain);
     if (heroTag != null && heroTag!.isNotEmpty) {
       img = Hero(tag: heroTag!, child: img);
@@ -31,29 +33,59 @@ class ImageMediaViewerScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: const Color(0xCC000000),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded, color: Colors.white),
-        ),
-        title: Text(
-          title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: InteractiveViewer(
-            minScale: 0.5,
-            maxScale: 5.0,
-            child: img,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              child: Center(
+                child: InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 5.0,
+                  child: img,
+                ),
+              ),
+            ),
           ),
-        ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
+              child: SizedBox(
+                height: 46,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 44),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      NovaHeaderIconButton(
+                        color: const Color(0x88141417),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Icon(Icons.close_rounded, color: Colors.white, size: 21),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -109,114 +141,145 @@ class _VideoMediaViewerScreenState extends State<VideoMediaViewerScreen> {
     final pos = _controller.value.position.inSeconds.toDouble();
     final dur = _controller.value.duration.inSeconds.toDouble().clamp(1.0, 86400.0);
     final nova = AppPalette.of(context);
+    final topPad = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: const Color(0xCC000000),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded, color: Colors.white),
-        ),
-        title: Text(
-          widget.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w600),
-        ),
-      ),
-      body: SafeArea(
-        child: _failed
-            ? const Center(
-                child: Text(
-                  'پخش این ویدیو در دستگاه پشتیبانی نمی‌شود',
-                  style: TextStyle(color: Colors.white, fontSize: 15),
-                ),
-              )
-            : !_ready
-                ? const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  )
-                : Column(
-                    children: [
-                      Expanded(
-                        child: Center(
-                          child: GestureDetector(
-                            onTap: () {
-                              if (_controller.value.isPlaying) {
-                                _controller.pause();
-                              } else {
-                                _controller.play();
-                              }
-                            },
-                            child: AspectRatio(
-                              aspectRatio: _controller.value.aspectRatio > 0
-                                  ? _controller.value.aspectRatio
-                                  : 16 / 9,
-                              child: VideoPlayer(_controller),
-                            ),
-                          ),
-                        ),
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: SafeArea(
+              child: _failed
+                  ? const Center(
+                      child: Text(
+                        'پخش این ویدیو در دستگاه پشتیبانی نمی‌شود',
+                        style: TextStyle(color: Colors.white, fontSize: 15),
                       ),
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                        color: const Color(0xCC111113),
-                        child: Row(
+                    )
+                  : !_ready
+                      ? const Center(
+                          child: CircularProgressIndicator(color: Colors.white),
+                        )
+                      : Column(
                           children: [
-                            NovaTapButton(
-                              onPressed: () {
-                                if (_controller.value.isPlaying) {
-                                  _controller.pause();
-                                } else {
-                                  _controller.play();
-                                }
-                              },
-                              padding: const EdgeInsets.all(8),
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(20),
-                              child: Icon(
-                                _controller.value.isPlaying
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                color: Colors.white,
-                                size: 22,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
                             Expanded(
-                              child: SliderTheme(
-                                data: SliderTheme.of(context).copyWith(
-                                  activeTrackColor: nova.accent,
-                                  inactiveTrackColor: Colors.white24,
-                                  thumbColor: Colors.white,
-                                  trackHeight: 3,
-                                ),
-                                child: Slider(
-                                  value: pos.clamp(0.0, dur),
-                                  min: 0.0,
-                                  max: dur,
-                                  onChanged: (val) {
-                                    _controller.seekTo(Duration(seconds: val.round()));
+                              child: Center(
+                                child: GestureDetector(
+                                  onTap: () {
+                                    if (_controller.value.isPlaying) {
+                                      _controller.pause();
+                                    } else {
+                                      _controller.play();
+                                    }
                                   },
+                                  child: AspectRatio(
+                                    aspectRatio: _controller.value.aspectRatio > 0
+                                        ? _controller.value.aspectRatio
+                                        : 16 / 9,
+                                    child: VideoPlayer(_controller),
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              '${formatDurationSec(pos)} / ${formatDurationSec(dur)}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontFamily: 'Nunito',
+                            Container(
+                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                              color: const Color(0xCC111113),
+                              child: Row(
+                                children: [
+                                  NovaTapButton(
+                                    onPressed: () {
+                                      if (_controller.value.isPlaying) {
+                                        _controller.pause();
+                                      } else {
+                                        _controller.play();
+                                      }
+                                    },
+                                    padding: const EdgeInsets.all(8),
+                                    color: Colors.white.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Icon(
+                                      _controller.value.isPlaying
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      color: Colors.white,
+                                      size: 22,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: SliderTheme(
+                                      data: SliderTheme.of(context).copyWith(
+                                        activeTrackColor: nova.accent,
+                                        inactiveTrackColor: Colors.white24,
+                                        thumbColor: Colors.white,
+                                        trackHeight: 3,
+                                      ),
+                                      child: Slider(
+                                        value: pos.clamp(0.0, dur),
+                                        min: 0.0,
+                                        max: dur,
+                                        onChanged: (val) {
+                                          _controller.seekTo(Duration(seconds: val.round()));
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${formatDurationSec(pos)} / ${formatDurationSec(dur)}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontFamily: 'Nunito',
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
+              child: SizedBox(
+                height: 46,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 44),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      NovaHeaderIconButton(
+                        color: const Color(0x88141417),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Icon(Icons.close_rounded, color: Colors.white, size: 21),
                       ),
                     ],
                   ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -279,40 +342,71 @@ class _DrawingCanvasScreenState extends State<DrawingCanvasScreen> {
   @override
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
+    final topPad = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
       backgroundColor: nova.bgPrimary,
-      appBar: AppBar(
-        backgroundColor: nova.bgSecondary,
-        elevation: 0,
-        leading: IconButton(
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(Icons.close_rounded),
-        ),
-        title: const Text('ویرایشگر تصویر', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-        actions: [
-          IconButton(
-            onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.removeLast()),
-            icon: const Icon(Icons.undo_rounded),
-            tooltip: 'بازگردانی',
-          ),
-          IconButton(
-            onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.clear()),
-            icon: const Icon(Icons.delete_outline_rounded),
-            tooltip: 'پاک کردن',
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            child: FilledButton(
-              onPressed: _saving ? null : _exportImage,
-              style: FilledButton.styleFrom(backgroundColor: nova.accent),
-              child: Text(_saving ? '...' : 'ارسال'),
-            ),
-          ),
-        ],
-      ),
       body: Column(
         children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
+            child: SizedBox(
+              height: 46,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Row(
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        NovaHeaderPillButton(
+                          onPressed: _saving ? null : _exportImage,
+                          color: nova.accent,
+                          child: Text(
+                            _saving ? '...' : 'ارسال',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        NovaHeaderIconButton(
+                          onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.clear()),
+                          child: Icon(Icons.delete_outline_rounded, color: nova.textPrimary, size: 20),
+                        ),
+                        const SizedBox(width: 6),
+                        NovaHeaderIconButton(
+                          onPressed: _strokes.isEmpty ? null : () => setState(() => _strokes.removeLast()),
+                          child: Icon(Icons.undo_rounded, color: nova.textPrimary, size: 20),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'ویرایشگر تصویر',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: nova.textPrimary,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    NovaHeaderIconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Icon(Icons.close_rounded, color: nova.textPrimary, size: 21),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: Center(
               child: Padding(

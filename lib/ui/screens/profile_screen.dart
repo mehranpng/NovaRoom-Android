@@ -236,7 +236,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final nova = AppPalette.of(context);
     final pad = MediaQuery.paddingOf(context);
     final hasMusic = state.playingAudioFile != null;
-    final headerTop = pad.top + (hasMusic ? 60.0 : 8.0);
     final isChamp = state.chessChampion?.chatId == user.chatId;
 
     return PopScope(
@@ -248,63 +247,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
       },
       child: Scaffold(
         backgroundColor: nova.bgPrimary,
-        body: Stack(
-          children: [
-            ListView(
-              padding: EdgeInsets.fromLTRB(16, headerTop + 66, 16, 108 + pad.bottom),
-              children: [
-                _buildHeroCard(nova, user, isChamp),
-                const SizedBox(height: 16),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  switchInCurve: MotionCurves.standard,
-                  child: _isEditing
-                      ? _buildEditForm(nova)
-                      : _buildViewCards(context, state, nova, user),
-                ),
-              ],
-            ),
-            Positioned(
-              top: headerTop,
-              left: 12,
-              right: 12,
-              child: _isEditing
-                  ? NovaSubpageHeader(
-                      title: 'ویرایش پروفایل',
-                      onBack: () => _setEditing(false),
-                      trailing: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        child: NovaTapButton(
-                          onPressed: _saving ? null : _saveProfile,
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          borderRadius: BorderRadius.circular(999),
-                          color: nova.accent,
-                          child: _saving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                )
-                              : const Text(
-                                  'ذخیره',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+        body: NovaSimpleHeaderScaffold(
+          title: _isEditing ? 'ویرایش پروفایل' : 'پروفایل',
+          showBack: _isEditing,
+          onBack: _isEditing ? () => _setEditing(false) : null,
+          extraTopOffset: hasMusic ? 56.0 : 0.0,
+          trailing: _isEditing
+              ? NovaHeaderPillButton(
+                  onPressed: _saving ? null : _saveProfile,
+                  color: nova.accent,
+                  child: _saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text(
+                          'ذخیره',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                    )
-                  : const Center(
-                      child: NovaTitlePill(
-                        title: 'پروفایل',
-                        fontSize: 16.5,
-                        padding: EdgeInsets.symmetric(horizontal: 22, vertical: 11),
-                      ),
-                    ),
+                )
+              : null,
+          bodyBuilder: (context, topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              topPadding + 4,
+              16,
+              108 + pad.bottom,
             ),
-          ],
+            children: [
+              _buildHeroCard(nova, user, isChamp),
+              const SizedBox(height: 16),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                switchInCurve: MotionCurves.standard,
+                child: _isEditing
+                    ? _buildEditForm(nova)
+                    : _buildViewCards(context, state, nova, user),
+              ),
+            ],
+          ),
         ),
       ),
     );

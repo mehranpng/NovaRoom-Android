@@ -109,9 +109,11 @@ class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindi
             ],
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             builder: (context, child) {
-              return Directionality(
-                textDirection: TextDirection.rtl,
-                child: child ?? const SizedBox.shrink(),
+              return ThemeRevealHost(
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               );
             },
             home: _state.isAuthChecking

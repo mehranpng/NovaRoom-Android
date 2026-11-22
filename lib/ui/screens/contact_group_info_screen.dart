@@ -283,36 +283,23 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     return Scaffold(
       backgroundColor: nova.bgPrimary,
       body: ScreenTransitionWrapper(
-        child: SafeArea(
-          child: Column(
+        child: NovaSimpleHeaderScaffold(
+          title: _isGroup
+              ? (_editingGroup ? 'تنظیمات گروه' : 'اطلاعات گروه')
+              : 'اطلاعات مخاطب',
+          trailing: (_isGroup && _canManageGroup)
+              ? NovaHeaderIconButton(
+                  onPressed: () => setState(() => _editingGroup = !_editingGroup),
+                  child: Icon(
+                    _editingGroup ? Icons.close_rounded : Icons.settings_outlined,
+                    color: nova.accent,
+                    size: 20,
+                  ),
+                )
+              : null,
+          bodyBuilder: (context, topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 32 + MediaQuery.paddingOf(context).bottom),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: NovaSubpageHeader(
-                  title: _isGroup
-                      ? (_editingGroup ? 'تنظیمات گروه' : 'اطلاعات گروه')
-                      : 'اطلاعات مخاطب',
-                  trailing: (_isGroup && _canManageGroup)
-                      ? GlassSurface(
-                          borderRadius: BorderRadius.circular(999),
-                          child: NovaTapButton(
-                            onPressed: () => setState(() => _editingGroup = !_editingGroup),
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Icon(
-                              _editingGroup ? Icons.close_rounded : Icons.settings_outlined,
-                              color: nova.accent,
-                              size: 20,
-                            ),
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                  children: [
                     _buildHeroCard(nova, isChamp, isBlocked),
                     const SizedBox(height: 16),
                     if (_editingGroup && _isGroup) ...[
@@ -563,9 +550,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                     ],
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );

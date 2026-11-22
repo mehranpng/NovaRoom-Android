@@ -511,21 +511,22 @@ class _ChessScreenState extends State<ChessScreen> {
   Widget _buildLobbyScreen(BuildContext context, AppState state, NovaColors nova) {
     final pad = MediaQuery.paddingOf(context);
     final hasMusic = state.playingAudioFile != null;
-    final headerTop = pad.top + (hasMusic ? 60.0 : 8.0);
     final hasWaitingOnline = _currentGame != null &&
         (_currentGame!.status == 'waiting' || _currentGame!.status == 'active');
 
     return Scaffold(
       backgroundColor: nova.bgPrimary,
-      body: Stack(
-        children: [
-          RefreshIndicator(
-            color: nova.accent,
-            edgeOffset: headerTop + 56,
-            onRefresh: _loadLobby,
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(16, headerTop + 66, 16, 108 + pad.bottom),
-              children: [
+      body: NovaSimpleHeaderScaffold(
+        title: 'شطرنج',
+        showBack: false,
+        extraTopOffset: hasMusic ? 56.0 : 0.0,
+        bodyBuilder: (context, topPadding) => RefreshIndicator(
+          color: nova.accent,
+          edgeOffset: topPadding,
+          onRefresh: _loadLobby,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 108 + pad.bottom),
+            children: [
                 _card(
                   nova,
                   child: Column(
@@ -784,19 +785,6 @@ class _ChessScreenState extends State<ChessScreen> {
               ],
             ),
           ),
-          Positioned(
-            top: headerTop,
-            left: 12,
-            right: 12,
-            child: const Center(
-              child: NovaTitlePill(
-                title: 'شطرنج',
-                fontSize: 16.5,
-                padding: EdgeInsets.symmetric(horizontal: 22, vertical: 11),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1023,33 +1011,20 @@ class _ChessScreenState extends State<ChessScreen> {
       },
       child: Scaffold(
         backgroundColor: nova.bgPrimary,
-        body: SafeArea(
-          child: Column(
+        body: NovaSimpleHeaderScaffold(
+          title: game.matchmaking
+              ? 'شطرنج آنلاین • ${toPersianDigits(game.timeControl)}'
+              : 'شطرنج • ${toPersianDigits(game.timeControl)}',
+          onBack: () => _exitOnlineGame(state),
+          trailing: (game.status == 'waiting' && !game.matchmaking)
+              ? NovaHeaderIconButton(
+                  onPressed: () => _showInviteTargetSheet(game.id),
+                  child: Icon(Icons.person_add_outlined, color: nova.accent, size: 20),
+                )
+              : null,
+          bodyBuilder: (context, topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(14, topPadding + 4, 14, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                child: NovaSubpageHeader(
-                  title: game.matchmaking
-                      ? 'شطرنج آنلاین • ${toPersianDigits(game.timeControl)}'
-                      : 'شطرنج • ${toPersianDigits(game.timeControl)}',
-                  onBack: () => _exitOnlineGame(state),
-                  trailing: (game.status == 'waiting' && !game.matchmaking)
-                      ? GlassSurface(
-                          borderRadius: BorderRadius.circular(999),
-                          child: NovaTapButton(
-                            onPressed: () => _showInviteTargetSheet(game.id),
-                            padding: const EdgeInsets.all(10),
-                            borderRadius: BorderRadius.circular(999),
-                            child: Icon(Icons.person_add_outlined, color: nova.accent, size: 20),
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
-                  children: [
                     if (game.drawOfferedBy != null && game.drawOfferedBy != myColor && game.status == 'active')
                       Container(
                         margin: const EdgeInsets.only(bottom: 10),
@@ -1249,9 +1224,6 @@ class _ChessScreenState extends State<ChessScreen> {
                     ],
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -1278,23 +1250,15 @@ class _ChessScreenState extends State<ChessScreen> {
       },
       child: Scaffold(
         backgroundColor: nova.bgPrimary,
-        body: SafeArea(
-          child: Column(
+        body: NovaSimpleHeaderScaffold(
+          title: _aiThinking ? 'استاک‌فیش در حال فکر...' : 'بازی با استاک‌فیش',
+          onBack: () {
+            setState(() => _aiBoard = null);
+            _notifyMatchVisibility();
+          },
+          bodyBuilder: (context, topPadding) => ListView(
+            padding: EdgeInsets.fromLTRB(14, topPadding + 6, 14, 24 + MediaQuery.paddingOf(context).bottom),
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                child: NovaSubpageHeader(
-                  title: _aiThinking ? 'استاک‌فیش در حال فکر...' : 'بازی با استاک‌فیش',
-                  onBack: () {
-                    setState(() => _aiBoard = null);
-                    _notifyMatchVisibility();
-                  },
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-                  children: [
                     ChessBoardWidget(
                       fen: board.toFen(),
                       perspective: _aiPlayerColor,
@@ -1328,9 +1292,6 @@ class _ChessScreenState extends State<ChessScreen> {
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
     );
