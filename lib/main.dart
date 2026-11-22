@@ -3,16 +3,17 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'ui/screens/auth_screen.dart';
 import 'ui/screens/home_shell.dart';
+import 'ui/widgets/edge_blur.dart';
 import 'ui/widgets/nova_icons.dart';
 import 'ui/widgets/screen_transition.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await EdgeBlur.precache();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,

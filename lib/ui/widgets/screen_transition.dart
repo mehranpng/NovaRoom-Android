@@ -3,19 +3,17 @@ import 'dart:math' as math;
 import 'dart:ui' hide Image;
 import 'dart:ui' as ui show Image;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import 'edge_blur.dart';
 import 'nova_tap_button.dart';
 
 class AppScope extends InheritedNotifier<AppState> {
-  const AppScope({
-    super.key,
-    required AppState state,
-    required super.child,
-  }) : super(notifier: state);
+  const AppScope({super.key, required AppState state, required super.child})
+    : super(notifier: state);
 
   static AppState of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
@@ -160,7 +158,9 @@ class _NovaTelegramPageRoute<T> extends PageRoute<T> {
       decoration: BoxDecoration(
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: (0.22 * primary.value).clamp(0.0, 1.0)),
+            color: Colors.black.withValues(
+              alpha: (0.22 * primary.value).clamp(0.0, 1.0),
+            ),
             blurRadius: 24,
             offset: const Offset(-6, 0),
           ),
@@ -203,13 +203,11 @@ class _TelegramSwipeBackWrapper extends StatefulWidget {
   final _NovaTelegramPageRoute<dynamic> route;
   final Widget child;
 
-  const _TelegramSwipeBackWrapper({
-    required this.route,
-    required this.child,
-  });
+  const _TelegramSwipeBackWrapper({required this.route, required this.child});
 
   @override
-  State<_TelegramSwipeBackWrapper> createState() => _TelegramSwipeBackWrapperState();
+  State<_TelegramSwipeBackWrapper> createState() =>
+      _TelegramSwipeBackWrapperState();
 }
 
 class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
@@ -239,7 +237,8 @@ class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
 
   void _onRouteAnimationStatus(AnimationStatus status) {
     if (!_dragging &&
-        (status == AnimationStatus.dismissed || status == AnimationStatus.completed)) {
+        (status == AnimationStatus.dismissed ||
+            status == AnimationStatus.completed)) {
       _detachStatusListener();
       _stopUserGesture();
     }
@@ -298,9 +297,7 @@ class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
       return;
     }
 
-    final shouldPop = velocity.abs() >= 360.0
-        ? velocity > 0
-        : ctrl.value < 0.6;
+    final shouldPop = velocity.abs() >= 360.0 ? velocity > 0 : ctrl.value < 0.6;
     _attachStatusListener(ctrl);
     if (shouldPop) {
       nav.pop();
@@ -335,7 +332,8 @@ class _TelegramSwipeBackWrapperState extends State<_TelegramSwipeBackWrapper> {
       behavior: HitTestBehavior.translucent,
       onHorizontalDragStart: _onDragStart,
       onHorizontalDragUpdate: _onDragUpdate,
-      onHorizontalDragEnd: (details) => _finishDrag(details.primaryVelocity ?? 0.0),
+      onHorizontalDragEnd: (details) =>
+          _finishDrag(details.primaryVelocity ?? 0.0),
       onHorizontalDragCancel: () => _finishDrag(0.0),
       child: widget.child,
     );
@@ -358,10 +356,18 @@ class TelegramHeaderGlassBox extends StatelessWidget {
     this.height,
   });
 
+  static final ImageFilter _glassBlur = ImageFilter.blur(
+    sigmaX: 14,
+    sigmaY: 14,
+    tileMode: TileMode.clamp,
+  );
+
   @override
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
-    final fillColor = color ??
+    final backdropKey = BackdropGroup.of(context)?.backdropKey;
+    final fillColor =
+        color ??
         (nova.blurEffect
             ? Color.alphaBlend(
                 nova.bgSecondary.withValues(alpha: nova.isDark ? 0.80 : 0.84),
@@ -371,8 +377,8 @@ class TelegramHeaderGlassBox extends StatelessWidget {
     final borderColor = color != null
         ? Colors.transparent
         : (nova.isDark
-            ? Colors.white.withValues(alpha: 0.12)
-            : Colors.black.withValues(alpha: 0.07));
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.07));
 
     final box = Container(
       width: width,
@@ -389,7 +395,8 @@ class TelegramHeaderGlassBox extends StatelessWidget {
         ? ClipRRect(
             borderRadius: borderRadius,
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: _glassBlur,
+              backdropGroupKey: backdropKey,
               child: box,
             ),
           )
@@ -481,86 +488,35 @@ class TelegramTopScrollFade extends StatelessWidget {
     required this.height,
   });
 
-  static const _stops = [0.0, 0.14, 0.28, 0.42, 0.57, 0.71, 0.85, 1.0];
-  static const _blurStepCount = 12;
-
   @override
   Widget build(BuildContext context) {
     final factor = progress.clamp(0.0, 1.0);
     if (factor <= 0.001) return const SizedBox.shrink();
     final nova = AppPalette.of(context);
-    final maxOverlayAlpha = nova.blurEffect ? 0.78 : 0.92;
-
-    final gradientOverlay = Positioned.fill(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: _stops,
-            colors: [
-              for (final s in _stops)
-                nova.bgPrimary.withValues(
-                  alpha: (1.0 - Curves.easeInOut.transform(s)) * maxOverlayAlpha * factor,
-                ),
-            ],
-          ),
-        ),
-      ),
+    final tintColor = nova.bgPrimary.withValues(
+      alpha: (nova.blurEffect ? 0.85 : 0.92) * factor,
     );
-
-    if (!nova.blurEffect) {
-      return IgnorePointer(
-        child: SizedBox(
-          height: height,
-          width: double.infinity,
-          child: Stack(children: [gradientOverlay]),
-        ),
-      );
-    }
-
     return IgnorePointer(
       child: SizedBox(
         height: height,
         width: double.infinity,
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Column(
-                children: List.generate(_blurStepCount, (i) {
-                  final t = (i + 0.5) / _blurStepCount;
-                  final strength = 1.0 - Curves.easeInOut.transform(t);
-                  final alpha = (strength * factor).clamp(0.0, 1.0);
-                  if (alpha < 0.01) {
-                    return const Expanded(child: SizedBox.shrink());
-                  }
-                  final sigma = (11.0 * (0.25 + 0.75 * strength) * factor).clamp(0.5, 12.0);
-                  return Expanded(
-                    child: ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.compose(
-                          outer: ColorFilter.matrix(<double>[
-                            1, 0, 0, 0, 0,
-                            0, 1, 0, 0, 0,
-                            0, 0, 1, 0, 0,
-                            0, 0, 0, alpha, 0,
-                          ]),
-                          inner: ImageFilter.blur(
-                            sigmaX: sigma,
-                            sigmaY: sigma,
-                            tileMode: TileMode.mirror,
-                          ),
-                        ),
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                  );
-                }),
+        child: nova.blurEffect
+            ? EdgeBlur(
+                edge: BlurEdge.top,
+                sigma: 10 * factor,
+                curve: Curves.easeIn,
+                tint: tintColor,
+                fallbackColor: tintColor,
+              )
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [tintColor, tintColor.withValues(alpha: 0)],
+                  ),
+                ),
               ),
-            ),
-            gradientOverlay,
-          ],
-        ),
       ),
     );
   }
@@ -572,6 +528,7 @@ class NovaSubpageHeader extends StatelessWidget {
   final VoidCallback? onBack;
   final Widget? trailing;
   final double scrollProgress;
+  final ValueListenable<double>? scrollProgressListenable;
   final bool showBack;
   final double extraTopOffset;
 
@@ -582,6 +539,7 @@ class NovaSubpageHeader extends StatelessWidget {
     this.onBack,
     this.trailing,
     this.scrollProgress = 0.0,
+    this.scrollProgressListenable,
     this.showBack = true,
     this.extraTopOffset = 0.0,
   });
@@ -590,6 +548,7 @@ class NovaSubpageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
     final topPad = MediaQuery.paddingOf(context).top + extraTopOffset;
+    final fadeHeight = topPad + 104;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -598,70 +557,80 @@ class NovaSubpageHeader extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          child: TelegramTopScrollFade(
-            progress: scrollProgress,
-            height: topPad + 94,
-          ),
-        ),
-        Padding(
-          padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
-          child: SizedBox(
-            height: 46,
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Row(
-                children: [
-                  trailing ?? const SizedBox(width: 44),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        AnimatedSwitcher(
-                          duration: MotionCurves.fast,
-                          child: Text(
-                            title,
-                            key: ValueKey(title),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 15.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (subtitle != null && subtitle!.isNotEmpty) ...[
-                          const SizedBox(height: 1),
-                          Text(
-                            subtitle!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: nova.textSecondary,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+          child: scrollProgressListenable != null
+              ? ValueListenableBuilder<double>(
+                  valueListenable: scrollProgressListenable!,
+                  builder: (context, progress, _) => TelegramTopScrollFade(
+                    progress: progress,
+                    height: fadeHeight,
                   ),
-                  const SizedBox(width: 8),
-                  if (showBack)
-                    NovaHeaderIconButton(
-                      onPressed: onBack ?? () => Navigator.of(context).pop(),
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        color: nova.textPrimary,
-                        size: 22,
+                )
+              : TelegramTopScrollFade(
+                  progress: scrollProgress,
+                  height: fadeHeight,
+                ),
+        ),
+        BackdropGroup(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
+            child: SizedBox(
+              height: 46,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Row(
+                  children: [
+                    trailing ?? const SizedBox(width: 44),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AnimatedSwitcher(
+                            duration: MotionCurves.fast,
+                            child: Text(
+                              title,
+                              key: ValueKey(title),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: nova.textPrimary,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          if (subtitle != null && subtitle!.isNotEmpty) ...[
+                            const SizedBox(height: 1),
+                            Text(
+                              subtitle!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: nova.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    )
-                  else
-                    const SizedBox(width: 44),
-                ],
+                    ),
+                    const SizedBox(width: 8),
+                    if (showBack)
+                      NovaHeaderIconButton(
+                        onPressed: onBack ?? () => Navigator.of(context).pop(),
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: nova.textPrimary,
+                          size: 22,
+                        ),
+                      )
+                    else
+                      const SizedBox(width: 44),
+                  ],
+                ),
               ),
             ),
           ),
@@ -694,19 +663,29 @@ class NovaSimpleHeaderScaffold extends StatefulWidget {
   });
 
   @override
-  State<NovaSimpleHeaderScaffold> createState() => _NovaSimpleHeaderScaffoldState();
+  State<NovaSimpleHeaderScaffold> createState() =>
+      _NovaSimpleHeaderScaffoldState();
 }
 
 class _NovaSimpleHeaderScaffoldState extends State<NovaSimpleHeaderScaffold> {
-  double _scrollProgress = 0.0;
+  final ValueNotifier<double> _scrollProgress = ValueNotifier<double>(0.0);
+
+  @override
+  void dispose() {
+    _scrollProgress.dispose();
+    super.dispose();
+  }
 
   bool _onScrollNotification(ScrollNotification notification) {
-    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
+      return false;
+    }
     final next = (notification.metrics.pixels / 28.0).clamp(0.0, 1.0);
-    if ((next - _scrollProgress).abs() > 0.01 ||
-        (next == 0.0 && _scrollProgress != 0.0) ||
-        (next == 1.0 && _scrollProgress != 1.0)) {
-      setState(() => _scrollProgress = next);
+    final current = _scrollProgress.value;
+    if ((next - current).abs() > 0.005 ||
+        (next == 0.0 && current != 0.0) ||
+        (next == 1.0 && current != 1.0)) {
+      _scrollProgress.value = next;
     }
     return false;
   }
@@ -721,7 +700,9 @@ class _NovaSimpleHeaderScaffoldState extends State<NovaSimpleHeaderScaffold> {
         Positioned.fill(
           child: NotificationListener<ScrollNotification>(
             onNotification: _onScrollNotification,
-            child: widget.bodyBuilder(context, topContentPadding),
+            child: RepaintBoundary(
+              child: widget.bodyBuilder(context, topContentPadding),
+            ),
           ),
         ),
         if (widget.title != null)
@@ -734,7 +715,7 @@ class _NovaSimpleHeaderScaffoldState extends State<NovaSimpleHeaderScaffold> {
               subtitle: widget.subtitle,
               onBack: widget.onBack,
               trailing: widget.trailing,
-              scrollProgress: _scrollProgress,
+              scrollProgressListenable: _scrollProgress,
               showBack: widget.showBack,
               extraTopOffset: widget.extraTopOffset,
             ),
@@ -744,9 +725,12 @@ class _NovaSimpleHeaderScaffoldState extends State<NovaSimpleHeaderScaffold> {
             top: 0,
             left: 0,
             right: 0,
-            child: TelegramTopScrollFade(
-              progress: _scrollProgress,
-              height: widget.fadeHeight ?? (topPad + 36.0),
+            child: ValueListenableBuilder<double>(
+              valueListenable: _scrollProgress,
+              builder: (context, progress, _) => TelegramTopScrollFade(
+                progress: progress,
+                height: widget.fadeHeight ?? (topPad + 44.0),
+              ),
             ),
           ),
       ],
@@ -777,7 +761,8 @@ class ThemeRevealHost extends StatefulWidget {
     required Widget Function(
       BuildContext context,
       void Function([T? result]) close,
-    ) builder,
+    )
+    builder,
   }) {
     final host = context.findAncestorStateOfType<_ThemeRevealHostState>();
     if (host == null) {
@@ -825,7 +810,8 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
     required Widget Function(
       BuildContext context,
       void Function([T? result]) close,
-    ) builder,
+    )
+    builder,
   }) {
     if (_popupCompleter != null && !_popupCompleter!.isCompleted) {
       _popupCompleter!.complete(null);
@@ -895,7 +881,8 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
     }
 
     final boundary =
-        _boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+        _boundaryKey.currentContext?.findRenderObject()
+            as RenderRepaintBoundary?;
     if (boundary == null) {
       await state.setThemeMode(nextMode);
       return;
@@ -946,17 +933,16 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
       },
       child: Stack(
         children: [
-          RepaintBoundary(
-            key: _boundaryKey,
-            child: widget.child,
-          ),
+          RepaintBoundary(key: _boundaryKey, child: widget.child),
           if (_snapshot != null)
             Positioned.fill(
               child: IgnorePointer(
                 child: AnimatedBuilder(
                   animation: _controller,
                   builder: (context, _) {
-                    final curved = Curves.easeInOutQuad.transform(_controller.value);
+                    final curved = Curves.easeInOutQuad.transform(
+                      _controller.value,
+                    );
                     return CustomPaint(
                       painter: _ThemeRevealPainter(
                         snapshot: _snapshot!,
@@ -983,7 +969,10 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
                     opacity: _popupCurved!,
                     child: ScaleTransition(
                       alignment: Alignment.topRight,
-                      scale: Tween<double>(begin: 0.86, end: 1.0).animate(_popupCurved!),
+                      scale: Tween<double>(
+                        begin: 0.86,
+                        end: 1.0,
+                      ).animate(_popupCurved!),
                       child: popupBuilder(context, _closePopup),
                     ),
                   ),
@@ -1014,7 +1003,9 @@ class _ThemeRevealPainter extends CustomPainter {
     final dx = math.max(origin.dx, size.width - origin.dx);
     final dy = math.max(origin.dy, size.height - origin.dy);
     final maxRadius = math.sqrt(dx * dx + dy * dy);
-    final radius = hole ? (maxRadius * progress) : (maxRadius * (1.0 - progress));
+    final radius = hole
+        ? (maxRadius * progress)
+        : (maxRadius * (1.0 - progress));
 
     if (radius < 1.0 && !hole) return;
 
@@ -1035,7 +1026,12 @@ class _ThemeRevealPainter extends CustomPainter {
     }
     canvas.drawImageRect(
       snapshot,
-      Rect.fromLTWH(0, 0, snapshot.width.toDouble(), snapshot.height.toDouble()),
+      Rect.fromLTWH(
+        0,
+        0,
+        snapshot.width.toDouble(),
+        snapshot.height.toDouble(),
+      ),
       rect,
       Paint()..filterQuality = FilterQuality.low,
     );
