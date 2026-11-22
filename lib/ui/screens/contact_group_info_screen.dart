@@ -1,6 +1,9 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/models.dart';
 import '../../state/app_state.dart';
@@ -11,6 +14,10 @@ import '../widgets/media_viewers.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
+import '../widgets/shimmer_skeleton.dart';
+import '../widgets/telegram_icons.dart';
+import '../widgets/telegram_profile_scaffold.dart';
+import 'chat_room_screen.dart';
 
 class ContactGroupInfoScreen extends StatefulWidget {
   final AppUser user;
@@ -33,45 +40,83 @@ class ContactGroupInfoScreen extends StatefulWidget {
 }
 
 class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
+  late AppUser _user;
   bool _loadingMembers = false;
+  bool _loadingBans = false;
   bool _canManageGroup = false;
   bool _editingGroup = false;
   bool _savingGroup = false;
   bool _membershipClosed = false;
+  bool _registrationLoading = false;
   final _groupNameCtrl = TextEditingController();
   String _groupAvatar = '';
+  String _originalGroupAvatar = '';
+  String? _pendingUploadedAvatarId;
+  String? _unbanningId;
 
   List<AppUser> _members = [];
   List<AppUser> _bannedUsers = [];
   int _totalMembers = 0;
   int _onlineMembers = 0;
+  String _creatorId = '';
+  String _inviteCode = '';
   String _memberSearch = '';
   String _registrationDate = '';
+  String? _copiedField;
+  Timer? _copyTimer;
+  final _userMenuKey = GlobalKey();
 
   bool get _isGroup =>
-      widget.user.isGroup ||
-      widget.user.chatId.startsWith('grp_') ||
+      _user.isGroup ||
+      _user.chatId.startsWith('grp_') ||
       (widget.chatId?.startsWith('grp_') ?? false);
+
+  bool get _isAvatarRemoved =>
+      _groupAvatar.isEmpty && _originalGroupAvatar.isNotEmpty;
 
   @override
   void initState() {
     super.initState();
+    _user = widget.user;
     _membershipClosed = widget.membershipClosed;
-    _groupNameCtrl.text = widget.user.name;
-    _groupAvatar = widget.user.avatar;
-    _registrationDate = widget.user.registrationDate ?? '';
+    _groupNameCtrl.text = _user.name;
+    _groupAvatar = _user.avatar;
+    _originalGroupAvatar = _user.avatar;
+    _creatorId = _user.createdBy ?? '';
+    _registrationDate = (_user.registrationDate ?? '').trim();
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetails());
   }
 
   @override
   void dispose() {
+    _cleanupPendingUpload();
     _groupNameCtrl.dispose();
+    _copyTimer?.cancel();
     super.dispose();
+  }
+
+  void _cleanupPendingUpload() {
+    final pending = _pendingUploadedAvatarId;
+    if (pending != null && pending.isNotEmpty && mounted) {
+      _pendingUploadedAvatarId = null;
+      unawaited(AppScope.read(context).files.deleteUploadedFileQuietly(pending));
+    }
+  }
+
+  void _copyField(String field, String text, String toastText) {
+    if (text.isEmpty) return;
+    Clipboard.setData(ClipboardData(text: text));
+    AppScope.read(context).showToast(toastText, type: 'success');
+    _copyTimer?.cancel();
+    setState(() => _copiedField = field);
+    _copyTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copiedField = null);
+    });
   }
 
   Future<void> _loadDetails() async {
     final state = AppScope.read(context);
-    final cid = widget.chatId ?? widget.user.chatId;
+    final cid = widget.chatId ?? _user.chatId;
 
     if (_isGroup) {
       setState(() => _loadingMembers = true);
@@ -83,79 +128,211 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
 
         if (!mounted) return;
         final mRes = results[0];
-        if (mRes is Map) {
-          _canManageGroup =
-              mRes['canManage'] == true || mRes['isCreator'] == true || state.currentUser?.adminLevel == 'admin0';
+        final parsedMembers = <AppUser>[];
+        if (mRes is List) {
+          for (final v in mRes) {
+            if (v is Map && v['isMember'] != false) {
+              parsedMembers.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
+            }
+          }
+        } else if (mRes is Map) {
           final rawMembers = mRes['members'];
-          final list = <AppUser>[];
           if (rawMembers is Map) {
-            rawMembers.forEach((k, v) {
-              if (v is Map) {
-                list.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
+            rawMembers.forEach((_, v) {
+              if (v is Map && v['isMember'] != false) {
+                parsedMembers.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
               }
             });
           } else if (rawMembers is List) {
             for (final v in rawMembers) {
-              if (v is Map) {
-                list.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
+              if (v is Map && v['isMember'] != false) {
+                parsedMembers.add(AppUser.fromJson(Map<String, dynamic>.from(v)));
               }
             }
           }
-          _members = list;
         }
+        _members = parsedMembers;
+
         final sRes = results[1];
         if (sRes is Map) {
-          _totalMembers = (sRes['totalMembers'] is num) ? (sRes['totalMembers'] as num).toInt() : _members.length;
-          _onlineMembers = (sRes['onlineMembers'] is num) ? (sRes['onlineMembers'] as num).toInt() : 0;
+          _totalMembers = (sRes['totalMembers'] is num)
+              ? (sRes['totalMembers'] as num).toInt()
+              : _members.length;
+          _onlineMembers = (sRes['onlineMembers'] is num)
+              ? (sRes['onlineMembers'] as num).toInt()
+              : 0;
+          final cId = (sRes['creatorId'] ?? '').toString().trim();
+          if (cId.isNotEmpty) _creatorId = cId;
+          _inviteCode = (sRes['inviteCode'] ?? '').toString().trim();
+          if (sRes['membershipClosed'] is bool) {
+            _membershipClosed = sRes['membershipClosed'] == true;
+          }
         }
+
+        final myId = state.currentUser?.chatId ?? '';
+        final isAdmin = (state.currentUser?.adminLevel ?? '').isNotEmpty;
+        _canManageGroup = isAdmin || (_creatorId.isNotEmpty && _creatorId == myId);
+
         if (_canManageGroup) {
-          try {
-            final bRes = await state.api.get('/groups/${Uri.encodeComponent(cid)}/bans');
-            if (mounted && bRes is Map && bRes['bans'] is List) {
-              _bannedUsers = (bRes['bans'] as List)
-                  .whereType<Map>()
-                  .map((e) => AppUser.fromJson(Map<String, dynamic>.from(e)))
-                  .toList();
-            }
-          } catch (_) {}
+          await _loadBannedUsers(state, cid);
         }
       } catch (_) {
       } finally {
         if (mounted) setState(() => _loadingMembers = false);
       }
-    } else if (_registrationDate.isEmpty && widget.user.username.isNotEmpty) {
+      return;
+    }
+
+    if (_user.username.isNotEmpty) {
+      setState(() => _registrationLoading = _registrationDate.isEmpty);
       try {
-        final uRes = await state.api.get('/users/by-username/${Uri.encodeComponent(widget.user.username)}');
-        if (mounted && uRes is Map && uRes['registrationDate'] != null) {
-          setState(() => _registrationDate = uRes['registrationDate'].toString());
+        final uRes = await state.api.get(
+          '/users/by-username/${Uri.encodeComponent(_user.username)}',
+        );
+        if (!mounted) return;
+        if (uRes is Map) {
+          final refreshed = AppUser.fromJson(Map<String, dynamic>.from(uRes));
+          setState(() {
+            _user = _user.copyWith(
+              name: refreshed.name.isNotEmpty ? refreshed.name : _user.name,
+              avatar: refreshed.avatar,
+              bio: refreshed.bio,
+              online: refreshed.online,
+              lastSeen: refreshed.lastSeen,
+              lastSeenCategory: refreshed.lastSeenCategory,
+              verified: refreshed.verified,
+              registrationDate: refreshed.registrationDate ?? _user.registrationDate,
+              blockedByMe: refreshed.blockedByMe,
+              blockedByOther: refreshed.blockedByOther,
+            );
+            if ((refreshed.registrationDate ?? '').trim().isNotEmpty) {
+              _registrationDate = refreshed.registrationDate!.trim();
+            }
+          });
         }
       } catch (_) {}
     }
+
+    if (_registrationDate.isEmpty && _user.username.length >= 2) {
+      try {
+        final sRes = await state.api.get(
+          '/users/search?query=${Uri.encodeQueryComponent(_user.username)}',
+        );
+        if (mounted && sRes is List) {
+          for (final item in sRes) {
+            if (item is Map) {
+              final uName = (item['username'] ?? '').toString().toLowerCase();
+              final uId = (item['chatId'] ?? '').toString();
+              if ((uName.isNotEmpty && uName == _user.username.toLowerCase()) ||
+                  uId == _user.chatId) {
+                final reg = (item['registrationDate'] ?? '').toString().trim();
+                if (reg.isNotEmpty) {
+                  setState(() => _registrationDate = reg);
+                }
+                break;
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (_registrationDate.isEmpty && mounted) {
+      for (final chat in state.chats) {
+        if (chat.otherUser.chatId == _user.chatId ||
+            (_user.username.isNotEmpty &&
+                chat.otherUser.username.toLowerCase() == _user.username.toLowerCase())) {
+          final reg = (chat.otherUser.registrationDate ?? '').trim();
+          if (reg.isNotEmpty) {
+            setState(() => _registrationDate = reg);
+          }
+          break;
+        }
+      }
+    }
+
+    if (mounted && _registrationLoading) {
+      setState(() => _registrationLoading = false);
+    }
+  }
+
+  Future<void> _loadBannedUsers(AppState state, String cid) async {
+    if (mounted) setState(() => _loadingBans = true);
+    try {
+      final bRes = await state.api.get('/groups/${Uri.encodeComponent(cid)}/bans');
+      if (mounted && bRes is Map) {
+        final rawList = bRes['bannedUsers'] ?? bRes['bans'];
+        if (rawList is List) {
+          setState(() {
+            _bannedUsers = rawList
+                .whereType<Map>()
+                .map((e) => AppUser.fromJson(Map<String, dynamic>.from(e)))
+                .toList();
+          });
+        }
+      }
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingBans = false);
+    }
+  }
+
+  bool _isGifBytes(Uint8List bytes, String fileName) {
+    if (fileName.toLowerCase().endsWith('.gif')) return true;
+    if (bytes.length >= 4 &&
+        bytes[0] == 0x47 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x38) {
+      return true;
+    }
+    return false;
   }
 
   Future<void> _pickGroupAvatar() async {
     final state = AppScope.read(context);
     final picker = ImagePicker();
-    final xfile = await picker.pickImage(source: ImageSource.gallery, maxWidth: 1024, imageQuality: 85);
+    final xfile = await picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1024,
+      imageQuality: 85,
+    );
     if (xfile == null || !mounted) return;
     final rawBytes = await xfile.readAsBytes();
     if (!mounted) return;
-    final edited = await Navigator.of(context).push<Uint8List?>(
+    if (_isGifBytes(rawBytes, xfile.name)) {
+      state.showToast(
+        'فرمت GIF برای عکس گروه پشتیبانی نمی‌شود. لطفاً یک تصویر ثابت انتخاب کنید.',
+        type: 'error',
+      );
+      return;
+    }
+    final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
       novaPageRoute(
-        builder: (_) => DrawingCanvasScreen(initialImageBytes: rawBytes),
+        builder: (_) => DrawingCanvasScreen(
+          initialImageBytes: rawBytes,
+          squareCrop: true,
+        ),
         fromBottom: true,
         visualEffects: state.visualEffects,
       ),
     );
-    final bytes = edited ?? rawBytes;
-    if (!mounted) return;
-    if (bytes.length > 3 * 1024 * 1024) {
+    if (edited == null || !mounted) return;
+    if (edited.length > 3 * 1024 * 1024) {
       state.showToast('حجم تصویر پروفایل نباید بیشتر از ۳ مگابایت باشد', type: 'error');
       return;
     }
     setState(() => _savingGroup = true);
     try {
-      final uploaded = await state.files.uploadAvatarBytes(plainBytes: bytes, fileName: xfile.name);
+      final uploaded = await state.files.uploadAvatarBytes(
+        plainBytes: edited,
+        fileName: xfile.name,
+      );
+      final prevPending = _pendingUploadedAvatarId;
+      if (prevPending != null && prevPending != uploaded.fileId) {
+        unawaited(state.files.deleteUploadedFileQuietly(prevPending));
+      }
+      _pendingUploadedAvatarId = uploaded.fileId;
       if (mounted) setState(() => _groupAvatar = uploaded.fileId);
     } catch (_) {
       state.showToast('آپلود تصویر ناموفق بود', type: 'error');
@@ -171,7 +348,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       return;
     }
     final state = AppScope.read(context);
-    final cid = widget.chatId ?? widget.user.chatId;
+    final cid = widget.chatId ?? _user.chatId;
     setState(() => _savingGroup = true);
     try {
       await state.api.put('/groups/${Uri.encodeComponent(cid)}', body: {
@@ -179,9 +356,14 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         'avatar': _groupAvatar,
         'membershipClosed': _membershipClosed,
       });
+      _pendingUploadedAvatarId = null;
+      _originalGroupAvatar = _groupAvatar;
       await state.loadChats();
       if (!mounted) return;
-      setState(() => _editingGroup = false);
+      setState(() {
+        _user = _user.copyWith(name: name, avatar: _groupAvatar);
+        _editingGroup = false;
+      });
       state.showToast('اطلاعات گروه ذخیره شد', type: 'success');
     } catch (_) {
       state.showToast('ذخیره تغییرات انجام نشد', type: 'error');
@@ -190,11 +372,47 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     }
   }
 
+  Future<void> _toggleMembershipClosed(bool next) async {
+    if (_savingGroup) return;
+    final state = AppScope.read(context);
+    final cid = widget.chatId ?? _user.chatId;
+    final prev = _membershipClosed;
+    setState(() => _membershipClosed = next);
+    try {
+      await state.api.put('/groups/${Uri.encodeComponent(cid)}', body: {
+        'membershipClosed': next,
+      });
+      await state.loadChats();
+    } catch (_) {
+      if (mounted) setState(() => _membershipClosed = prev);
+      state.showToast('تغییر وضعیت عضویت گروه با خطا مواجه شد', type: 'error');
+    }
+  }
+
+  void _enterGroupEdit() {
+    final state = AppScope.read(context);
+    final cid = widget.chatId ?? _user.chatId;
+    _groupNameCtrl.text = _user.name;
+    _originalGroupAvatar = _user.avatar;
+    _groupAvatar = _user.avatar;
+    setState(() => _editingGroup = true);
+    unawaited(_loadBannedUsers(state, cid));
+  }
+
+  void _exitGroupEdit() {
+    _cleanupPendingUpload();
+    _groupNameCtrl.text = _user.name;
+    _groupAvatar = _originalGroupAvatar;
+    setState(() => _editingGroup = false);
+  }
+
   Future<void> _banMember(AppUser member) async {
     final state = AppScope.read(context);
-    final cid = widget.chatId ?? widget.user.chatId;
+    final cid = widget.chatId ?? _user.chatId;
     try {
-      await state.api.post('/groups/${Uri.encodeComponent(cid)}/ban/${Uri.encodeComponent(member.chatId)}');
+      await state.api.post(
+        '/groups/${Uri.encodeComponent(cid)}/ban/${Uri.encodeComponent(member.chatId)}',
+      );
       state.showToast('${member.name} از گروه حذف و مسدود شد', type: 'info');
       await _loadDetails();
     } catch (_) {
@@ -202,19 +420,58 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     }
   }
 
+  void _confirmBanMember(AppUser member) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف از گروه؟'),
+        content: Text('«${member.name.isNotEmpty ? member.name : 'این کاربر'}» از گروه حذف و مسدود شود؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.danger(context),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _banMember(member);
+            },
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _unbanMember(AppUser member) async {
+    if (_unbanningId != null) return;
     final state = AppScope.read(context);
-    final cid = widget.chatId ?? widget.user.chatId;
+    final cid = widget.chatId ?? _user.chatId;
+    setState(() => _unbanningId = member.chatId);
     try {
-      await state.api.delete('/groups/${Uri.encodeComponent(cid)}/ban/${Uri.encodeComponent(member.chatId)}');
+      await state.api.delete(
+        '/groups/${Uri.encodeComponent(cid)}/ban/${Uri.encodeComponent(member.chatId)}',
+      );
+      if (mounted) {
+        setState(() {
+          _bannedUsers.removeWhere((u) => u.chatId == member.chatId);
+        });
+      }
       state.showToast('رفع مسدودیت ${member.name} انجام شد', type: 'success');
-      await _loadDetails();
-    } catch (_) {}
+    } catch (_) {
+      state.showToast('رفع مسدودیت با خطا مواجه شد', type: 'error');
+    } finally {
+      if (mounted) setState(() => _unbanningId = null);
+    }
   }
 
   Future<void> _leaveGroup() async {
     final state = AppScope.read(context);
-    final cid = widget.chatId ?? widget.user.chatId;
+    final cid = widget.chatId ?? _user.chatId;
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -250,307 +507,30 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     );
   }
 
-  Future<void> _openAvatarFullScreen() async {
-    final avatar = _isGroup ? _groupAvatar : widget.user.avatar;
-    if (avatar.isEmpty) return;
+  Future<void> _openDirectChat(AppState state) async {
+    final nav = Navigator.of(context);
+    final cid = await state.openDirectChatWithUser(_user);
+    if (!mounted || cid == null || cid.isEmpty) return;
+    if (widget.onOpenChat != null) {
+      nav.pop();
+      widget.onOpenChat!(cid);
+    } else {
+      await nav.pushReplacement(
+        novaPageRoute(
+          visualEffects: state.visualEffects,
+          builder: (_) => ChatRoomScreen(chatId: cid),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openAvatarFullScreenBytes(Uint8List bytes) async {
     final state = AppScope.read(context);
-    final Uint8List? bytes = await state.files.fetchAndDecryptAvatar(avatar);
-    if (!mounted || bytes == null) return;
-    await Navigator.of(context).push(
+    await Navigator.of(context, rootNavigator: true).push(
       novaPageRoute(
         fromBottom: true,
         visualEffects: state.visualEffects,
-        builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: widget.user.name),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final nova = AppPalette.of(context);
-    final isBlocked = state.isUserBlocked(widget.user.chatId);
-    final isChamp = state.chessChampion?.chatId == widget.user.chatId;
-
-    final filteredMembers = _memberSearch.trim().isEmpty
-        ? _members
-        : _members
-            .where((m) =>
-                m.name.toLowerCase().contains(_memberSearch.toLowerCase()) ||
-                m.username.toLowerCase().contains(_memberSearch.toLowerCase()))
-            .toList();
-
-    return Scaffold(
-      backgroundColor: nova.bgPrimary,
-      body: ScreenTransitionWrapper(
-        child: NovaSimpleHeaderScaffold(
-          title: _isGroup
-              ? (_editingGroup ? 'تنظیمات گروه' : 'اطلاعات گروه')
-              : 'اطلاعات مخاطب',
-          trailing: (_isGroup && _canManageGroup)
-              ? NovaHeaderIconButton(
-                  onPressed: () => setState(() => _editingGroup = !_editingGroup),
-                  child: Icon(
-                    _editingGroup ? Icons.close_rounded : Icons.settings_outlined,
-                    color: nova.accent,
-                    size: 20,
-                  ),
-                )
-              : null,
-          bodyBuilder: (context, topPadding) => ListView(
-            padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 32 + MediaQuery.paddingOf(context).bottom),
-            children: [
-                    _buildHeroCard(nova, isChamp, isBlocked),
-                    const SizedBox(height: 16),
-                    if (_editingGroup && _isGroup) ...[
-                      _buildGroupEditCard(nova),
-                      const SizedBox(height: 16),
-                    ],
-                    if (!_isGroup) ...[
-                      if (widget.user.chatId != state.currentUser?.chatId)
-                        Row(
-                          children: [
-                            if (widget.onOpenChat != null) ...[
-                              Expanded(
-                                child: NovaTapButton(
-                                  onPressed: () async {
-                                    final nav = Navigator.of(context);
-                                    final cid = await state.openDirectChatWithUser(widget.user);
-                                    if (mounted && cid != null) {
-                                      nav.pop();
-                                      widget.onOpenChat?.call(cid);
-                                    }
-                                  },
-                                  color: nova.accent,
-                                  borderRadius: BorderRadius.circular(9999),
-                                  padding: const EdgeInsets.symmetric(vertical: 13),
-                                  child: const Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 17),
-                                      SizedBox(width: 8),
-                                      Text(
-                                        'ارسال پیام',
-                                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                            ],
-                            Expanded(
-                              child: NovaTapButton(
-                                onPressed: () => _confirmBlock(state, isBlocked),
-                                color: AppPalette.danger(context).withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(9999),
-                                padding: const EdgeInsets.symmetric(vertical: 13),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      isBlocked ? Icons.lock_open_rounded : Icons.block_rounded,
-                                      color: AppPalette.danger(context),
-                                      size: 17,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isBlocked ? 'آنبلاک کردن' : 'بلاک کردن',
-                                      style: TextStyle(
-                                        color: AppPalette.danger(context),
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      if (widget.user.bio.trim().isNotEmpty) ...[
-                        const SizedBox(height: 14),
-                        _card(
-                          nova,
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'بیوگرافی',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: nova.accent,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                widget.user.bio.trim(),
-                                textDirection: isLtrText(widget.user.bio) ? TextDirection.ltr : TextDirection.rtl,
-                                style: TextStyle(fontSize: 14.5, color: nova.textPrimary, height: 1.5),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 14),
-                      _card(
-                        nova,
-                        Column(
-                          children: [
-                            if (widget.user.username.isNotEmpty) ...[
-                              _infoRow(
-                                nova,
-                                icon: Icons.alternate_email_rounded,
-                                title: 'نام کاربری',
-                                value: '@${widget.user.username}',
-                                ltr: true,
-                                onCopy: () {
-                                  Clipboard.setData(ClipboardData(text: '@${widget.user.username}'));
-                                  state.showToast('نام کاربری کپی شد', type: 'success');
-                                },
-                              ),
-                              _divider(nova),
-                            ],
-                            _infoRow(
-                              nova,
-                              icon: Icons.tag_rounded,
-                              title: 'شناسه چت',
-                              value: widget.user.chatId,
-                              ltr: true,
-                              onCopy: () {
-                                Clipboard.setData(ClipboardData(text: widget.user.chatId));
-                                state.showToast('شناسه کپی شد', type: 'success');
-                              },
-                            ),
-                            if (_registrationDate.isNotEmpty) ...[
-                              _divider(nova),
-                              _infoRow(
-                                nova,
-                                icon: Icons.calendar_today_rounded,
-                                title: 'تاریخ عضویت',
-                                value: toPersianDigits(_registrationDate),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ] else ...[
-                      if (widget.user.username.isNotEmpty) ...[
-                        _card(
-                          nova,
-                          _infoRow(
-                            nova,
-                            icon: Icons.link_rounded,
-                            title: 'لینک دعوت',
-                            value: widget.user.username,
-                            ltr: true,
-                            onCopy: () {
-                              Clipboard.setData(ClipboardData(text: widget.user.username));
-                              state.showToast('لینک دعوت کپی شد', type: 'success');
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      TextField(
-                        onChanged: (v) => setState(() => _memberSearch = v),
-                        decoration: InputDecoration(
-                          hintText: 'جستجو در اعضا...',
-                          hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14),
-                          prefixIcon: Icon(Icons.search_rounded, color: nova.textSecondary, size: 20),
-                          filled: true,
-                          fillColor: nova.inputBg,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(9999),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      if (_loadingMembers)
-                        Padding(
-                          padding: const EdgeInsets.all(24),
-                          child: Center(child: CircularProgressIndicator(color: nova.accent)),
-                        )
-                      else if (filteredMembers.isNotEmpty)
-                        _card(
-                          nova,
-                          Column(
-                            children: [
-                              for (var i = 0; i < filteredMembers.length; i++) ...[
-                                if (i > 0) _divider(nova),
-                                _memberRow(context, state, nova, filteredMembers[i]),
-                              ],
-                            ],
-                          ),
-                        ),
-                      if (_canManageGroup && _bannedUsers.isNotEmpty) ...[
-                        const SizedBox(height: 16),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Text(
-                            'لیست حذف‌شده‌ها',
-                            style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: nova.textSecondary),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        _card(
-                          nova,
-                          Column(
-                            children: [
-                              for (var i = 0; i < _bannedUsers.length; i++) ...[
-                                if (i > 0) _divider(nova),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 6),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          '${_bannedUsers[i].name} (@${_bannedUsers[i].username})',
-                                          style: TextStyle(color: nova.textPrimary, fontSize: 14),
-                                        ),
-                                      ),
-                                      NovaTapButton(
-                                        onPressed: () => _unbanMember(_bannedUsers[i]),
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                        color: nova.accentSoft,
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Text(
-                                          'رفع مسدودیت',
-                                          style: TextStyle(color: nova.accent, fontSize: 12, fontWeight: FontWeight.w600),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 18),
-                      NovaTapButton(
-                        onPressed: _leaveGroup,
-                        color: AppPalette.danger(context).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(18),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.exit_to_app_rounded, color: AppPalette.danger(context), size: 19),
-                            const SizedBox(width: 8),
-                            Text(
-                              'خروج از گروه',
-                              style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w700),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-        ),
+        builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: _user.name),
       ),
     );
   }
@@ -562,11 +542,14 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         title: Text(isBlocked ? 'آنبلاک کردن کاربر' : 'بلاک کردن کاربر'),
         content: Text(
           isBlocked
-              ? 'آیا از خارج کردن ${widget.user.name} از لیست مسدود مطمئن هستید؟'
-              : 'آیا مطمئن هستید که می‌خواهید ${widget.user.name} را بلاک کنید؟',
+              ? 'آیا از خارج کردن ${_user.name} از لیست مسدود مطمئن هستید؟'
+              : 'آیا مطمئن هستید که می‌خواهید ${_user.name} را بلاک کنید؟',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('انصراف')),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('انصراف'),
+          ),
           FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: AppPalette.danger(context),
@@ -574,7 +557,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             ),
             onPressed: () {
               Navigator.of(ctx).pop();
-              state.toggleBlockUser(widget.user);
+              state.toggleBlockUser(_user);
             },
             child: Text(isBlocked ? 'آنبلاک' : 'بلاک'),
           ),
@@ -583,199 +566,881 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     );
   }
 
-  Widget _buildHeroCard(NovaColors nova, bool isChamp, bool isBlocked) {
-    final orbColor = isChamp ? const Color(0xFFF59E0B) : nova.accent;
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: nova.bgSecondary,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: isChamp ? const Color(0x66F59E0B) : nova.borderPrimary,
-          width: 0.8,
+  ChatThread? _findExistingThread(AppState state) {
+    final targetChatId = widget.chatId;
+    for (final c in state.chats) {
+      if (targetChatId != null && c.id == targetChatId) return c;
+      if (!_isGroup && !c.isGroup && c.otherUser.chatId == _user.chatId) {
+        return c;
+      }
+    }
+    return null;
+  }
+
+  List<AppUser> _sortedFilteredMembers(String myId) {
+    final q = _memberSearch.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? List<AppUser>.from(_members)
+        : _members
+            .where((m) =>
+                m.name.toLowerCase().contains(q) ||
+                m.username.toLowerCase().contains(q))
+            .toList();
+
+    int memberRank(AppUser m) {
+      if (m.online) return 0;
+      if (m.lastSeen != null) return 1;
+      if (m.lastSeenCategory == 'recently') return 2;
+      if (m.lastSeenCategory != null && m.lastSeenCategory!.isNotEmpty) return 3;
+      return 4;
+    }
+
+    filtered.sort((a, b) {
+      if (a.chatId == myId) return -1;
+      if (b.chatId == myId) return 1;
+      final rA = memberRank(a);
+      final rB = memberRank(b);
+      if (rA != rB) return rA - rB;
+      if (rA == 1) return (b.lastSeen ?? 0) - (a.lastSeen ?? 0);
+      return 0;
+    });
+    return filtered;
+  }
+
+  Future<void> _openUserMoreMenu(AppState state, bool isBlocked) async {
+    final isMe = _user.chatId == state.currentUser?.chatId;
+    final items = <TelegramBlurredMenuItem<String>>[
+      if (!isMe && _user.chatId != 'saved')
+        const TelegramBlurredMenuItem(
+          value: 'message',
+          icon: TgProfileMessageIcon(size: 20),
+          label: 'ارسال پیام',
+        ),
+      if (_user.username.isNotEmpty)
+        const TelegramBlurredMenuItem(
+          value: 'copy_username',
+          icon: TgChatlistMentionIcon(size: 20),
+          label: 'کپی نام کاربری',
+        ),
+      const TelegramBlurredMenuItem(
+        value: 'copy_id',
+        icon: Icon(Icons.tag_rounded, size: 20),
+        label: 'کپی شناسه چت',
+      ),
+      if (!isMe && _user.chatId != 'saved')
+        TelegramBlurredMenuItem(
+          value: 'block',
+          icon: isBlocked
+              ? const Icon(Icons.lock_open_rounded, size: 20)
+              : const TgProfileStopIcon(size: 20),
+          label: isBlocked ? 'آنبلاک کردن کاربر' : 'بلاک کردن کاربر',
+          isDanger: !isBlocked,
+        ),
+    ];
+
+    final selected = await showTelegramBlurredMenu<String>(
+      context,
+      anchorKey: _userMenuKey,
+      items: items,
+    );
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case 'message':
+        await _openDirectChat(state);
+        break;
+      case 'copy_username':
+        _copyField('username', '@${_user.username}', 'نام کاربری کپی شد');
+        break;
+      case 'copy_id':
+        _copyField('chatId', _user.chatId, 'شناسه کپی شد');
+        break;
+      case 'block':
+        _confirmBlock(state, isBlocked);
+        break;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final nova = AppPalette.of(context);
+    final isBlocked = state.isUserBlocked(_user.chatId);
+    final isChamp = !_isGroup && state.chessChampion?.chatId == _user.chatId;
+
+    return PopScope(
+      canPop: !(_isGroup && _editingGroup),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isGroup && _editingGroup) {
+          _exitGroupEdit();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: nova.bgPrimary,
+        body: ScreenTransitionWrapper(
+          child: AnimatedSwitcher(
+            duration: state.visualEffects
+                ? const Duration(milliseconds: 240)
+                : Duration.zero,
+            switchInCurve: MotionCurves.standard,
+            switchOutCurve: MotionCurves.standard,
+            child: (_isGroup && _editingGroup)
+                ? _buildGroupSettingsScaffold(context, state, nova)
+                : (_isGroup
+                    ? _buildGroupViewScaffold(context, state, nova)
+                    : _buildUserViewScaffold(context, state, nova, isChamp, isBlocked)),
+          ),
         ),
       ),
-      child: Stack(
+    );
+  }
+
+  Widget _buildUserViewScaffold(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    bool isChamp,
+    bool isBlocked,
+  ) {
+    final isMe = _user.chatId == state.currentUser?.chatId;
+    final hideOnline = _user.hideOnlineStatus || isBlocked || _user.blockedByOther;
+    final statusText = formatLastSeenText(
+      lastSeen: _user.lastSeen,
+      lastSeenCategory: _user.lastSeenCategory,
+      online: _user.online,
+      hideOnline: hideOnline,
+    );
+    final isOnlineAccent = _user.online && !hideOnline;
+    final thread = _findExistingThread(state);
+    final rawBio = _user.bio.trim();
+    final displayBio = rawBio == 'گروه' ? '' : rawBio;
+
+    final actions = <TelegramProfileActionItem>[];
+    if (!isMe && _user.chatId != 'saved') {
+      actions.add(
+        TelegramProfileActionItem(
+          iconBuilder: (color, filled) =>
+              TgProfileMessageIcon(size: 22, color: color, filled: filled),
+          label: 'پیام',
+          onTap: () => _openDirectChat(state),
+        ),
+      );
+      if (thread != null) {
+        actions.add(
+          TelegramProfileActionItem(
+            iconBuilder: (color, filled) => thread.muted
+                ? TgProfileUnmuteIcon(size: 22, color: color, filled: filled)
+                : TgProfileMuteIcon(size: 22, color: color, filled: filled),
+            label: thread.muted ? 'باصدا' : 'بی‌صدا',
+            onTap: () => state.toggleMuteChat(thread.id),
+          ),
+        );
+      } else if (_user.username.isNotEmpty) {
+        actions.add(
+          TelegramProfileActionItem(
+            iconBuilder: (color, _) => TgChatlistMentionIcon(size: 21, color: color),
+            label: 'نام کاربری',
+            onTap: () => _copyField(
+              'username',
+              '@${_user.username}',
+              'نام کاربری کپی شد',
+            ),
+          ),
+        );
+      }
+      actions.add(
+        TelegramProfileActionItem(
+          iconBuilder: (color, filled) => isBlocked
+              ? Icon(Icons.lock_open_rounded, size: 22, color: color)
+              : TgProfileStopIcon(size: 22, color: color, filled: filled),
+          label: isBlocked ? 'آنبلاک' : 'بلاک',
+          isDanger: !isBlocked,
+          onTap: () => _confirmBlock(state, isBlocked),
+        ),
+      );
+    }
+
+    return TelegramProfileScaffold(
+      key: const ValueKey('user-info-view'),
+      avatar: _user.avatar,
+      name: _user.name,
+      verified: _user.verified,
+      isChessChampion: isChamp,
+      subtitle: statusText,
+      subtitleIsAccent: isOnlineAccent,
+      onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
+      trailingActions: [
+        Container(
+          key: _userMenuKey,
+          child: NovaTapButton(
+            onPressed: () => _openUserMoreMenu(state, isBlocked),
+            borderRadius: BorderRadius.circular(999),
+            haptic: true,
+            child: const Center(child: Icon(Icons.more_vert_rounded, size: 20)),
+          ),
+        ),
+      ],
+      actionItems: actions,
+      children: [
+        buildTelegramProfileSectionHeader(nova, 'اطلاعات حساب'),
+        buildTelegramProfileIsland(
+          nova,
+          children: [
+            if (_user.username.isNotEmpty) ...[
+              buildTelegramDetailCell(
+                nova,
+                icon: Icons.alternate_email_rounded,
+                value: '@${_user.username}',
+                label: 'نام کاربری',
+                valueLtr: true,
+                isCopied: _copiedField == 'username',
+                onTap: () => _copyField(
+                  'username',
+                  '@${_user.username}',
+                  'نام کاربری کپی شد',
+                ),
+                onCopy: () => _copyField(
+                  'username',
+                  '@${_user.username}',
+                  'نام کاربری کپی شد',
+                ),
+              ),
+              telegramProfileDivider(nova),
+            ],
+            if (displayBio.isNotEmpty) ...[
+              buildTelegramDetailCell(
+                nova,
+                icon: Icons.info_outline_rounded,
+                value: displayBio,
+                label: 'بیوگرافی',
+                valueLtr: isLtrText(displayBio),
+                isCopied: _copiedField == 'bio',
+                onTap: () => _copyField('bio', displayBio, 'بیوگرافی کپی شد'),
+              ),
+              telegramProfileDivider(nova),
+            ],
+            buildTelegramDetailCell(
+              nova,
+              icon: Icons.tag_rounded,
+              value: _user.chatId,
+              label: 'شناسه چت',
+              valueLtr: true,
+              valueMono: true,
+              isCopied: _copiedField == 'chatId',
+              onTap: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
+              onCopy: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
+            ),
+            if (_registrationDate.isNotEmpty || _registrationLoading) ...[
+              telegramProfileDivider(nova),
+              buildTelegramDetailCell(
+                nova,
+                icon: Icons.calendar_today_outlined,
+                value: toPersianDigits(_registrationDate),
+                label: 'تاریخ عضویت',
+                customValueWidget: _registrationLoading
+                    ? const ShimmerBox(
+                        width: 110,
+                        height: 15,
+                        borderRadius: BorderRadius.all(Radius.circular(8)),
+                      )
+                    : null,
+              ),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGroupViewScaffold(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+  ) {
+    final myId = state.currentUser?.chatId ?? '';
+    final filteredMembers = _sortedFilteredMembers(myId);
+    final thread = _findExistingThread(state);
+    final rawBio = _user.bio.trim();
+    final displayBio = rawBio == 'گروه' ? '' : rawBio;
+
+    final inviteValue = (_user.username.startsWith('novaroom://') ||
+            _user.username.startsWith('senoroom://'))
+        ? _user.username
+        : (_inviteCode.isNotEmpty ? 'novaroom://join/$_inviteCode' : _user.username);
+
+    final memberCountDisplay = _totalMembers > 0 ? _totalMembers : _members.length;
+    final onlineCountDisplay = math.max(
+      1,
+      math.max(_onlineMembers, _members.where((m) => m.online).length),
+    );
+    final subtitleText =
+        '${toPersianDigits(onlineCountDisplay)} آنلاین • ${toPersianDigits(memberCountDisplay)} عضو';
+
+    final actions = <TelegramProfileActionItem>[
+      TelegramProfileActionItem(
+        iconBuilder: (color, filled) =>
+            TgProfileMessageIcon(size: 22, color: color, filled: filled),
+        label: 'پیام',
+        onTap: () => Navigator.of(context).pop(),
+      ),
+      if (thread != null)
+        TelegramProfileActionItem(
+          iconBuilder: (color, filled) => thread.muted
+              ? TgProfileUnmuteIcon(size: 22, color: color, filled: filled)
+              : TgProfileMuteIcon(size: 22, color: color, filled: filled),
+          label: thread.muted ? 'باصدا' : 'بی‌صدا',
+          onTap: () => state.toggleMuteChat(thread.id),
+        ),
+      if (_canManageGroup)
+        TelegramProfileActionItem(
+          iconBuilder: (color, filled) =>
+              TgProfileSettingsIcon(size: 22, color: color, filled: filled),
+          label: 'تنظیمات',
+          onTap: _enterGroupEdit,
+        ),
+      TelegramProfileActionItem(
+        iconBuilder: (color, _) => TgProfileLeaveIcon(size: 22, color: color),
+        label: 'خروج',
+        isDanger: true,
+        onTap: _leaveGroup,
+      ),
+    ];
+
+    return TelegramProfileScaffold(
+      key: const ValueKey('group-info-view'),
+      avatar: _groupAvatar,
+      name: _user.name,
+      isGroup: true,
+      subtitle: subtitleText,
+      subtitleIsAccent: true,
+      onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
+      trailingActions: [
+        if (_canManageGroup)
+          NovaTapButton(
+            onPressed: _enterGroupEdit,
+            borderRadius: BorderRadius.circular(999),
+            haptic: true,
+            child: Center(
+              child: Builder(
+                builder: (ctx) => TgProfileSettingsIcon(
+                  size: 20,
+                  color: IconTheme.of(ctx).color,
+                ),
+              ),
+            ),
+          ),
+      ],
+      actionItems: actions,
+      children: [
+        if (displayBio.isNotEmpty || inviteValue.isNotEmpty) ...[
+          buildTelegramProfileSectionHeader(nova, 'اطلاعات گروه'),
+          buildTelegramProfileIsland(
+            nova,
+            children: [
+              if (displayBio.isNotEmpty) ...[
+                buildTelegramDetailCell(
+                  nova,
+                  icon: Icons.info_outline_rounded,
+                  value: displayBio,
+                  label: 'بیوگرافی',
+                  valueLtr: isLtrText(displayBio),
+                ),
+                if (inviteValue.isNotEmpty) telegramProfileDivider(nova),
+              ],
+              if (inviteValue.isNotEmpty)
+                buildTelegramDetailCell(
+                  nova,
+                  icon: Icons.link_rounded,
+                  value: inviteValue,
+                  label: 'لینک دعوت',
+                  valueLtr: true,
+                  isCopied: _copiedField == 'invite',
+                  onTap: () => _copyField('invite', inviteValue, 'لینک دعوت کپی شد'),
+                  onCopy: () => _copyField('invite', inviteValue, 'لینک دعوت کپی شد'),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        buildTelegramProfileIsland(
+          nova,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              child: TextField(
+                onChanged: (v) => setState(() => _memberSearch = v),
+                style: TextStyle(color: nova.textPrimary, fontSize: 14.5),
+                decoration: InputDecoration(
+                  hintText: 'جستجو در اعضا...',
+                  hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: nova.textSecondary,
+                    size: 20,
+                  ),
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        buildTelegramProfileSectionHeader(
+          nova,
+          'اعضا',
+          trailing: _members.isNotEmpty ? toPersianDigits(filteredMembers.length) : null,
+        ),
+        buildTelegramProfileIsland(
+          nova,
+          children: [
+            if (_loadingMembers && _members.isEmpty)
+              for (var i = 0; i < 4; i++) ...[
+                if (i > 0) telegramProfileDivider(nova, indent: 68),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Row(
+                    children: [
+                      ShimmerBox(
+                        width: 42,
+                        height: 42,
+                        borderRadius: BorderRadius.all(Radius.circular(21)),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ShimmerBox(width: 130, height: 13),
+                            SizedBox(height: 6),
+                            ShimmerBox(width: 85, height: 10),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ]
+            else if (filteredMembers.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                child: Center(
+                  child: Text(
+                    'عضوی یافت نشد',
+                    style: TextStyle(color: nova.textSecondary, fontSize: 14),
+                  ),
+                ),
+              )
+            else
+              for (var i = 0; i < filteredMembers.length; i++) ...[
+                if (i > 0) telegramProfileDivider(nova, indent: 68),
+                _memberRow(context, state, nova, filteredMembers[i]),
+              ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGroupSettingsScaffold(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+  ) {
+    final pad = MediaQuery.paddingOf(context);
+    return NovaSimpleHeaderScaffold(
+      key: const ValueKey('group-settings-edit'),
+      title: 'تنظیمات گروه',
+      showBack: true,
+      onBack: _exitGroupEdit,
+      trailing: NovaHeaderPillButton(
+        onPressed: _savingGroup ? null : _saveGroupEdit,
+        color: nova.accent,
+        child: _savingGroup
+            ? const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  ),
+                  SizedBox(width: 6),
+                  Text(
+                    'در حال ذخیره',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              )
+            : const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_rounded, size: 17, color: Colors.white),
+                  SizedBox(width: 4),
+                  Text(
+                    'ذخیره',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+      bodyBuilder: (context, topPadding) => ListView(
+        padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 40 + pad.bottom),
         children: [
-          Positioned(
-            top: -50,
-            right: -30,
-            child: Container(
-              width: 170,
-              height: 170,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [orbColor.withValues(alpha: 0.24), orbColor.withValues(alpha: 0.0)],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -60,
-            left: -40,
-            child: Container(
-              width: 180,
-              height: 180,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [orbColor.withValues(alpha: 0.16), orbColor.withValues(alpha: 0.0)],
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 26, 20, 22),
+          Center(
             child: Column(
               children: [
                 GestureDetector(
-                  onTap: _editingGroup ? _pickGroupAvatar : _openAvatarFullScreen,
+                  onTap: _savingGroup ? null : _pickGroupAvatar,
                   child: Stack(
                     alignment: Alignment.bottomRight,
                     children: [
                       EncryptedAvatar(
-                        avatar: _isGroup ? _groupAvatar : widget.user.avatar,
-                        name: _isGroup ? _groupNameCtrl.text : widget.user.name,
-                        size: 86,
-                        isGroup: _isGroup,
-                        isChessChampion: isChamp,
+                        avatar: _groupAvatar,
+                        name: _groupNameCtrl.text,
+                        size: 94,
+                        isGroup: true,
                       ),
-                      if (_editingGroup)
+                      if (_savingGroup)
                         Container(
-                          padding: const EdgeInsets.all(7),
+                          width: 94,
+                          height: 94,
                           decoration: BoxDecoration(
-                            color: nova.accent,
+                            color: Colors.black.withValues(alpha: 0.45),
                             shape: BoxShape.circle,
-                            border: Border.all(color: nova.bgSecondary, width: 2),
                           ),
-                          child: const Icon(Icons.camera_alt_rounded, size: 16, color: Colors.white),
+                          child: const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.5,
+                            ),
+                          ),
                         ),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: nova.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: nova.bgPrimary, width: 2.2),
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        ),
+                      ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        _isGroup ? _groupNameCtrl.text : widget.user.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: nova.textPrimary,
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      NovaTapButton(
+                        onPressed: _savingGroup ? null : _pickGroupAvatar,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                        borderRadius: BorderRadius.circular(999),
+                        color: nova.accentSoft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TgProfilePhotoIcon(size: 16, color: nova.accent),
+                            const SizedBox(width: 6),
+                            Text(
+                              'انتخاب عکس',
+                              style: TextStyle(
+                                color: nova.accent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                    if (widget.user.verified) ...[
-                      const SizedBox(width: 6),
-                      const VerifiedBadge(size: 19),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: nova.bgTertiary.withValues(alpha: 0.8),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    _isGroup
-                        ? '${toPersianDigits(_onlineMembers)} آنلاین • ${toPersianDigits(_totalMembers)} عضو'
-                        : formatLastSeenText(
-                            lastSeen: widget.user.lastSeen,
-                            lastSeenCategory: widget.user.lastSeenCategory,
-                            online: widget.user.online,
-                            hideOnline: widget.user.hideOnlineStatus || isBlocked || widget.user.blockedByOther,
+                      if (_isAvatarRemoved) ...[
+                        const SizedBox(width: 8),
+                        NovaTapButton(
+                          onPressed: _savingGroup
+                              ? null
+                              : () => setState(() => _groupAvatar = _originalGroupAvatar),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                          borderRadius: BorderRadius.circular(999),
+                          color: nova.bgTertiary,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.restore_rounded, size: 16, color: nova.textPrimary),
+                              const SizedBox(width: 6),
+                              Text(
+                                'بازگردانی',
+                                style: TextStyle(
+                                  color: nova.textPrimary,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      color: widget.user.online && !_isGroup ? nova.accent : nova.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                        ),
+                      ] else if (_groupAvatar.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        NovaTapButton(
+                          onPressed: _savingGroup
+                              ? null
+                              : () => setState(() => _groupAvatar = ''),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                          borderRadius: BorderRadius.circular(999),
+                          color: AppPalette.danger(context).withValues(alpha: 0.12),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                                color: AppPalette.danger(context),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'حذف تصویر',
+                                style: TextStyle(
+                                  color: AppPalette.danger(context),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGroupEditCard(NovaColors nova) {
-    return _card(
-      nova,
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('نام گروه', style: TextStyle(fontSize: 13, color: nova.textSecondary, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _groupNameCtrl,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: nova.inputBg,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(9999),
-                borderSide: BorderSide.none,
+          const SizedBox(height: 20),
+          buildTelegramProfileSectionHeader(nova, 'نام گروه'),
+          buildTelegramProfileIsland(
+            nova,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: TextField(
+                  controller: _groupNameCtrl,
+                  enabled: !_savingGroup,
+                  onChanged: (_) => setState(() {}),
+                  style: TextStyle(color: nova.textPrimary, fontSize: 15.5),
+                  decoration: InputDecoration(
+                    hintText: 'مثلاً تیم توسعه',
+                    hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14.5),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(height: 12),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: Text(
-              'بستن عضویت گروه',
-              style: TextStyle(fontSize: 14.5, color: nova.textPrimary, fontWeight: FontWeight.w600),
-            ),
-            value: _membershipClosed,
-            activeTrackColor: nova.accent,
-            onChanged: (v) => setState(() => _membershipClosed = v),
-          ),
-          if (_groupAvatar.isNotEmpty)
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: () => setState(() => _groupAvatar = ''),
-                icon: Icon(Icons.delete_outline_rounded, size: 17, color: AppPalette.danger(context)),
-                label: Text('حذف تصویر گروه', style: TextStyle(color: AppPalette.danger(context))),
-              ),
-            ),
-          const SizedBox(height: 10),
-          NovaTapButton(
-            onPressed: _savingGroup ? null : _saveGroupEdit,
-            color: nova.accent,
-            borderRadius: BorderRadius.circular(9999),
-            padding: const EdgeInsets.symmetric(vertical: 13),
-            child: Center(
-              child: _savingGroup
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text(
-                      'ذخیره تغییرات',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          const SizedBox(height: 16),
+          buildTelegramProfileIsland(
+            nova,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.lock_outline_rounded, size: 20, color: nova.accent),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'بستن عضویت گروه',
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: nova.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            'در صورت فعال بودن، کاربران جدید نمی‌توانند از طریق لینک دعوت وارد گروه شوند.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: nova.textSecondary,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-            ),
+                    const SizedBox(width: 8),
+                    Switch.adaptive(
+                      value: _membershipClosed,
+                      activeTrackColor: nova.accent,
+                      onChanged: _savingGroup ? null : _toggleMembershipClosed,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          buildTelegramProfileSectionHeader(nova, 'لیست حذف‌شده‌ها'),
+          buildTelegramProfileIsland(
+            nova,
+            children: [
+              if (_loadingBans)
+                for (var i = 0; i < 3; i++) ...[
+                  if (i > 0) telegramProfileDivider(nova, indent: 68),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    child: Row(
+                      children: [
+                        ShimmerBox(
+                          width: 40,
+                          height: 40,
+                          borderRadius: BorderRadius.all(Radius.circular(20)),
+                        ),
+                        SizedBox(width: 12),
+                        Expanded(child: ShimmerBox(width: 140, height: 13)),
+                      ],
+                    ),
+                  ),
+                ]
+              else if (_bannedUsers.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+                  child: Center(
+                    child: Text(
+                      'کاربری در لیست مسدودشده‌ها وجود ندارد.',
+                      style: TextStyle(color: nova.textSecondary, fontSize: 13.5),
+                    ),
+                  ),
+                )
+              else
+                for (var i = 0; i < _bannedUsers.length; i++) ...[
+                  if (i > 0) telegramProfileDivider(nova, indent: 68),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    child: Row(
+                      children: [
+                        EncryptedAvatar(
+                          avatar: _bannedUsers[i].avatar,
+                          name: _bannedUsers[i].name,
+                          size: 40,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      _bannedUsers[i].name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: nova.textPrimary,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  if (_bannedUsers[i].verified) ...[
+                                    const SizedBox(width: 4),
+                                    const VerifiedBadge(size: 14),
+                                  ],
+                                ],
+                              ),
+                              if (_bannedUsers[i].username.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  '@${_bannedUsers[i].username}',
+                                  textDirection: TextDirection.ltr,
+                                  style: TextStyle(
+                                    color: nova.textSecondary,
+                                    fontSize: 12,
+                                    fontFamily: 'Nunito',
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        NovaTapButton(
+                          onPressed: _unbanningId == _bannedUsers[i].chatId
+                              ? null
+                              : () => _unbanMember(_bannedUsers[i]),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          color: nova.accentSoft,
+                          borderRadius: BorderRadius.circular(10),
+                          child: _unbanningId == _bannedUsers[i].chatId
+                              ? SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: nova.accent,
+                                  ),
+                                )
+                              : Text(
+                                  'رفع مسدودیت',
+                                  style: TextStyle(
+                                    color: nova.accent,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _memberRow(BuildContext context, AppState state, NovaColors nova, AppUser member) {
+  Widget _memberRow(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    AppUser member,
+  ) {
     final isMe = member.chatId == state.currentUser?.chatId;
-    final isCreator = member.chatId == widget.user.createdBy;
+    final isCreator = _creatorId.isNotEmpty && member.chatId == _creatorId;
+    final statusLabel = member.online
+        ? 'آنلاین'
+        : formatLastSeenText(
+            lastSeen: member.lastSeen,
+            lastSeenCategory: member.lastSeenCategory,
+            online: false,
+            hideOnline: member.hideOnlineStatus,
+          );
+
     return NovaTapButton(
       onPressed: () {
+        if (isMe) {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          state.setSelectedTab(3);
+          return;
+        }
         Navigator.of(context).push(
           novaPageRoute(
             visualEffects: state.visualEffects,
@@ -796,15 +1461,23 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                     child: ListTile(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                      leading: Icon(Icons.block_rounded, color: AppPalette.danger(context)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      leading: Icon(
+                        Icons.block_rounded,
+                        color: AppPalette.danger(context),
+                      ),
                       title: Text(
                         'حذف و مسدودسازی از گروه',
-                        style: TextStyle(color: AppPalette.danger(context), fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          color: AppPalette.danger(context),
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       onTap: () {
                         Navigator.of(ctx).pop();
-                        _banMember(member);
+                        _confirmBanMember(member);
                       },
                     ),
                   ),
@@ -812,8 +1485,8 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
               );
             }
           : null,
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-      borderRadius: BorderRadius.circular(14),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+      borderRadius: BorderRadius.zero,
       child: Row(
         children: [
           EncryptedAvatar(
@@ -822,8 +1495,9 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             size: 42,
             online: member.online,
             showOnlineDot: true,
+            onlineBorderColor: nova.bgSecondary,
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -835,99 +1509,57 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                         isMe ? '${member.name} (شما)' : member.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: nova.textPrimary),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w600,
+                          color: nova.textPrimary,
+                        ),
                       ),
                     ),
                     if (member.verified) ...[
                       const SizedBox(width: 4),
                       const VerifiedBadge(size: 14),
                     ],
-                    if (isCreator) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: nova.accentSoft,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          'مالک',
-                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: nova.accent),
-                        ),
-                      ),
+                    if (state.chessChampion?.chatId == member.chatId) ...[
+                      const SizedBox(width: 4),
+                      const ChessChampionBadge(size: 14),
                     ],
                   ],
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '@${member.username}',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(fontSize: 12, color: nova.textSecondary),
+                  statusLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: member.online ? FontWeight.w600 : FontWeight.w400,
+                    color: member.online ? nova.accent : nova.textSecondary,
+                  ),
                 ),
               ],
             ),
           ),
-          Icon(Icons.chevron_left_rounded, size: 18, color: nova.textTertiary),
-        ],
-      ),
-    );
-  }
-
-  Widget _card(NovaColors nova, Widget child) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: nova.bgSecondary,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: nova.borderPrimary, width: 0.7),
-      ),
-      child: child,
-    );
-  }
-
-  Widget _divider(NovaColors nova) {
-    return Divider(height: 16, thickness: 0.7, color: nova.borderPrimary);
-  }
-
-  Widget _infoRow(
-    NovaColors nova, {
-    required IconData icon,
-    required String title,
-    required String value,
-    bool ltr = false,
-    VoidCallback? onCopy,
-  }) {
-    return Row(
-      children: [
-        Icon(icon, size: 19, color: nova.textSecondary),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: TextStyle(fontSize: 11.5, color: nova.textSecondary)),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+          if (isCreator)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: nova.accentSoft,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'مالک',
                 style: TextStyle(
-                  fontSize: 14,
-                  color: nova.textPrimary,
-                  fontFamily: ltr ? 'Nunito' : 'Vazir',
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: nova.accent,
                 ),
               ),
-            ],
-          ),
-        ),
-        if (onCopy != null)
-          NovaTapButton(
-            onPressed: onCopy,
-            padding: const EdgeInsets.all(8),
-            borderRadius: BorderRadius.circular(10),
-            color: nova.bgTertiary.withValues(alpha: 0.6),
-            child: Icon(Icons.copy_rounded, size: 16, color: nova.textSecondary),
-          ),
-      ],
+            )
+          else
+            Icon(Icons.chevron_left_rounded, size: 18, color: nova.textTertiary),
+        ],
+      ),
     );
   }
 }

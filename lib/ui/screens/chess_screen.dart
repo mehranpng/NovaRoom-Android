@@ -958,6 +958,10 @@ class _ChessScreenState extends State<ChessScreen> {
                           const SizedBox(width: 4),
                           const VerifiedBadge(size: 13),
                         ],
+                        if (isChamp) ...[
+                          const SizedBox(width: 4),
+                          const ChessChampionBadge(size: 14),
+                        ],
                       ],
                     ),
                     Text(

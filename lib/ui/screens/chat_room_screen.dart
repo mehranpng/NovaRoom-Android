@@ -1213,6 +1213,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 const SizedBox(width: 4),
                                 const VerifiedBadge(size: 14),
                               ],
+                              if (!chat.isGroup &&
+                                  !chat.isSavedMessages &&
+                                  !chat.isOfficialChannel &&
+                                  (chat.otherUser.isChessChampion ||
+                                      state.chessChampion?.chatId == chat.otherUser.chatId)) ...[
+                                const SizedBox(width: 4),
+                                const ChessChampionBadge(size: 14),
+                              ],
                             ],
                           ),
                           if (subtitle.isNotEmpty)

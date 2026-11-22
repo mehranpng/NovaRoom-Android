@@ -1111,6 +1111,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                               const SizedBox(width: 4),
                                               const VerifiedBadge(size: 14.5),
                                             ],
+                                            if (!chat.isGroup &&
+                                                !chat.isSavedMessages &&
+                                                !chat.isOfficialChannel &&
+                                                (chat.otherUser.isChessChampion ||
+                                                    state.chessChampion?.chatId == chat.otherUser.chatId)) ...[
+                                              const SizedBox(width: 4),
+                                              const ChessChampionBadge(size: 14.5),
+                                            ],
                                             if (isMuted) ...[
                                               const SizedBox(width: 5),
                                               TgAssetIcon(

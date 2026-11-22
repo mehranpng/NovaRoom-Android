@@ -510,6 +510,41 @@ class _VerifiedBadgePainter extends CustomPainter {
   bool shouldRepaint(covariant _VerifiedBadgePainter oldDelegate) => oldDelegate.fill != fill;
 }
 
+class ChessChampionBadge extends StatelessWidget {
+  final double size;
+
+  const ChessChampionBadge({super.key, this.size = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: const BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFFFFD86F),
+            Color(0xFFF59E0B),
+            Color(0xFFD97706),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x40F59E0B),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      padding: EdgeInsets.all(size * 0.2),
+      child: CustomPaint(painter: _CrownPainter()),
+    );
+  }
+}
+
 class ChessChampionDecoration extends StatefulWidget {
   final double size;
   final Widget child;

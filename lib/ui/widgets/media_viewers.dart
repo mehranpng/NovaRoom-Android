@@ -299,8 +299,13 @@ class _DrawStroke {
 
 class DrawingCanvasScreen extends StatefulWidget {
   final Uint8List? initialImageBytes;
+  final bool squareCrop;
 
-  const DrawingCanvasScreen({super.key, this.initialImageBytes});
+  const DrawingCanvasScreen({
+    super.key,
+    this.initialImageBytes,
+    this.squareCrop = false,
+  });
 
   @override
   State<DrawingCanvasScreen> createState() => _DrawingCanvasScreenState();
@@ -411,41 +416,52 @@ class _DrawingCanvasScreenState extends State<DrawingCanvasScreen> {
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.all(14),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: RepaintBoundary(
-                    key: _boundaryKey,
-                    child: Container(
-                      width: double.infinity,
-                      height: double.infinity,
-                      color: widget.initialImageBytes != null ? Colors.black : Colors.white,
-                      child: GestureDetector(
-                        onPanStart: (details) {
-                          setState(() {
-                            _strokes.add(_DrawStroke(
-                              color: _selectedColor,
-                              width: _strokeWidth,
-                              points: [details.localPosition],
-                            ));
-                          });
-                        },
-                        onPanUpdate: (details) {
-                          if (_strokes.isEmpty) return;
-                          setState(() {
-                            _strokes.last.points.add(details.localPosition);
-                          });
-                        },
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (widget.initialImageBytes != null)
-                              Image.memory(widget.initialImageBytes!, fit: BoxFit.contain),
-                            CustomPaint(painter: _StrokePainter(List.of(_strokes))),
-                          ],
+                child: Builder(
+                  builder: (context) {
+                    final canvasBox = ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: RepaintBoundary(
+                        key: _boundaryKey,
+                        child: Container(
+                          width: double.infinity,
+                          height: double.infinity,
+                          color: widget.initialImageBytes != null ? Colors.black : Colors.white,
+                          child: GestureDetector(
+                            onPanStart: (details) {
+                              setState(() {
+                                _strokes.add(_DrawStroke(
+                                  color: _selectedColor,
+                                  width: _strokeWidth,
+                                  points: [details.localPosition],
+                                ));
+                              });
+                            },
+                            onPanUpdate: (details) {
+                              if (_strokes.isEmpty) return;
+                              setState(() {
+                                _strokes.last.points.add(details.localPosition);
+                              });
+                            },
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (widget.initialImageBytes != null)
+                                  Image.memory(
+                                    widget.initialImageBytes!,
+                                    fit: widget.squareCrop ? BoxFit.cover : BoxFit.contain,
+                                  ),
+                                CustomPaint(painter: _StrokePainter(List.of(_strokes))),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                    if (widget.squareCrop) {
+                      return AspectRatio(aspectRatio: 1.0, child: canvasBox);
+                    }
+                    return canvasBox;
+                  },
                 ),
               ),
             ),

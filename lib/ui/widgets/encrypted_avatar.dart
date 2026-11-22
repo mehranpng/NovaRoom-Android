@@ -196,14 +196,7 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
       circle = Hero(tag: widget.heroTag!, child: circle);
     }
 
-    Widget core = circle;
-    if (widget.isChessChampion) {
-      core = ChessChampionDecoration(
-        size: widget.size,
-        animate: nova.visualEffects,
-        child: circle,
-      );
-    }
+    final Widget core = circle;
 
     if (!widget.showOnlineDot && !widget.online) {
       return core;
@@ -216,8 +209,8 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
         core,
         if (widget.online)
           Positioned(
-            right: widget.isChessChampion ? widget.size * 0.2 : 0,
-            bottom: widget.isChessChampion ? widget.size * 0.14 : 0,
+            right: 0,
+            bottom: 0,
             child: Container(
               width: dotSize,
               height: dotSize,

@@ -374,11 +374,14 @@ class TelegramHeaderGlassBox extends StatelessWidget {
                 nova.bgPrimary.withValues(alpha: 0.55),
               )
             : nova.bgSecondary);
-    final borderColor = color != null
-        ? Colors.transparent
-        : (nova.isDark
+    final isTranslucent = color == null || color!.a < 0.95;
+    final borderColor = color == null
+        ? (nova.isDark
               ? Colors.white.withValues(alpha: 0.12)
-              : Colors.black.withValues(alpha: 0.07));
+              : Colors.black.withValues(alpha: 0.07))
+        : (color!.a < 0.95
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.transparent);
 
     final box = Container(
       width: width,
@@ -391,7 +394,7 @@ class TelegramHeaderGlassBox extends StatelessWidget {
       child: child,
     );
 
-    final content = (nova.blurEffect && color == null)
+    final content = (nova.blurEffect && isTranslucent)
         ? ClipRRect(
             borderRadius: borderRadius,
             child: BackdropFilter(
