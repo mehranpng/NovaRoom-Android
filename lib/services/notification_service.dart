@@ -341,6 +341,12 @@ class NotificationService {
     } catch (_) {}
   }
 
+  Future<void> setBackgroundServiceEnabled(bool enabled) async {
+    try {
+      await _channel.invokeMethod('setBackgroundServiceEnabled', {'enabled': enabled});
+    } catch (_) {}
+  }
+
   Future<bool> _invokeShow({
     required String tag,
     required int id,

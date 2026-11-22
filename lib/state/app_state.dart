@@ -217,7 +217,9 @@ class AppState extends ChangeNotifier {
   }
 
   void handleAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       _appInForeground = false;
       _pausedAt ??= DateTime.now();
       ws.sendActiveChat(null);
@@ -229,6 +231,7 @@ class AppState extends ChangeNotifier {
       _pausedAt = null;
       if (!isAuthenticated) return;
       unawaited(notifications.refreshPermissionStatus());
+      _syncBackgroundNotificationService();
       if (activeChatId != null && selectedTabIndex == 0) {
         ws.sendActiveChat(activeChatId);
       }
@@ -620,7 +623,13 @@ class AppState extends ChangeNotifier {
 
     isAuthChecking = false;
     initialized = true;
+    _syncBackgroundNotificationService();
     notifyListeners();
+  }
+
+  void _syncBackgroundNotificationService() {
+    final enabled = isAuthenticated && (notifyMessages || notifyChess || notifyChessOnline);
+    unawaited(notifications.setBackgroundServiceEnabled(enabled));
   }
 
   Future<void> _loadLocalPreferences() async {
@@ -996,6 +1005,7 @@ class AppState extends ChangeNotifier {
       isAuthenticated = true;
       selectedTabIndex = 0;
       ws.connect();
+      _syncBackgroundNotificationService();
       notifyListeners();
 
       unawaited(Future.wait([
@@ -1055,6 +1065,7 @@ class AppState extends ChangeNotifier {
       isAuthenticated = true;
       selectedTabIndex = 0;
       ws.connect();
+      _syncBackgroundNotificationService();
       notifyListeners();
       unawaited(loadChats());
       unawaited(loadAiData());
@@ -1082,6 +1093,7 @@ class AppState extends ChangeNotifier {
     await api.setToken(null);
     currentUser = null;
     isAuthenticated = false;
+    _syncBackgroundNotificationService();
     activeChatId = null;
     chats = [];
     pinnedChatIds = [];
@@ -1741,6 +1753,7 @@ class AppState extends ChangeNotifier {
           });
           chatNotifyModes = parsed;
         }
+        _syncBackgroundNotificationService();
         notifyListeners();
       }
     } catch (_) {}
@@ -1758,6 +1771,7 @@ class AppState extends ChangeNotifier {
     if (chessOnline != null) notifyChessOnline = chessOnline;
     if (sound != null) notifySound = sound;
     notifySmart = true;
+    _syncBackgroundNotificationService();
     notifyListeners();
     try {
       await api.put('/profile/me/notifications', body: {

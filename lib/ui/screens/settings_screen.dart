@@ -1780,6 +1780,10 @@ class _NotificationsPageState extends State<_NotificationsPage> {
     final res = await state.notifications.requestPermission();
     if (!mounted) return;
     if (res == 'granted') {
+      await state.notifications.setBackgroundServiceEnabled(
+        state.isAuthenticated && (state.notifyMessages || state.notifyChess || state.notifyChessOnline),
+      );
+      if (!mounted) return;
       state.showToast('دسترسی اعلان فعال شد', type: 'success');
     } else if (!state.notifications.nativeAvailable) {
       state.showToast('برای فعال‌سازی اعلان سیستمی نسخه جدید اپ را بیلد کنید', type: 'info');
