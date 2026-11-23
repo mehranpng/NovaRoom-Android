@@ -26,26 +26,6 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-          cache: true
-
-      - name: Cache Android NDK
-        uses: actions/cache@v4
-        with:
-          path: /usr/local/lib/android/sdk/ndk
-          key: ${{ runner.os }}-android-ndk-r28c
-
-      - name: Cache Pub & Gradle dependencies
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.pub-cache
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            ~/.android/build-cache
-          key: ${{ runner.os }}-pub-gradle-arm64-${{ hashFiles('**/pubspec.lock', '**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-pub-gradle-arm64-
-            ${{ runner.os }}-pub-gradle-
 
       - name: Tune Gradle for CI
         run: |
@@ -53,7 +33,6 @@ jobs:
           sed -i 's/org.gradle.daemon=false/org.gradle.daemon=true/g' android/gradle.properties
           sed -i 's/org.gradle.workers.max=2/org.gradle.workers.max=4/g' android/gradle.properties
           echo "org.gradle.parallel=true" >> android/gradle.properties
-          echo "org.gradle.caching=true" >> android/gradle.properties
 
       - name: Install dependencies
         run: flutter pub get
