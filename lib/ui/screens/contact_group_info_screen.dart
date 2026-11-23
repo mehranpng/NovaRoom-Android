@@ -47,7 +47,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
   bool _editingGroup = false;
   bool _savingGroup = false;
   bool _membershipClosed = false;
-  bool _registrationLoading = false;
   final _groupNameCtrl = TextEditingController();
   String _groupAvatar = '';
   String _originalGroupAvatar = '';
@@ -85,6 +84,25 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     _creatorId = _user.createdBy ?? '';
     _registrationDate = (_user.registrationDate ?? '').trim();
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetails());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final state = AppScope.read(context);
+    final thread = _findExistingThread(state);
+    if (_registrationDate.isEmpty && thread != null) {
+      final reg = (thread.otherUser.registrationDate ?? '').trim();
+      if (reg.isNotEmpty) {
+        _registrationDate = reg;
+      }
+    }
+    if (_creatorId.isEmpty && thread != null) {
+      final cid = (thread.otherUser.createdBy ?? '').trim();
+      if (cid.isNotEmpty) {
+        _creatorId = cid;
+      }
+    }
   }
 
   @override
@@ -184,7 +202,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     }
 
     if (_user.username.isNotEmpty) {
-      setState(() => _registrationLoading = _registrationDate.isEmpty);
       try {
         final uRes = await state.api.get(
           '/users/by-username/${Uri.encodeComponent(_user.username)}',
@@ -249,10 +266,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           break;
         }
       }
-    }
-
-    if (mounted && _registrationLoading) {
-      setState(() => _registrationLoading = false);
     }
   }
 
@@ -607,36 +620,91 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     return filtered;
   }
 
-  Future<void> _openUserMoreMenu(AppState state, bool isBlocked) async {
-    final isMe = _user.chatId == state.currentUser?.chatId;
-    final items = <TelegramBlurredMenuItem<String>>[
-      if (!isMe && _user.chatId != 'saved')
-        const TelegramBlurredMenuItem(
-          value: 'message',
-          icon: TgProfileMessageIcon(size: 20),
-          label: 'ارسال پیام',
-        ),
-      if (_user.username.isNotEmpty)
-        const TelegramBlurredMenuItem(
-          value: 'copy_username',
-          icon: TgChatlistMentionIcon(size: 20),
-          label: 'کپی نام کاربری',
-        ),
-      const TelegramBlurredMenuItem(
-        value: 'copy_id',
-        icon: Icon(Icons.tag_rounded, size: 20),
-        label: 'کپی شناسه چت',
+  Future<void> _saveUserAvatarToGallery(AppState state) async {
+    if (_user.avatar.isEmpty) {
+      state.showToast('تصویر پروفایلی برای ذخیره وجود ندارد', type: 'info');
+      return;
+    }
+    final bytes = await state.files.fetchAndDecryptAvatar(_user.avatar);
+    if (!mounted) return;
+    if (bytes == null || bytes.isEmpty) {
+      state.showToast('دریافت تصویر پروفایل ناموفق بود', type: 'error');
+      return;
+    }
+    final name = _user.username.isNotEmpty
+        ? 'novaroom_${_user.username}.jpg'
+        : 'novaroom_${_user.chatId}.jpg';
+    final ok = await state.files.saveImageToGallery(bytes, fileName: name);
+    if (!mounted) return;
+    if (ok) {
+      state.showToast('تصویر پروفایل در گالری ذخیره شد', type: 'success');
+    } else {
+      state.showToast('ذخیره تصویر در گالری ناموفق بود', type: 'error');
+    }
+  }
+
+  void _confirmDeleteChat(AppState state, String chatId) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف گفتگو'),
+        content: Text('آیا از حذف تاریخچه گفتگو با ${_user.name} مطمئن هستید؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.danger(context),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await state.deleteChat(chatId);
+              if (mounted) {
+                Navigator.of(context).popUntil((route) => route.isFirst);
+              }
+            },
+            child: const Text('حذف چت'),
+          ),
+        ],
       ),
+    );
+  }
+
+  Future<void> _openUserMoreMenu(AppState state, bool isBlocked) async {
+    final nova = AppPalette.of(context);
+    final dangerColor = AppPalette.danger(context);
+    final isMe = _user.chatId == state.currentUser?.chatId;
+    final thread = _findExistingThread(state);
+    final hasAvatar = _user.avatar.trim().isNotEmpty;
+
+    final items = <TelegramBlurredMenuItem<String>>[
+      if (hasAvatar)
+        TelegramBlurredMenuItem(
+          value: 'save_avatar',
+          icon: TgAssetIcon(TgAssets.msgGallery, size: 20, color: nova.textPrimary),
+          label: 'ذخیره عکس پروفایل',
+        ),
+      if (!isMe && _user.chatId != 'saved' && thread != null)
+        TelegramBlurredMenuItem(
+          value: 'delete_chat',
+          icon: TgAssetIcon(TgAssets.msgDelete, size: 20, color: dangerColor),
+          label: 'حذف چت',
+          isDanger: true,
+        ),
       if (!isMe && _user.chatId != 'saved')
         TelegramBlurredMenuItem(
           value: 'block',
           icon: isBlocked
-              ? const Icon(Icons.lock_open_rounded, size: 20)
-              : const TgProfileStopIcon(size: 20),
-          label: isBlocked ? 'آنبلاک کردن کاربر' : 'بلاک کردن کاربر',
-          isDanger: !isBlocked,
+              ? Icon(Icons.lock_open_rounded, size: 20, color: dangerColor)
+              : TgProfileStopIcon(size: 20, color: dangerColor),
+          label: isBlocked ? 'آنبلاک کردن' : 'بلاک کردن',
+          isDanger: true,
         ),
     ];
+    if (items.isEmpty) return;
 
     final selected = await showTelegramBlurredMenu<String>(
       context,
@@ -645,14 +713,13 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     );
     if (!mounted || selected == null) return;
     switch (selected) {
-      case 'message':
-        await _openDirectChat(state);
+      case 'save_avatar':
+        await _saveUserAvatarToGallery(state);
         break;
-      case 'copy_username':
-        _copyField('username', '@${_user.username}', 'نام کاربری کپی شد');
-        break;
-      case 'copy_id':
-        _copyField('chatId', _user.chatId, 'شناسه کپی شد');
+      case 'delete_chat':
+        if (thread != null) {
+          _confirmDeleteChat(state, thread.id);
+        }
         break;
       case 'block':
         _confirmBlock(state, isBlocked);
@@ -725,12 +792,13 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         ),
       );
       if (thread != null) {
+        final isMuted = state.getChatNotifyMode(thread.id) == 'muted';
         actions.add(
           TelegramProfileActionItem(
-            iconBuilder: (color, filled) => thread.muted
+            iconBuilder: (color, filled) => isMuted
                 ? TgProfileUnmuteIcon(size: 22, color: color, filled: filled)
                 : TgProfileMuteIcon(size: 22, color: color, filled: filled),
-            label: thread.muted ? 'باصدا' : 'بی‌صدا',
+            label: isMuted ? 'باصدا' : 'بی‌صدا',
             onTap: () => state.toggleMuteChat(thread.id),
           ),
         );
@@ -759,6 +827,54 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       );
     }
 
+    final bioPureLatin = displayBio.isNotEmpty && isPureLatinText(displayBio);
+    final infoRows = <Widget>[
+      if (displayBio.isNotEmpty)
+        buildTelegramDetailCell(
+          nova,
+          value: displayBio,
+          label: 'بیوگرافی',
+          valueLtr: bioPureLatin,
+          alignLeft: bioPureLatin,
+          isCopied: _copiedField == 'bio',
+          onTap: () => _copyField('bio', displayBio, 'بیوگرافی کپی شد'),
+        ),
+      if (_user.username.isNotEmpty)
+        buildTelegramDetailCell(
+          nova,
+          value: '@${_user.username}',
+          label: 'نام کاربری',
+          valueLtr: true,
+          isCopied: _copiedField == 'username',
+          onTap: () => _copyField(
+            'username',
+            '@${_user.username}',
+            'نام کاربری کپی شد',
+          ),
+          onCopy: () => _copyField(
+            'username',
+            '@${_user.username}',
+            'نام کاربری کپی شد',
+          ),
+        ),
+      buildTelegramDetailCell(
+        nova,
+        value: _user.chatId,
+        label: 'شناسه چت',
+        valueLtr: true,
+        valueMono: true,
+        isCopied: _copiedField == 'chatId',
+        onTap: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
+        onCopy: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
+      ),
+      if (_registrationDate.isNotEmpty)
+        buildTelegramDetailCell(
+          nova,
+          value: toPersianDigits(_registrationDate),
+          label: 'تاریخ عضویت',
+        ),
+    ];
+
     return TelegramProfileScaffold(
       key: const ValueKey('user-info-view'),
       avatar: _user.avatar,
@@ -769,81 +885,25 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       subtitleIsAccent: isOnlineAccent,
       onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
       trailingActions: [
-        Container(
-          key: _userMenuKey,
-          child: NovaTapButton(
-            onPressed: () => _openUserMoreMenu(state, isBlocked),
-            borderRadius: BorderRadius.circular(999),
-            haptic: true,
-            child: const Center(child: Icon(Icons.more_vert_rounded, size: 20)),
+        if (_user.avatar.trim().isNotEmpty || (!isMe && _user.chatId != 'saved'))
+          Container(
+            key: _userMenuKey,
+            child: NovaTapButton(
+              onPressed: () => _openUserMoreMenu(state, isBlocked),
+              borderRadius: BorderRadius.circular(999),
+              haptic: true,
+              child: const Center(child: Icon(Icons.more_vert_rounded, size: 20)),
+            ),
           ),
-        ),
       ],
       actionItems: actions,
       children: [
-        buildTelegramProfileSectionHeader(nova, 'اطلاعات حساب'),
         buildTelegramProfileIsland(
           nova,
           children: [
-            if (_user.username.isNotEmpty) ...[
-              buildTelegramDetailCell(
-                nova,
-                icon: Icons.alternate_email_rounded,
-                value: '@${_user.username}',
-                label: 'نام کاربری',
-                valueLtr: true,
-                isCopied: _copiedField == 'username',
-                onTap: () => _copyField(
-                  'username',
-                  '@${_user.username}',
-                  'نام کاربری کپی شد',
-                ),
-                onCopy: () => _copyField(
-                  'username',
-                  '@${_user.username}',
-                  'نام کاربری کپی شد',
-                ),
-              ),
-              telegramProfileDivider(nova),
-            ],
-            if (displayBio.isNotEmpty) ...[
-              buildTelegramDetailCell(
-                nova,
-                icon: Icons.info_outline_rounded,
-                value: displayBio,
-                label: 'بیوگرافی',
-                valueLtr: isLtrText(displayBio),
-                isCopied: _copiedField == 'bio',
-                onTap: () => _copyField('bio', displayBio, 'بیوگرافی کپی شد'),
-              ),
-              telegramProfileDivider(nova),
-            ],
-            buildTelegramDetailCell(
-              nova,
-              icon: Icons.tag_rounded,
-              value: _user.chatId,
-              label: 'شناسه چت',
-              valueLtr: true,
-              valueMono: true,
-              isCopied: _copiedField == 'chatId',
-              onTap: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
-              onCopy: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
-            ),
-            if (_registrationDate.isNotEmpty || _registrationLoading) ...[
-              telegramProfileDivider(nova),
-              buildTelegramDetailCell(
-                nova,
-                icon: Icons.calendar_today_outlined,
-                value: toPersianDigits(_registrationDate),
-                label: 'تاریخ عضویت',
-                customValueWidget: _registrationLoading
-                    ? const ShimmerBox(
-                        width: 110,
-                        height: 15,
-                        borderRadius: BorderRadius.all(Radius.circular(8)),
-                      )
-                    : null,
-              ),
+            for (var i = 0; i < infoRows.length; i++) ...[
+              if (i > 0) telegramProfileDivider(nova),
+              infoRows[i],
             ],
           ],
         ),
@@ -859,6 +919,13 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     final myId = state.currentUser?.chatId ?? '';
     final filteredMembers = _sortedFilteredMembers(myId);
     final thread = _findExistingThread(state);
+    final resolvedCreatorId = _creatorId.isNotEmpty
+        ? _creatorId
+        : (thread?.otherUser.createdBy ?? '').trim();
+    final isAdmin = (state.currentUser?.adminLevel ?? '').isNotEmpty;
+    final canManage = _canManageGroup ||
+        isAdmin ||
+        (resolvedCreatorId.isNotEmpty && resolvedCreatorId == myId);
     final rawBio = _user.bio.trim();
     final displayBio = rawBio == 'گروه' ? '' : rawBio;
 
@@ -882,21 +949,18 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         label: 'پیام',
         onTap: () => Navigator.of(context).pop(),
       ),
-      if (thread != null)
-        TelegramProfileActionItem(
-          iconBuilder: (color, filled) => thread.muted
-              ? TgProfileUnmuteIcon(size: 22, color: color, filled: filled)
-              : TgProfileMuteIcon(size: 22, color: color, filled: filled),
-          label: thread.muted ? 'باصدا' : 'بی‌صدا',
-          onTap: () => state.toggleMuteChat(thread.id),
-        ),
-      if (_canManageGroup)
-        TelegramProfileActionItem(
-          iconBuilder: (color, filled) =>
-              TgProfileSettingsIcon(size: 22, color: color, filled: filled),
-          label: 'تنظیمات',
-          onTap: _enterGroupEdit,
-        ),
+      if (thread != null) ...[
+        () {
+          final isMuted = state.getChatNotifyMode(thread.id) == 'muted';
+          return TelegramProfileActionItem(
+            iconBuilder: (color, filled) => isMuted
+                ? TgProfileUnmuteIcon(size: 22, color: color, filled: filled)
+                : TgProfileMuteIcon(size: 22, color: color, filled: filled),
+            label: isMuted ? 'باصدا' : 'بی‌صدا',
+            onTap: () => state.toggleMuteChat(thread.id),
+          );
+        }(),
+      ],
       TelegramProfileActionItem(
         iconBuilder: (color, _) => TgProfileLeaveIcon(size: 22, color: color),
         label: 'خروج',
@@ -914,7 +978,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       subtitleIsAccent: true,
       onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
       trailingActions: [
-        if (_canManageGroup)
+        if (canManage)
           NovaTapButton(
             onPressed: _enterGroupEdit,
             borderRadius: BorderRadius.circular(999),
@@ -939,7 +1003,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
               if (displayBio.isNotEmpty) ...[
                 buildTelegramDetailCell(
                   nova,
-                  icon: Icons.info_outline_rounded,
                   value: displayBio,
                   label: 'بیوگرافی',
                   valueLtr: isLtrText(displayBio),
@@ -949,7 +1012,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
               if (inviteValue.isNotEmpty)
                 buildTelegramDetailCell(
                   nova,
-                  icon: Icons.link_rounded,
                   value: inviteValue,
                   label: 'لینک دعوت',
                   valueLtr: true,
@@ -992,27 +1054,35 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         ),
         buildTelegramProfileIsland(
           nova,
+          showBorder: !(_loadingMembers && _members.isEmpty),
           children: [
             if (_loadingMembers && _members.isEmpty)
               for (var i = 0; i < 4; i++) ...[
-                if (i > 0) telegramProfileDivider(nova, indent: 68),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   child: Row(
                     children: [
-                      ShimmerBox(
+                      const ShimmerBox(
                         width: 42,
                         height: 42,
                         borderRadius: BorderRadius.all(Radius.circular(21)),
                       ),
-                      SizedBox(width: 12),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            ShimmerBox(width: 130, height: 13),
-                            SizedBox(height: 6),
-                            ShimmerBox(width: 85, height: 10),
+                            ShimmerBox(
+                              width: const [138.0, 102.0, 154.0, 118.0][i],
+                              height: 13,
+                              borderRadius: const BorderRadius.all(Radius.circular(7)),
+                            ),
+                            const SizedBox(height: 6),
+                            ShimmerBox(
+                              width: const [86.0, 68.0, 96.0, 78.0][i],
+                              height: 10,
+                              borderRadius: const BorderRadius.all(Radius.circular(7)),
+                            ),
                           ],
                         ),
                       ),
@@ -1052,47 +1122,26 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       title: 'تنظیمات گروه',
       showBack: true,
       onBack: _exitGroupEdit,
-      trailing: NovaHeaderPillButton(
-        onPressed: _savingGroup ? null : _saveGroupEdit,
+      trailing: NovaHeaderIconButton(
         color: nova.accent,
+        onPressed: _savingGroup ? null : _saveGroupEdit,
         child: _savingGroup
-            ? const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 15,
-                    height: 15,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    'در حال ذخیره',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
               )
-            : const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.check_rounded, size: 17, color: Colors.white),
-                  SizedBox(width: 4),
-                  Text(
-                    'ذخیره',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+            : const Icon(
+                Icons.check_rounded,
+                size: 22,
+                color: Colors.white,
               ),
       ),
       bodyBuilder: (context, topPadding) => ListView(
-        padding: EdgeInsets.fromLTRB(16, topPadding + 6, 16, 40 + pad.bottom),
+        padding: EdgeInsets.fromLTRB(16, topPadding + 10, 16, 40 + pad.bottom),
         children: [
           Center(
             child: Column(
@@ -1100,18 +1149,18 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                 GestureDetector(
                   onTap: _savingGroup ? null : _pickGroupAvatar,
                   child: Stack(
-                    alignment: Alignment.bottomRight,
+                    alignment: Alignment.center,
                     children: [
                       EncryptedAvatar(
                         avatar: _groupAvatar,
                         name: _groupNameCtrl.text,
-                        size: 94,
+                        size: 96,
                         isGroup: true,
                       ),
                       if (_savingGroup)
                         Container(
-                          width: 94,
-                          height: 94,
+                          width: 96,
+                          height: 96,
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.45),
                             shape: BoxShape.circle,
@@ -1123,20 +1172,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                             ),
                           ),
                         ),
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: nova.accent,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: nova.bgPrimary, width: 2.2),
-                        ),
-                        child: const Icon(
-                          Icons.camera_alt_rounded,
-                          size: 16,
-                          color: Colors.white,
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -1157,7 +1192,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                             TgProfilePhotoIcon(size: 16, color: nova.accent),
                             const SizedBox(width: 6),
                             Text(
-                              'انتخاب عکس',
+                              'تنظیم عکس جدید',
                               style: TextStyle(
                                 color: nova.accent,
                                 fontSize: 13,
@@ -1204,14 +1239,14 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                Icons.delete_outline_rounded,
+                              TgAssetIcon(
+                                TgAssets.msgDelete,
                                 size: 16,
                                 color: AppPalette.danger(context),
                               ),
                               const SizedBox(width: 6),
                               Text(
-                                'حذف تصویر',
+                                'حذف عکس',
                                 style: TextStyle(
                                   color: AppPalette.danger(context),
                                   fontSize: 13,
@@ -1299,21 +1334,30 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           buildTelegramProfileSectionHeader(nova, 'لیست حذف‌شده‌ها'),
           buildTelegramProfileIsland(
             nova,
+            showBorder: !_loadingBans,
             children: [
               if (_loadingBans)
                 for (var i = 0; i < 3; i++) ...[
-                  if (i > 0) telegramProfileDivider(nova, indent: 68),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                     child: Row(
                       children: [
-                        ShimmerBox(
+                        const ShimmerBox(
                           width: 40,
                           height: 40,
                           borderRadius: BorderRadius.all(Radius.circular(20)),
                         ),
-                        SizedBox(width: 12),
-                        Expanded(child: ShimmerBox(width: 140, height: 13)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: ShimmerBox(
+                              width: const [142.0, 110.0, 128.0][i],
+                              height: 13,
+                              borderRadius: const BorderRadius.all(Radius.circular(7)),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -1487,6 +1531,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           : null,
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
       borderRadius: BorderRadius.zero,
+      minScale: 1.0,
       child: Row(
         children: [
           EncryptedAvatar(
@@ -1506,7 +1551,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                   children: [
                     Flexible(
                       child: Text(
-                        isMe ? '${member.name} (شما)' : member.name,
+                        member.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1555,9 +1600,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                   color: nova.accent,
                 ),
               ),
-            )
-          else
-            Icon(Icons.chevron_left_rounded, size: 18, color: nova.textTertiary),
+            ),
         ],
       ),
     );

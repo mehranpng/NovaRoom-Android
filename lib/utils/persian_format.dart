@@ -218,3 +218,10 @@ String formatChatListTime(int timestampMs) {
   }
   return formatJalaliDate(timestampMs);
 }
+
+bool isPureLatinText(String text) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return false;
+  return RegExp(r'[A-Za-z]').hasMatch(trimmed) &&
+      !RegExp(r'[\u0590-\u08FF\uFB50-\uFEFF]').hasMatch(trimmed);
+}

@@ -73,7 +73,7 @@ class _ShimmerWaveState extends State<_ShimmerWave> with SingleTickerProviderSta
   }
 }
 
-class ShimmerBox extends StatelessWidget {
+class ShimmerBox extends StatefulWidget {
   final double width;
   final double height;
   final BorderRadius borderRadius;
@@ -86,15 +86,57 @@ class ShimmerBox extends StatelessWidget {
   });
 
   @override
+  State<ShimmerBox> createState() => _ShimmerBoxState();
+}
+
+class _ShimmerBoxState extends State<ShimmerBox> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1450),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return _ShimmerWave(
-      child: Container(
-        width: width,
-        height: height,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: borderRadius,
-        ),
+    final nova = AppPalette.of(context);
+    final base = nova.isDark
+        ? Colors.white.withValues(alpha: 0.065)
+        : Colors.black.withValues(alpha: 0.055);
+    final highlight = nova.isDark
+        ? Colors.white.withValues(alpha: 0.14)
+        : Colors.black.withValues(alpha: 0.115);
+
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final slide = -1.35 + (_controller.value * 2.7);
+          return Container(
+            width: widget.width,
+            height: widget.height,
+            decoration: BoxDecoration(
+              borderRadius: widget.borderRadius,
+              gradient: LinearGradient(
+                begin: const Alignment(-1.0, -0.2),
+                end: const Alignment(1.0, 0.2),
+                colors: [base, highlight, base],
+                stops: const [0.15, 0.5, 0.85],
+                transform: _SlidingGradientTransform(slide),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

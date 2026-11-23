@@ -20,6 +20,7 @@ class NovaApplication : Application() {
             val appCtx = context.applicationContext
             val engine = FlutterEngine(appCtx)
             NovaNotificationBridge.register(appCtx, engine)
+            NovaMediaBridge.register(appCtx, engine)
             engine.dartExecutor.executeDartEntrypoint(
                 DartExecutor.DartEntrypoint.createDefault()
             )

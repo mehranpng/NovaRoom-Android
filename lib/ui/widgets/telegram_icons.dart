@@ -14,6 +14,7 @@ class TgAssets {
   static const String msgMute = 'assets/images/tg/msg_mute.webp';
   static const String msgUnmute = 'assets/images/tg/msg_unmute.webp';
   static const String msgDelete = 'assets/images/tg/msg_delete.png';
+  static const String msgGallery = 'assets/images/tg/msg_gallery.webp';
   static const String back = 'assets/images/tg/ic_ab_back.webp';
   static const String chatsSaved = 'assets/images/tg/chats_saved.webp';
   static const String deviceDesktopOsx = 'assets/images/tg/device_desktop_osx.webp';

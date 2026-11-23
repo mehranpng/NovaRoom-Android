@@ -1,7 +1,7 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -14,11 +14,9 @@ import 'telegram_icons.dart';
 
 class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
   final double expandedDelta;
-  final double gooeyCollapseDistance;
 
   const TelegramProfileSnapScrollPhysics({
     required this.expandedDelta,
-    required this.gooeyCollapseDistance,
     super.parent,
   });
 
@@ -26,7 +24,6 @@ class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
   TelegramProfileSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
     return TelegramProfileSnapScrollPhysics(
       expandedDelta: expandedDelta,
-      gooeyCollapseDistance: gooeyCollapseDistance,
       parent: buildParent(ancestor),
     );
   }
@@ -39,35 +36,14 @@ class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
     final pixels = position.pixels;
     if (expandedDelta > 0 && pixels > 0.0 && pixels < expandedDelta) {
       final double target;
-      if (velocity < -260.0) {
+      if (velocity < -240.0) {
         target = 0.0;
-      } else if (velocity > 260.0) {
+      } else if (velocity > 240.0) {
         target = expandedDelta;
       } else if (pixels < expandedDelta * 0.5) {
         target = 0.0;
       } else {
         target = expandedDelta;
-      }
-      return ScrollSpringSimulation(
-        spring,
-        pixels,
-        target,
-        velocity,
-        tolerance: toleranceFor(position),
-      );
-    }
-
-    final gooeyEnd = expandedDelta + gooeyCollapseDistance;
-    if (gooeyCollapseDistance > 0 && pixels > expandedDelta && pixels < gooeyEnd) {
-      final double target;
-      if (velocity < -260.0) {
-        target = expandedDelta;
-      } else if (velocity > 260.0) {
-        target = gooeyEnd;
-      } else if ((pixels - expandedDelta) < gooeyCollapseDistance * 0.5) {
-        target = expandedDelta;
-      } else {
-        target = gooeyEnd;
       }
       return ScrollSpringSimulation(
         spring,
@@ -151,7 +127,7 @@ class TelegramProfileActionsRow extends StatelessWidget {
   }
 }
 
-class _TelegramActionTile extends StatelessWidget {
+class _TelegramActionTile extends StatefulWidget {
   final TelegramProfileActionItem item;
   final NovaColors nova;
   final Color dangerColor;
@@ -164,6 +140,15 @@ class _TelegramActionTile extends StatelessWidget {
     required this.expandProgress,
   });
 
+  @override
+  State<_TelegramActionTile> createState() => _TelegramActionTileState();
+}
+
+class _TelegramActionTileState extends State<_TelegramActionTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pressCtrl;
+  late final Animation<double> _scale;
+
   static final ImageFilter _tileBlur = ImageFilter.blur(
     sigmaX: 16,
     sigmaY: 16,
@@ -171,7 +156,35 @@ class _TelegramActionTile extends StatelessWidget {
   );
 
   @override
+  void initState() {
+    super.initState();
+    _pressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 80),
+      reverseDuration: const Duration(milliseconds: 260),
+    );
+    _scale = Tween<double>(begin: 1.0, end: 0.95).animate(
+      CurvedAnimation(
+        parent: _pressCtrl,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeOutBack,
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _pressCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final item = widget.item;
+    final nova = widget.nova;
+    final dangerColor = widget.dangerColor;
+    final expandProgress = widget.expandProgress;
+
     final baseFg = item.isDanger ? dangerColor : nova.accent;
     final fg = Color.lerp(baseFg, Colors.white, expandProgress)!;
 
@@ -204,75 +217,96 @@ class _TelegramActionTile extends StatelessWidget {
         ? item.iconBuilder!(fg, filled)
         : Icon(item.icon ?? Icons.circle_outlined, size: 22, color: fg);
 
-    final inner = Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
+    final tileMaterial = Material(
+      color: bg,
+      shape: RoundedRectangleBorder(
         borderRadius: radius,
-        border: Border.all(color: borderColor, width: 0.7),
+        side: BorderSide(color: borderColor, width: 0.7),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              iconWidget,
-              if (item.badgeText != null && item.badgeText!.isNotEmpty)
-                Positioned(
-                  top: -4,
-                  right: -8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: fg,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      item.badgeText!,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: radius,
+        splashColor: fg.withValues(alpha: 0.18),
+        highlightColor: fg.withValues(alpha: 0.09),
+        onHighlightChanged: (pressed) {
+          if (item.onTap == null) return;
+          if (pressed) {
+            _pressCtrl.forward();
+          } else if (_pressCtrl.isAnimating || _pressCtrl.value > 0) {
+            _pressCtrl.reverse();
+          }
+        },
+        onTap: item.onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                item.onTap!();
+              },
+        child: SizedBox(
+          height: 58,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    iconWidget,
+                    if (item.badgeText != null && item.badgeText!.isNotEmpty)
+                      Positioned(
+                        top: -4,
+                        right: -8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: fg,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            item.badgeText!,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: fg,
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: fg,
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
 
-    final blurred = nova.blurEffect
+    final clipped = nova.blurEffect
         ? ClipRRect(
             borderRadius: radius,
             child: BackdropFilter(
               filter: _tileBlur,
               backdropGroupKey: backdropKey,
-              child: inner,
+              child: tileMaterial,
             ),
           )
-        : ClipRRect(borderRadius: radius, child: inner);
+        : ClipRRect(borderRadius: radius, child: tileMaterial);
 
-    return NovaTapButton(
-      onPressed: item.onTap,
-      haptic: true,
-      borderRadius: radius,
-      minScale: 0.95,
-      child: blurred,
+    return ScaleTransition(
+      scale: _scale,
+      child: clipped,
     );
   }
 }
@@ -327,10 +361,15 @@ class TelegramProfileScaffold extends StatefulWidget {
   State<TelegramProfileScaffold> createState() => _TelegramProfileScaffoldState();
 }
 
-class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
+class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
+    with SingleTickerProviderStateMixin {
   ScrollController? _scrollController;
   final ValueNotifier<double> _scrollOffset = ValueNotifier<double>(0.0);
+  late final AnimationController _expandCtrl;
+  late final Listenable _headerListenable;
   double _lastExpandedDelta = -1.0;
+
+  bool _isExpanded = false;
 
   Uint8List? _avatarBytes;
   String? _loadedAvatarKey;
@@ -348,6 +387,21 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
     sigmaY: 14,
     tileMode: TileMode.clamp,
   );
+
+  bool get _hasAvatar => widget.avatar.trim().isNotEmpty;
+
+  bool get _canExpand => _hasAvatar && _avatarBytes != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _expandCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+      reverseDuration: const Duration(milliseconds: 250),
+    );
+    _headerListenable = Listenable.merge([_scrollOffset, _expandCtrl]);
+  }
 
   @override
   void didChangeDependencies() {
@@ -368,6 +422,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
     _scrollController?.removeListener(_onScroll);
     _scrollController?.dispose();
     _scrollOffset.dispose();
+    _expandCtrl.dispose();
     super.dispose();
   }
 
@@ -384,6 +439,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _scrollController!.hasClients) {
             _scrollController!.jumpTo(expandedDelta);
+            _scrollOffset.value = expandedDelta;
           }
         });
       }
@@ -391,8 +447,18 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
   }
 
   void _onScroll() {
-    if (_scrollController == null || !_scrollController!.hasClients) return;
-    _scrollOffset.value = _scrollController!.offset;
+    final ctrl = _scrollController;
+    if (ctrl == null || !ctrl.hasClients) return;
+    final offset = ctrl.offset;
+    _scrollOffset.value = offset;
+    if (_canExpand && _lastExpandedDelta > 0) {
+      final pullRatio = ((_lastExpandedDelta - offset) / _lastExpandedDelta).clamp(0.0, 1.0);
+      if (!_isExpanded && pullRatio >= 0.33) {
+        _setExpanded(true, haptic: true);
+      } else if (_isExpanded && pullRatio < 0.67) {
+        _setExpanded(false, haptic: true);
+      }
+    }
   }
 
   Future<void> _loadAvatar() async {
@@ -403,6 +469,9 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
           _avatarBytes = null;
           _loadedAvatarKey = null;
         });
+      }
+      if (_isExpanded) {
+        _setExpanded(false, haptic: false);
       }
       return;
     }
@@ -420,36 +489,63 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
     final data = await state.files.fetchAndDecryptAvatar(val);
     if (!mounted || _loadedAvatarKey != val) return;
     setState(() => _avatarBytes = data);
+    if (data == null && _isExpanded) {
+      _setExpanded(false, haptic: false);
+    }
   }
 
-  void _animateToOffset(double target) {
-    final ctrl = _scrollController;
-    if (ctrl == null || !ctrl.hasClients) return;
-    final state = AppScope.read(context);
-    ctrl.animateTo(
-      target,
-      duration: state.visualEffects ? const Duration(milliseconds: 380) : Duration.zero,
-      curve: MotionCurves.easeOutQuint,
-    );
-  }
-
-  void _handleAvatarTap(double expandProgress, double expandedDelta) {
-    if (expandProgress < 0.5) {
-      if (_avatarBytes != null) {
-        _animateToOffset(0.0);
-      } else if (widget.onEmptyAvatarTap != null) {
-        widget.onEmptyAvatarTap!();
+  void _setExpanded(bool expand, {bool haptic = true}) {
+    if (expand && !_canExpand) return;
+    if (_isExpanded == expand) return;
+    _isExpanded = expand;
+    if (haptic) {
+      if (expand) {
+        HapticFeedback.mediumImpact();
       } else {
-        _animateToOffset(0.0);
+        HapticFeedback.selectionClick();
+      }
+    }
+    final visualEffects = AppScope.read(context).visualEffects;
+    if (expand) {
+      if (visualEffects) {
+        _expandCtrl.forward();
+      } else {
+        _expandCtrl.value = 1.0;
       }
     } else {
-      if (_avatarBytes != null) {
-        widget.onOpenFullScreenAvatar?.call(_avatarBytes!);
+      if (visualEffects) {
+        _expandCtrl.reverse();
+      } else {
+        _expandCtrl.value = 0.0;
+      }
+    }
+  }
+
+  void _handleAvatarTap(double expandedDelta) {
+    if (!_isExpanded) {
+      if (_canExpand && expandedDelta > 0) {
+        _setExpanded(true, haptic: true);
+        final ctrl = _scrollController;
+        if (ctrl != null && ctrl.hasClients) {
+          final state = AppScope.read(context);
+          ctrl.animateTo(
+            0.0,
+            duration: state.visualEffects
+                ? const Duration(milliseconds: 250)
+                : Duration.zero,
+            curve: Curves.easeInOutCubic,
+          );
+        }
       } else if (widget.onEmptyAvatarTap != null) {
         widget.onEmptyAvatarTap!();
-      } else {
-        _animateToOffset(expandedDelta);
       }
+    }
+  }
+
+  void _handleAvatarLongPress() {
+    if (!_isExpanded && _avatarBytes != null) {
+      HapticFeedback.mediumImpact();
+      widget.onOpenFullScreenAvatar?.call(_avatarBytes!);
     }
   }
 
@@ -476,35 +572,46 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
     final topPad = pad.top + widget.extraTopOffset;
 
     final hasActions = widget.actionItems.isNotEmpty;
-    final expandedPhotoHeight = (screenWidth + (hasActions ? 26.0 : 0.0)).clamp(340.0, 460.0);
     final hasSecondary =
         widget.secondarySubtitle != null && widget.secondarySubtitle!.isNotEmpty;
-    final actionsBlockHeight = hasActions ? 76.0 : 0.0;
-    final defaultHeaderHeight =
-        topPad + 56.0 + 96.0 + 12.0 + (hasSecondary ? 64.0 : 54.0) + actionsBlockHeight + 8.0;
-    final expandedDelta = math.max(120.0, expandedPhotoHeight - defaultHeaderHeight);
 
-    final shownCenterY = topPad + 54.0 + 48.0;
-    const hiddenCenterY = -14.0;
-    final gooeyCollapseDistance = math.max(96.0, shownCenterY - hiddenCenterY);
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5);
+    final nameLineHeight = (25.0 * 1.42 * textScale).ceilToDouble();
+    final subtitleLineHeight = (14.5 * 1.42 * textScale).ceilToDouble();
+    final textBlockHeight = nameLineHeight + 4.0 + subtitleLineHeight;
+
+    final circleTopBase = topPad + 54.0;
+    final defaultTextTopBase = circleTopBase + 96.0 + 12.0;
+    final defaultActionsTopBase = defaultTextTopBase + textBlockHeight + 14.0;
+    final defaultHeaderHeight = hasActions
+        ? (defaultActionsTopBase + 58.0 + 12.0)
+        : (defaultTextTopBase + textBlockHeight + 14.0);
+    final rawExpandedPhotoHeight = math.max(
+      defaultHeaderHeight + 110.0,
+      (screenWidth + (hasActions ? 26.0 : 0.0)).clamp(360.0, 480.0),
+    );
+    final expandedPhotoHeight =
+        _hasAvatar ? rawExpandedPhotoHeight : defaultHeaderHeight;
+    final expandedDelta =
+        math.max(0.0, expandedPhotoHeight - defaultHeaderHeight);
 
     _ensureScrollController(expandedDelta);
 
     final grad = _gradients[widget.name.hashCode.abs() % _gradients.length];
     final nameIsRtl = _hasPersianOrArabic(widget.name) || !isLtrText(widget.name);
+    final subtitleIsRtl = _hasPersianOrArabic(widget.subtitle);
 
     return Stack(
       children: [
         Positioned.fill(
           child: ListView(
             controller: _scrollController,
-            physics: TelegramProfileSnapScrollPhysics(
-              expandedDelta: expandedDelta,
-              gooeyCollapseDistance: gooeyCollapseDistance,
-            ),
+            physics: expandedDelta > 0
+                ? TelegramProfileSnapScrollPhysics(expandedDelta: expandedDelta)
+                : const ClampingScrollPhysics(),
             padding: EdgeInsets.fromLTRB(
               16,
-              expandedPhotoHeight + 12,
+              expandedPhotoHeight + 12.0,
               16,
               widget.bottomPadding + pad.bottom,
             ),
@@ -515,33 +622,36 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
           top: 0,
           left: 0,
           right: 0,
-          child: ValueListenableBuilder<double>(
-            valueListenable: _scrollOffset,
-            builder: (context, offset, _) {
-              final rawExpand = (1.0 - (offset / expandedDelta)).clamp(0.0, 1.0);
-              final expandProgress = Curves.easeOutCubic.transform(rawExpand);
+          child: AnimatedBuilder(
+            animation: _headerListenable,
+            builder: (context, _) {
+              final offset = _scrollOffset.value;
+              final expandProgress =
+                  Curves.easeInOutCubic.transform(_expandCtrl.value);
 
               final collapseOffset = math.max(0.0, offset - expandedDelta);
-              final currentCenterY =
-                  math.max(hiddenCenterY, shownCenterY - collapseOffset);
-              final shown =
-                  ((currentCenterY - hiddenCenterY) / gooeyCollapseDistance)
-                      .clamp(0.0, 1.0);
-              final hideProgress = expandProgress > 0.01 ? 0.0 : (1.0 - shown);
-
+              final pullOffset =
+                  expandedDelta > 0 ? math.max(0.0, expandedDelta - offset) : 0.0;
+              final pullRatio = expandedDelta > 0
+                  ? (pullOffset / expandedDelta).clamp(0.0, 1.0)
+                  : 0.0;
               final headerFadeProgress = expandProgress > 0.01
                   ? 0.0
-                  : ((collapseOffset - gooeyCollapseDistance * 0.35) / 48.0)
-                      .clamp(0.0, 1.0);
-              final collapsedTitleOpacity =
-                  ((hideProgress - 0.55) / 0.45).clamp(0.0, 1.0);
+                  : (collapseOffset / 28.0).clamp(0.0, 1.0);
 
-              final headerHeight = (expandedPhotoHeight - offset)
-                  .clamp(topPad + 56.0, expandedPhotoHeight + 80.0);
+              final headerHeight =
+                  (expandedPhotoHeight - offset).clamp(0.0, expandedPhotoHeight + 80.0);
+              final headerVisible =
+                  (defaultHeaderHeight - collapseOffset) > -40.0 ||
+                      expandProgress > 0.01;
 
-              final circleSize = lerpDouble(24.0, 96.0, shown)!;
+              final pullScale = 1.0 +
+                  (pullRatio.clamp(0.0, 0.33) / 0.33) *
+                      0.08 *
+                      (1.0 - expandProgress);
+              final circleSize = 96.0 * pullScale;
               final circleLeft = (screenWidth - circleSize) / 2.0;
-              final circleTop = currentCenterY - circleSize / 2.0;
+              final circleTop = circleTopBase - collapseOffset + pullOffset * 0.45;
 
               final avatarLeft = lerpDouble(circleLeft, 0.0, expandProgress)!;
               final avatarTop = lerpDouble(circleTop, 0.0, expandProgress)!;
@@ -551,12 +661,16 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
               final avatarRadius = lerpDouble(circleSize / 2.0, 0.0, expandProgress)!;
 
               final defaultTextTop =
-                  topPad + 54.0 + 96.0 + 12.0 - collapseOffset.clamp(0.0, 120.0);
-              final expandedTextTop = headerHeight -
-                  (hasActions ? 136.0 : (hasSecondary ? 74.0 : 62.0));
-              final textOpacity = expandProgress > 0.05
-                  ? 1.0
-                  : (1.0 - (collapseOffset / 76.0)).clamp(0.0, 1.0);
+                  defaultTextTopBase - collapseOffset + pullOffset * 0.65;
+              final expandedActionsTop = headerHeight - 68.0;
+              final expandedTextTop = hasActions
+                  ? (expandedActionsTop - textBlockHeight - 14.0)
+                  : (headerHeight - textBlockHeight - 18.0);
+              final textTop = lerpDouble(defaultTextTop, expandedTextTop, expandProgress)!;
+
+              final defaultActionsTop =
+                  defaultActionsTopBase - collapseOffset + pullOffset;
+              final actionsTop = lerpDouble(defaultActionsTop, expandedActionsTop, expandProgress)!;
 
               final defaultSubtitleColor =
                   widget.subtitleIsAccent ? nova.accent : nova.textSecondary;
@@ -572,9 +686,17 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
               )!;
 
               final nameFontSize = lerpDouble(22.0, 25.0, expandProgress)!;
-              final actionsFactor =
-                  (1.0 - (collapseOffset / 76.0)).clamp(0.0, 1.0);
-              final cameraFade = ((shown - 0.72) / 0.28).clamp(0.0, 1.0);
+              final textAlignX = lerpDouble(0.0, -1.0, expandProgress)!;
+              final cameraLeft = lerpDouble(
+                avatarLeft + avatarWidth - 32.0,
+                screenWidth - 62.0,
+                expandProgress,
+              )!;
+              final cameraTop = lerpDouble(
+                avatarTop + avatarHeight - 32.0,
+                expandedTextTop + 6.0,
+                expandProgress,
+              )!;
 
               Widget avatarCore;
               if (_avatarBytes != null) {
@@ -682,25 +804,220 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
                 ),
               );
 
-              final showGlassLight = expandProgress > 0.45;
-              final headerBarColor = showGlassLight ? const Color(0x52000000) : null;
-              final headerIconColor = showGlassLight ? Colors.white : nova.textPrimary;
+              final defaultGlassFill = nova.blurEffect
+                  ? Color.alphaBlend(
+                      nova.bgSecondary.withValues(alpha: nova.isDark ? 0.80 : 0.84),
+                      nova.bgPrimary.withValues(alpha: 0.55),
+                    )
+                  : nova.bgSecondary;
+              final headerBarColor = expandProgress > 0.01
+                  ? Color.lerp(defaultGlassFill, const Color(0x52000000), expandProgress)
+                  : null;
+              final headerIconColor = Color.lerp(
+                nova.textPrimary,
+                Colors.white,
+                expandProgress,
+              )!;
               final badgeBackdropKey = BackdropGroup.of(context)?.backdropKey;
-
-              final gooeyBlurIntensity =
-                  (((hideProgress.clamp(0.2, 0.7) - 0.2) / 0.5) * 0.75)
-                      .clamp(0.0, 0.75);
-              final gooeyImageAlpha =
-                  (1.0 - ((hideProgress - 0.45) / 0.55).clamp(0.0, 1.0));
-              final showGooey = hideProgress > 0.01 && hideProgress < 0.99;
 
               return BackdropGroup(
                 child: SizedBox(
                   width: screenWidth,
-                  height: math.max(headerHeight, topPad + 104.0),
+                  height: math.max(headerHeight, topPad + 64.0),
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
+                      if (headerVisible) ...[
+                        Positioned(
+                          left: avatarLeft,
+                          top: avatarTop,
+                          width: avatarWidth,
+                          height: avatarHeight,
+                          child: GestureDetector(
+                            onTap: () => _handleAvatarTap(expandedDelta),
+                            onLongPress: _handleAvatarLongPress,
+                            child: avatarDisplay,
+                          ),
+                        ),
+                        if (widget.showCameraBadge)
+                          Positioned(
+                            left: cameraLeft,
+                            top: cameraTop,
+                            child: NovaTapButton(
+                              onPressed: widget.updatingAvatar
+                                  ? null
+                                  : (widget.onCameraTap ?? widget.onEmptyAvatarTap),
+                              haptic: true,
+                              borderRadius: BorderRadius.circular(999),
+                              child: ClipOval(
+                                child: BackdropFilter(
+                                  filter: _badgeBlur,
+                                  backdropGroupKey: badgeBackdropKey,
+                                  child: Container(
+                                    width: lerpDouble(32.0, 42.0, expandProgress)!,
+                                    height: lerpDouble(32.0, 42.0, expandProgress)!,
+                                    decoration: BoxDecoration(
+                                      color: Color.lerp(
+                                        nova.accent,
+                                        const Color(0x5A000000),
+                                        expandProgress,
+                                      ),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Color.lerp(
+                                          nova.bgPrimary,
+                                          Colors.white.withValues(alpha: 0.25),
+                                          expandProgress,
+                                        )!,
+                                        width: 2.0,
+                                      ),
+                                    ),
+                                    child: Center(
+                                      child: TgProfilePhotoIcon(
+                                        size: lerpDouble(16.0, 20.0, expandProgress)!,
+                                        color: Colors.white,
+                                        filled: true,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Positioned(
+                          left: 20.0,
+                          right: lerpDouble(
+                            20.0,
+                            widget.showCameraBadge ? 72.0 : 20.0,
+                            expandProgress,
+                          )!,
+                          top: textTop,
+                          child: IgnorePointer(
+                            child: Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Align(
+                                    alignment: Alignment(textAlignX, 0.0),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            widget.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textDirection: nameIsRtl
+                                                ? TextDirection.rtl
+                                                : TextDirection.ltr,
+                                            style: TextStyle(
+                                              fontSize: nameFontSize,
+                                              fontWeight: FontWeight.w800,
+                                              color: titleColor,
+                                              fontFamily: nameIsRtl ? 'Vazir' : 'Nunito',
+                                              fontFamilyFallback: const [
+                                                'Vazir',
+                                                'Nunito',
+                                                'sans-serif',
+                                              ],
+                                              shadows: expandProgress > 0.01
+                                                  ? [
+                                                      Shadow(
+                                                        color: Colors.black.withValues(
+                                                          alpha: 0.45 * expandProgress,
+                                                        ),
+                                                        blurRadius: 8.0 * expandProgress,
+                                                      ),
+                                                    ]
+                                                  : null,
+                                            ),
+                                          ),
+                                        ),
+                                        if (widget.verified) ...[
+                                          const SizedBox(width: 6),
+                                          const VerifiedBadge(size: 19),
+                                        ],
+                                        if (widget.isChessChampion) ...[
+                                          const SizedBox(width: 5),
+                                          const ChessChampionBadge(size: 18),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Align(
+                                    alignment: Alignment(textAlignX, 0.0),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            widget.subtitle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textDirection: subtitleIsRtl
+                                                ? TextDirection.rtl
+                                                : TextDirection.ltr,
+                                            style: TextStyle(
+                                              fontSize:
+                                                  lerpDouble(13.5, 14.0, expandProgress)!,
+                                              fontWeight: FontWeight.w600,
+                                              color: subtitleColor,
+                                              shadows: expandProgress > 0.01
+                                                  ? [
+                                                      Shadow(
+                                                        color: Colors.black.withValues(
+                                                          alpha: 0.40 * expandProgress,
+                                                        ),
+                                                        blurRadius: 6.0 * expandProgress,
+                                                      ),
+                                                    ]
+                                                  : null,
+                                            ),
+                                          ),
+                                        ),
+                                        if (hasSecondary) ...[
+                                          Text(
+                                            ' • ',
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              color: subtitleColor.withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                          Text(
+                                            widget.secondarySubtitle!,
+                                            textDirection: TextDirection.ltr,
+                                            style: TextStyle(
+                                              fontSize: 13,
+                                              fontFamily: 'Nunito',
+                                              color: Color.lerp(
+                                                nova.textSecondary,
+                                                Colors.white.withValues(alpha: 0.85),
+                                                expandProgress,
+                                              )!,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (hasActions)
+                          Positioned(
+                            left: 16.0,
+                            right: 16.0,
+                            top: actionsTop,
+                            child: TelegramProfileActionsRow(
+                              items: widget.actionItems,
+                              expandProgress: expandProgress,
+                            ),
+                          ),
+                      ],
                       if (headerFadeProgress > 0.005)
                         Positioned(
                           top: 0,
@@ -709,236 +1026,6 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
                           child: TelegramTopScrollFade(
                             progress: headerFadeProgress,
                             height: topPad + 48.0,
-                          ),
-                        ),
-                      if (hideProgress < 0.99)
-                        if (showGooey)
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            right: 0,
-                            height: shownCenterY + 60.0,
-                            child: IgnorePointer(
-                              child: _TelegramGooeyAvatarLayer(
-                                screenWidth: screenWidth,
-                                centerY: currentCenterY,
-                                avatarSize: circleSize,
-                                pullProgress: hideProgress,
-                                blurIntensity: gooeyBlurIntensity,
-                                imageAlpha: gooeyImageAlpha,
-                                avatarChild: avatarDisplay,
-                              ),
-                            ),
-                          )
-                        else
-                          Positioned(
-                            left: avatarLeft,
-                            top: avatarTop,
-                            width: avatarWidth,
-                            height: avatarHeight,
-                            child: GestureDetector(
-                              onTap: () => _handleAvatarTap(expandProgress, expandedDelta),
-                              child: avatarDisplay,
-                            ),
-                          ),
-                      if (widget.showCameraBadge && cameraFade > 0.02)
-                        Positioned(
-                          left: lerpDouble(
-                            avatarLeft + avatarWidth - 32.0,
-                            20.0,
-                            expandProgress,
-                          )!,
-                          top: lerpDouble(
-                            avatarTop + avatarHeight - 32.0,
-                            expandedTextTop + 6.0,
-                            expandProgress,
-                          )!,
-                          child: Opacity(
-                            opacity: cameraFade,
-                            child: Transform.scale(
-                              scale: lerpDouble(0.75, 1.0, cameraFade)!,
-                              child: NovaTapButton(
-                                onPressed: widget.updatingAvatar
-                                    ? null
-                                    : (widget.onCameraTap ?? widget.onEmptyAvatarTap),
-                                haptic: true,
-                                borderRadius: BorderRadius.circular(999),
-                                child: ClipOval(
-                                  child: BackdropFilter(
-                                    filter: _badgeBlur,
-                                    backdropGroupKey: badgeBackdropKey,
-                                    child: Container(
-                                      width: lerpDouble(32.0, 42.0, expandProgress)!,
-                                      height: lerpDouble(32.0, 42.0, expandProgress)!,
-                                      decoration: BoxDecoration(
-                                        color: Color.lerp(
-                                          nova.accent,
-                                          const Color(0x5A000000),
-                                          expandProgress,
-                                        ),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: expandProgress > 0.4
-                                              ? Colors.white.withValues(alpha: 0.25)
-                                              : nova.bgPrimary,
-                                          width: 2.0,
-                                        ),
-                                      ),
-                                      child: Center(
-                                        child: TgProfilePhotoIcon(
-                                          size: lerpDouble(16.0, 20.0, expandProgress)!,
-                                          color: Colors.white,
-                                          filled: true,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (textOpacity > 0.01)
-                        Positioned(
-                          left: lerpDouble(
-                            20.0,
-                            widget.showCameraBadge ? 72.0 : 20.0,
-                            expandProgress,
-                          )!,
-                          right: 20.0,
-                          top: lerpDouble(
-                            defaultTextTop,
-                            expandedTextTop,
-                            expandProgress,
-                          )!,
-                          child: IgnorePointer(
-                            child: Opacity(
-                              opacity: textOpacity,
-                              child: Column(
-                                crossAxisAlignment: expandProgress > 0.4
-                                    ? CrossAxisAlignment.start
-                                    : CrossAxisAlignment.center,
-                                children: [
-                                  Row(
-                                    mainAxisAlignment: expandProgress > 0.4
-                                        ? MainAxisAlignment.start
-                                        : MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          widget.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textDirection:
-                                              nameIsRtl ? TextDirection.rtl : TextDirection.ltr,
-                                          style: TextStyle(
-                                            fontSize: nameFontSize,
-                                            fontWeight: FontWeight.w800,
-                                            color: titleColor,
-                                            fontFamily: nameIsRtl ? 'Vazir' : 'Nunito',
-                                            fontFamilyFallback: const [
-                                              'Vazir',
-                                              'Nunito',
-                                              'sans-serif',
-                                            ],
-                                            shadows: expandProgress > 0.25
-                                                ? [
-                                                    Shadow(
-                                                      color: Colors.black.withValues(
-                                                        alpha: 0.45 * expandProgress,
-                                                      ),
-                                                      blurRadius: 8,
-                                                    ),
-                                                  ]
-                                                : null,
-                                          ),
-                                        ),
-                                      ),
-                                      if (widget.verified) ...[
-                                        const SizedBox(width: 6),
-                                        const VerifiedBadge(size: 19),
-                                      ],
-                                      if (widget.isChessChampion) ...[
-                                        const SizedBox(width: 5),
-                                        const ChessChampionBadge(size: 18),
-                                      ],
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Row(
-                                    mainAxisAlignment: expandProgress > 0.4
-                                        ? MainAxisAlignment.start
-                                        : MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          widget.subtitle,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: lerpDouble(13.5, 14.0, expandProgress)!,
-                                            fontWeight: FontWeight.w600,
-                                            color: subtitleColor,
-                                            shadows: expandProgress > 0.25
-                                                ? [
-                                                    Shadow(
-                                                      color: Colors.black.withValues(
-                                                        alpha: 0.4 * expandProgress,
-                                                      ),
-                                                      blurRadius: 6,
-                                                    ),
-                                                  ]
-                                                : null,
-                                          ),
-                                        ),
-                                      ),
-                                      if (hasSecondary) ...[
-                                        Text(
-                                          ' • ',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: subtitleColor.withValues(alpha: 0.7),
-                                          ),
-                                        ),
-                                        Text(
-                                          widget.secondarySubtitle!,
-                                          textDirection: TextDirection.ltr,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontFamily: 'Nunito',
-                                            color: expandProgress > 0.4
-                                                ? Colors.white.withValues(alpha: 0.85)
-                                                : nova.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      if (hasActions && actionsFactor > 0.01)
-                        Positioned(
-                          left: 16.0,
-                          right: 16.0,
-                          bottom: 10.0,
-                          child: IgnorePointer(
-                            ignoring: actionsFactor < 0.25,
-                            child: Opacity(
-                              opacity: actionsFactor,
-                              child: Transform.scale(
-                                scale: lerpDouble(0.88, 1.0, actionsFactor)!,
-                                alignment: Alignment.bottomCenter,
-                                child: TelegramProfileActionsRow(
-                                  items: widget.actionItems,
-                                  expandProgress: expandProgress,
-                                ),
-                              ),
-                            ),
                           ),
                         ),
                       Positioned(
@@ -969,59 +1056,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
                                     )
                                   else
                                     const SizedBox(width: 44),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: IgnorePointer(
-                                      child: Opacity(
-                                        opacity: collapsedTitleOpacity,
-                                        child: Column(
-                                          mainAxisAlignment: MainAxisAlignment.center,
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    widget.name,
-                                                    maxLines: 1,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: nova.textPrimary,
-                                                      fontSize: 15.5,
-                                                      fontWeight: FontWeight.w700,
-                                                    ),
-                                                  ),
-                                                ),
-                                                if (widget.verified) ...[
-                                                  const SizedBox(width: 4),
-                                                  const VerifiedBadge(size: 14),
-                                                ],
-                                                if (widget.isChessChampion) ...[
-                                                  const SizedBox(width: 4),
-                                                  const ChessChampionBadge(size: 14),
-                                                ],
-                                              ],
-                                            ),
-                                            if (widget.subtitle.isNotEmpty)
-                                              Text(
-                                                widget.subtitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(
-                                                  color: widget.subtitleIsAccent
-                                                      ? nova.accent
-                                                      : nova.textSecondary,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
+                                  const Spacer(),
                                   if (widget.showBack)
                                     NovaHeaderIconButton(
                                       color: headerBarColor,
@@ -1050,145 +1085,6 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
       ],
     );
   }
-}
-
-class _TelegramGooeyAvatarLayer extends StatelessWidget {
-  final double screenWidth;
-  final double centerY;
-  final double avatarSize;
-  final double pullProgress;
-  final double blurIntensity;
-  final double imageAlpha;
-  final Widget avatarChild;
-
-  const _TelegramGooeyAvatarLayer({
-    required this.screenWidth,
-    required this.centerY,
-    required this.avatarSize,
-    required this.pullProgress,
-    required this.blurIntensity,
-    required this.imageAlpha,
-    required this.avatarChild,
-  });
-
-  static const List<double> _alphaThresholdMatrix = <double>[
-    1, 0, 0, 0, 0,
-    0, 1, 0, 0, 0,
-    0, 0, 1, 0, 0,
-    0, 0, 0, 51, -6375,
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = avatarSize / 2.0;
-    final left = (screenWidth - avatarSize) / 2.0;
-    final top = centerY - radius;
-    final blurSigma = (blurIntensity * 15.0).clamp(0.0, 14.0);
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Positioned.fill(
-          child: ColorFiltered(
-            colorFilter: const ColorFilter.matrix(_alphaThresholdMatrix),
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                sigmaX: 13.5,
-                sigmaY: 13.5,
-                tileMode: TileMode.decal,
-              ),
-              child: CustomPaint(
-                painter: _GooeyMetaballPainter(
-                  centerX: screenWidth / 2.0,
-                  centerY: centerY,
-                  radius: radius,
-                  pullProgress: pullProgress,
-                ),
-              ),
-            ),
-          ),
-        ),
-        if (imageAlpha > 0.01)
-          Positioned(
-            left: left,
-            top: top,
-            width: avatarSize,
-            height: avatarSize,
-            child: Opacity(
-              opacity: imageAlpha,
-              child: blurSigma > 0.2
-                  ? ClipOval(
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(
-                          sigmaX: blurSigma,
-                          sigmaY: blurSigma,
-                          tileMode: TileMode.decal,
-                        ),
-                        child: avatarChild,
-                      ),
-                    )
-                  : avatarChild,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _GooeyMetaballPainter extends CustomPainter {
-  final double centerX;
-  final double centerY;
-  final double radius;
-  final double pullProgress;
-
-  const _GooeyMetaballPainter({
-    required this.centerX,
-    required this.centerY,
-    required this.radius,
-    required this.pullProgress,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.black
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
-
-    final t = (pullProgress / 0.5).clamp(0.0, 1.0);
-    final h = lerpDouble(0.0, 21.0, t)!;
-
-    const topBarHeight = 28.0;
-    canvas.drawRect(
-      Rect.fromLTWH(centerX - 80.0, -topBarHeight, 160.0, topBarHeight),
-      paint,
-    );
-
-    final topPath = Path()
-      ..moveTo(centerX - h * 0.5, 0.0)
-      ..lineTo(centerX, h)
-      ..lineTo(centerX + h * 0.5, 0.0)
-      ..close();
-    canvas.drawPath(topPath, paint);
-
-    if (centerY + radius > 0.0) {
-      canvas.drawCircle(Offset(centerX, centerY), radius, paint);
-      final k = math.cos(math.pi / 4.0) * radius;
-      final avatarTongue = Path()
-        ..moveTo(centerX - radius, centerY - k)
-        ..lineTo(centerX, centerY - radius - h * 0.35)
-        ..lineTo(centerX + radius, centerY - k)
-        ..close();
-      canvas.drawPath(avatarTongue, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _GooeyMetaballPainter oldDelegate) =>
-      oldDelegate.centerX != centerX ||
-      oldDelegate.centerY != centerY ||
-      oldDelegate.radius != radius ||
-      oldDelegate.pullProgress != pullProgress;
 }
 
 class _AdaptiveHeaderButton extends StatelessWidget {
@@ -1341,12 +1237,15 @@ Future<T?> showTelegramBlurredMenu<T>(
 Widget buildTelegramProfileIsland(
   NovaColors nova, {
   required List<Widget> children,
+  bool showBorder = true,
 }) {
   return Material(
     color: nova.bgSecondary,
     shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(24),
-      side: BorderSide(color: nova.borderPrimary, width: 0.7),
+      side: showBorder
+          ? BorderSide(color: nova.borderPrimary, width: 0.7)
+          : BorderSide.none,
     ),
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -1356,7 +1255,7 @@ Widget buildTelegramProfileIsland(
   );
 }
 
-Widget telegramProfileDivider(NovaColors nova, {double indent = 52}) {
+Widget telegramProfileDivider(NovaColors nova, {double indent = 18}) {
   return Divider(
     height: 0.7,
     thickness: 0.7,
@@ -1418,14 +1317,31 @@ Widget buildTelegramDetailCell(
   IconData? icon,
   bool valueLtr = false,
   bool valueMono = false,
+  bool alignLeft = false,
   bool isPlaceholder = false,
   bool isCopied = false,
   Widget? customValueWidget,
   VoidCallback? onTap,
   VoidCallback? onCopy,
 }) {
+  final valueText = Text(
+    value,
+    textDirection: (valueLtr || alignLeft) ? TextDirection.ltr : TextDirection.rtl,
+    textAlign: alignLeft ? TextAlign.left : null,
+    style: TextStyle(
+      fontSize: 15.5,
+      fontWeight: isPlaceholder ? FontWeight.w400 : FontWeight.w500,
+      color: isPlaceholder ? nova.textTertiary : nova.textPrimary,
+      fontFamily: valueMono
+          ? 'monospace'
+          : ((valueLtr || alignLeft) ? 'Nunito' : 'Vazir'),
+      fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
+      height: 1.38,
+    ),
+  );
+
   final rowContent = Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
     child: Row(
       children: [
         if (icon != null) ...[
@@ -1438,26 +1354,18 @@ Widget buildTelegramDetailCell(
             children: [
               if (customValueWidget != null)
                 customValueWidget
+              else if (alignLeft)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: valueText,
+                )
               else
-                Text(
-                  value,
-                  textDirection: valueLtr ? TextDirection.ltr : TextDirection.rtl,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: isPlaceholder ? FontWeight.w500 : FontWeight.w600,
-                    color: isPlaceholder ? nova.textTertiary : nova.textPrimary,
-                    fontFamily: valueMono
-                        ? 'monospace'
-                        : (valueLtr ? 'Nunito' : 'Vazir'),
-                    fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
-                    height: 1.4,
-                  ),
-                ),
+                valueText,
               const SizedBox(height: 2),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: 12.5,
                   color: nova.textSecondary,
                 ),
               ),
@@ -1472,14 +1380,14 @@ Widget buildTelegramDetailCell(
             borderRadius: BorderRadius.circular(10),
             color: isCopied
                 ? const Color(0xFF22C55E).withValues(alpha: 0.14)
-                : nova.bgTertiary.withValues(alpha: 0.65),
+                : Colors.transparent,
             child: AnimatedSwitcher(
               duration: MotionCurves.fast,
               child: Icon(
                 isCopied ? Icons.check_rounded : Icons.copy_rounded,
                 key: ValueKey(isCopied),
-                size: 16,
-                color: isCopied ? const Color(0xFF22C55E) : nova.textSecondary,
+                size: 18,
+                color: isCopied ? const Color(0xFF22C55E) : nova.accent,
               ),
             ),
           ),
@@ -1492,6 +1400,7 @@ Widget buildTelegramDetailCell(
   return NovaTapButton(
     onPressed: onTap,
     borderRadius: BorderRadius.zero,
+    minScale: 1.0,
     child: rowContent,
   );
 }

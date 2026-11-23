@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:image/image.dart' as img;
@@ -14,6 +14,7 @@ import 'api_service.dart';
 import 'e2ee_service.dart';
 
 class FileService {
+  static const MethodChannel _mediaChannel = MethodChannel('co.novaroom.novaroom_android/media');
   final ApiService api;
   final E2eeService e2ee;
 
@@ -587,5 +588,30 @@ class FileService {
       return AIAttachmentMeta.fromJson(Map<String, dynamic>.from(parsed['attachment'] as Map));
     }
     return AIAttachmentMeta.fromJson(Map<String, dynamic>.from(parsed as Map));
+  }
+
+  Future<bool> saveImageToGallery(Uint8List bytes, {String? fileName}) async {
+    if (bytes.isEmpty) return false;
+    final cleanName = (fileName != null && fileName.trim().isNotEmpty)
+        ? fileName.trim()
+        : 'novaroom_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    try {
+      if (Platform.isAndroid) {
+        final ok = await _mediaChannel.invokeMethod<bool>(
+          'saveImageToGallery',
+          {
+            'bytes': bytes,
+            'fileName': cleanName,
+          },
+        );
+        return ok == true;
+      }
+      final dir = (await getDownloadsDirectory()) ?? await getApplicationDocumentsDirectory();
+      final out = File('${dir.path}/$cleanName');
+      await out.writeAsBytes(bytes, flush: true);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

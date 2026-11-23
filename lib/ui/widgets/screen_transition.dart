@@ -981,9 +981,14 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: GestureDetector(
+                    child: Listener(
                       behavior: HitTestBehavior.translucent,
-                      onTap: () => _closePopup(null),
+                      onPointerSignal: (_) => _closePopup(null),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _closePopup(null),
+                        onPanStart: (_) => _closePopup(null),
+                      ),
                     ),
                   ),
                   FadeTransition(
