@@ -708,7 +708,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold> {
                           right: 0,
                           child: TelegramTopScrollFade(
                             progress: headerFadeProgress,
-                            height: topPad + 104.0,
+                            height: topPad + 48.0,
                           ),
                         ),
                       if (hideProgress < 0.99)

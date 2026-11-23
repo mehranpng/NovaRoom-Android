@@ -484,11 +484,13 @@ class NovaHeaderPillButton extends StatelessWidget {
 class TelegramTopScrollFade extends StatelessWidget {
   final double progress;
   final double height;
+  final double fadeExtent;
 
   const TelegramTopScrollFade({
     super.key,
     required this.progress,
     required this.height,
+    this.fadeExtent = 36.0,
   });
 
   @override
@@ -496,30 +498,46 @@ class TelegramTopScrollFade extends StatelessWidget {
     final factor = progress.clamp(0.0, 1.0);
     if (factor <= 0.001) return const SizedBox.shrink();
     final nova = AppPalette.of(context);
-    final tintColor = nova.bgPrimary.withValues(
-      alpha: (nova.blurEffect ? 0.85 : 0.92) * factor,
+    final gradientTop = nova.bgPrimary.withValues(
+      alpha: (nova.blurEffect ? 0.62 : 0.92) * factor,
     );
+    final gradientOverlay = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            gradientTop,
+            gradientTop.withValues(alpha: 0),
+          ],
+        ),
+      ),
+    );
+
     return IgnorePointer(
       child: SizedBox(
         height: height,
         width: double.infinity,
         child: nova.blurEffect
-            ? EdgeBlur(
-                edge: BlurEdge.top,
-                sigma: 10 * factor,
-                curve: Curves.easeIn,
-                tint: tintColor,
-                fallbackColor: tintColor,
-              )
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [tintColor, tintColor.withValues(alpha: 0)],
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  EdgeBlur(
+                    edge: BlurEdge.top,
+                    sigma: 8.5 * factor,
+                    fadeExtent: fadeExtent,
+                    curve: Curves.easeInOut,
                   ),
-                ),
-              ),
+                  EdgeBlur(
+                    edge: BlurEdge.top,
+                    sigma: 10.5 * factor,
+                    fadeExtent: fadeExtent,
+                    curve: Curves.easeInOut,
+                  ),
+                  gradientOverlay,
+                ],
+              )
+            : gradientOverlay,
       ),
     );
   }
@@ -551,7 +569,7 @@ class NovaSubpageHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
     final topPad = MediaQuery.paddingOf(context).top + extraTopOffset;
-    final fadeHeight = topPad + 104;
+    final fadeHeight = topPad + 48;
 
     return Stack(
       clipBehavior: Clip.none,

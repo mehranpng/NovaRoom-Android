@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -31,13 +32,16 @@ class EdgeBlur extends StatefulWidget {
     super.key,
     this.edge = BlurEdge.top,
     this.sigma = 16,
+    this.fadeExtent,
     this.curve = Curves.easeIn,
     this.tint,
     this.fallbackColor,
-  }) : assert(sigma >= 0);
+  })  : assert(sigma >= 0),
+        assert(fadeExtent == null || fadeExtent > 0);
 
   final BlurEdge edge;
   final double sigma;
+  final double? fadeExtent;
   final Curve curve;
   final Color? tint;
   final Color? fallbackColor;
@@ -70,6 +74,7 @@ class _EdgeBlurState extends State<EdgeBlur> {
       child: !EdgeBlur.isSupported || program == null
           ? _FallbackGradient(
               edge: widget.edge,
+              fadeExtent: widget.fadeExtent,
               curve: widget.curve,
               color: widget.fallbackColor,
             )
@@ -77,6 +82,7 @@ class _EdgeBlurState extends State<EdgeBlur> {
               program: program,
               edge: widget.edge,
               sigma: widget.sigma,
+              fadeExtent: widget.fadeExtent,
               curve: widget.curve,
               tint: widget.tint,
               devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
@@ -88,11 +94,13 @@ class _EdgeBlurState extends State<EdgeBlur> {
 class _FallbackGradient extends StatelessWidget {
   const _FallbackGradient({
     required this.edge,
+    required this.fadeExtent,
     required this.curve,
     required this.color,
   });
 
   final BlurEdge edge;
+  final double? fadeExtent;
   final Curve curve;
   final Color? color;
 
@@ -107,21 +115,45 @@ class _FallbackGradient extends StatelessWidget {
       BlurEdge.left => (Alignment.centerLeft, Alignment.centerRight),
       BlurEdge.right => (Alignment.centerRight, Alignment.centerLeft),
     };
-    return SizedBox.expand(
+    final colors = [
+      for (var i = 0; i < _curveSamples; i++)
+        color.withValues(
+          alpha: color.a * curve.transform(1 - i / (_curveSamples - 1)),
+        ),
+    ];
+
+    Widget buildGradient(double rampStart) => SizedBox.expand(
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: begin,
             end: end,
-            colors: [
-              for (var i = 0; i < _curveSamples; i++)
-                color.withValues(
-                  alpha: color.a * curve.transform(1 - i / (_curveSamples - 1)),
-                ),
-            ],
+            colors: colors,
+            stops: rampStart <= 0
+                ? null
+                : [
+                    for (var i = 0; i < _curveSamples; i++)
+                      rampStart +
+                          (1.0 - rampStart) * (i / (_curveSamples - 1)),
+                  ],
           ),
         ),
       ),
+    );
+
+    final extent = fadeExtent;
+    if (extent == null) return buildGradient(0);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final axisLength = switch (edge) {
+          BlurEdge.top || BlurEdge.bottom => constraints.maxHeight,
+          BlurEdge.left || BlurEdge.right => constraints.maxWidth,
+        };
+        if (!axisLength.isFinite || axisLength <= 0) return buildGradient(0);
+        final rampStart = (1.0 - (extent / axisLength)).clamp(0.0, 1.0);
+        return buildGradient(rampStart);
+      },
     );
   }
 }
@@ -131,6 +163,7 @@ class _EdgeBlurBackdrop extends LeafRenderObjectWidget {
     required this.program,
     required this.edge,
     required this.sigma,
+    required this.fadeExtent,
     required this.curve,
     required this.tint,
     required this.devicePixelRatio,
@@ -139,6 +172,7 @@ class _EdgeBlurBackdrop extends LeafRenderObjectWidget {
   final ui.FragmentProgram program;
   final BlurEdge edge;
   final double sigma;
+  final double? fadeExtent;
   final Curve curve;
   final Color? tint;
   final double devicePixelRatio;
@@ -149,6 +183,7 @@ class _EdgeBlurBackdrop extends LeafRenderObjectWidget {
       program: program,
       edge: edge,
       sigma: sigma,
+      fadeExtent: fadeExtent,
       curve: curve,
       tint: tint,
       devicePixelRatio: devicePixelRatio,
@@ -160,6 +195,7 @@ class _EdgeBlurBackdrop extends LeafRenderObjectWidget {
     renderObject
       ..edge = edge
       ..sigma = sigma
+      ..fadeExtent = fadeExtent
       ..curve = curve
       ..tint = tint
       ..devicePixelRatio = devicePixelRatio;
@@ -171,6 +207,7 @@ class RenderEdgeBlur extends RenderBox {
     required ui.FragmentProgram program,
     required this._edge,
     required this._sigma,
+    required this._fadeExtent,
     required this._curve,
     required this._tint,
     required this._devicePixelRatio,
@@ -197,6 +234,14 @@ class RenderEdgeBlur extends RenderBox {
   set sigma(double value) {
     if (value == _sigma) return;
     _sigma = value;
+    markNeedsPaint();
+  }
+
+  double? get fadeExtent => _fadeExtent;
+  double? _fadeExtent;
+  set fadeExtent(double? value) {
+    if (value == _fadeExtent) return;
+    _fadeExtent = value;
     markNeedsPaint();
   }
 
@@ -285,13 +330,43 @@ class RenderEdgeBlur extends RenderBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty) return;
     final screenRect = _screenRect();
     _paintedRect = screenRect;
+    final fade = _fadeExtent;
+    final bandRect = fade == null
+        ? screenRect
+        : switch (_edge) {
+            BlurEdge.top => Rect.fromLTRB(
+                screenRect.left,
+                math.max(screenRect.top, screenRect.bottom - fade),
+                screenRect.right,
+                screenRect.bottom,
+              ),
+            BlurEdge.bottom => Rect.fromLTRB(
+                screenRect.left,
+                screenRect.top,
+                screenRect.right,
+                math.min(screenRect.bottom, screenRect.top + fade),
+              ),
+            BlurEdge.left => Rect.fromLTRB(
+                math.max(screenRect.left, screenRect.right - fade),
+                screenRect.top,
+                screenRect.right,
+                screenRect.bottom,
+              ),
+            BlurEdge.right => Rect.fromLTRB(
+                screenRect.left,
+                screenRect.top,
+                math.min(screenRect.right, screenRect.left + fade),
+                screenRect.bottom,
+              ),
+          };
     final band = Rect.fromLTRB(
-      screenRect.left * _devicePixelRatio,
-      screenRect.top * _devicePixelRatio,
-      screenRect.right * _devicePixelRatio,
-      screenRect.bottom * _devicePixelRatio,
+      bandRect.left * _devicePixelRatio,
+      bandRect.top * _devicePixelRatio,
+      bandRect.right * _devicePixelRatio,
+      bandRect.bottom * _devicePixelRatio,
     );
     _setUniforms(band);
 
