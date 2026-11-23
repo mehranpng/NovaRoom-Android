@@ -14,18 +14,6 @@ import '../services/notification_service.dart';
 import '../services/ws_service.dart';
 import '../theme/app_theme.dart';
 
-class ToastNotification {
-  final String id;
-  final String message;
-  final String type;
-
-  const ToastNotification({
-    required this.id,
-    required this.message,
-    required this.type,
-  });
-}
-
 class AppState extends ChangeNotifier {
   final ApiService api = ApiService();
   final E2eeService e2ee = E2eeService();
@@ -113,8 +101,6 @@ class AppState extends ChangeNotifier {
   bool hasUnseenLoginLogs = false;
   bool? recoveryConfirmed;
 
-  ToastNotification? currentToast;
-  Timer? _toastTimer;
   DateTime? _pausedAt;
   bool _wsWasDisconnected = false;
   bool _appInForeground = true;
@@ -231,7 +217,6 @@ class AppState extends ChangeNotifier {
       _pausedAt = null;
       if (!isAuthenticated) return;
       unawaited(notifications.refreshPermissionStatus());
-      _syncBackgroundNotificationService();
       if (activeChatId != null && selectedTabIndex == 0) {
         ws.sendActiveChat(activeChatId);
       }
@@ -490,7 +475,6 @@ class AppState extends ChangeNotifier {
         activeChatId = null;
       }
       unawaited(notifications.cancelChatNotification(chatId));
-      showToast('شما از این گروه حذف شدید', type: 'error');
       notifyListeners();
     };
 
@@ -518,7 +502,6 @@ class AppState extends ChangeNotifier {
         );
       }
       onChessMatchFoundAlert?.call(gameId, opponentName);
-      showToast('حریف پیدا شد: $opponentName', type: 'success');
       notifyListeners();
     };
 
@@ -533,7 +516,6 @@ class AppState extends ChangeNotifier {
           ),
         );
       }
-      showToast('$opponentName وارد بازی شطرنج شد', type: 'success');
     };
 
     ws.onChessOnlineSearching = (gameId, senderName, creatorId) {
@@ -566,7 +548,6 @@ class AppState extends ChangeNotifier {
 
     ws.onChessSearchExpired = (gameId) {
       unawaited(notifications.cancelChessOnlineNotification());
-      showToast('جستجوی حریف منقضی شد', type: 'info');
     };
 
     ws.onTicTacToeUpdated = (chatId, messageId, rawGame) {
@@ -623,13 +604,7 @@ class AppState extends ChangeNotifier {
 
     isAuthChecking = false;
     initialized = true;
-    _syncBackgroundNotificationService();
     notifyListeners();
-  }
-
-  void _syncBackgroundNotificationService() {
-    final enabled = isAuthenticated && (notifyMessages || notifyChess || notifyChessOnline);
-    unawaited(notifications.setBackgroundServiceEnabled(enabled));
   }
 
   Future<void> _loadLocalPreferences() async {
@@ -884,26 +859,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void showToast(String message, {String type = 'info'}) {
-    _toastTimer?.cancel();
-    currentToast = ToastNotification(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      message: message,
-      type: type,
-    );
-    notifyListeners();
-    _toastTimer = Timer(const Duration(seconds: 3), () {
-      currentToast = null;
-      notifyListeners();
-    });
-  }
-
-  void dismissToast() {
-    _toastTimer?.cancel();
-    currentToast = null;
-    notifyListeners();
-  }
-
   void refreshUi() {
     notifyListeners();
   }
@@ -1005,7 +960,6 @@ class AppState extends ChangeNotifier {
       isAuthenticated = true;
       selectedTabIndex = 0;
       ws.connect();
-      _syncBackgroundNotificationService();
       notifyListeners();
 
       unawaited(Future.wait([
@@ -1065,7 +1019,6 @@ class AppState extends ChangeNotifier {
       isAuthenticated = true;
       selectedTabIndex = 0;
       ws.connect();
-      _syncBackgroundNotificationService();
       notifyListeners();
       unawaited(loadChats());
       unawaited(loadAiData());
@@ -1093,7 +1046,6 @@ class AppState extends ChangeNotifier {
     await api.setToken(null);
     currentUser = null;
     isAuthenticated = false;
-    _syncBackgroundNotificationService();
     activeChatId = null;
     chats = [];
     pinnedChatIds = [];
@@ -1245,14 +1197,13 @@ class AppState extends ChangeNotifier {
         }
       }
       return true;
-    } on ApiException catch (e) {
+    } on ApiException catch (_) {
       pinnedChatIds
         ..clear()
         ..addAll(previousPins);
       _sortChats();
       notifyListeners();
       unawaited(loadPins());
-      showToast(e.message, type: 'error');
       return true;
     } catch (_) {
       pinnedChatIds
@@ -1299,7 +1250,6 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       chatNotifyModes = previous;
       notifyListeners();
-      showToast('خطا در ذخیره تنظیمات اعلان', type: 'error');
     }
   }
 
@@ -1311,9 +1261,7 @@ class AppState extends ChangeNotifier {
       if (activeChatId == chatId) activeChatId = null;
       unawaited(notifications.cancelChatNotification(chatId));
       notifyListeners();
-    } catch (_) {
-      showToast('حذف گفتگو ممکن نشد', type: 'error');
-    }
+    } catch (_) {}
   }
 
   Future<void> loadBlockedUsers() async {
@@ -1339,17 +1287,13 @@ class AppState extends ChangeNotifier {
       if (blocked) {
         await api.delete('/profile/me/blocks/${Uri.encodeComponent(targetId)}');
         blockedChatIds.remove(targetId);
-        showToast('کاربر رفع مسدودیت شد', type: 'success');
       } else {
         await api.post('/profile/me/blocks/${Uri.encodeComponent(targetId)}');
         blockedChatIds.add(targetId);
-        showToast('کاربر مسدود شد', type: 'info');
       }
       await loadChats();
       notifyListeners();
-    } catch (_) {
-      showToast('تغییر وضعیت مسدودیت انجام نشد', type: 'error');
-    }
+    } catch (_) {}
   }
 
   Future<void> openChat(String chatId) async {
@@ -1477,7 +1421,7 @@ class AppState extends ChangeNotifier {
     messagesByChat[chatId] = list;
     notifyListeners();
 
-    final ok = await ws.sendMessage(
+    await ws.sendMessage(
       chatId: chatId,
       text: trimmed,
       replyToId: replyTo?.id,
@@ -1485,9 +1429,6 @@ class AppState extends ChangeNotifier {
       replyIsQuote: replyTo?.isQuote == true,
       clientId: clientId,
     );
-    if (!ok) {
-      showToast('اتصال برقرار نیست؛ پیام در انتظار ارسال است', type: 'error');
-    }
   }
 
   Future<void> sendChatFileMessage({
@@ -1501,7 +1442,6 @@ class AppState extends ChangeNotifier {
   }) async {
     if (currentUser == null) return;
     if (bytes.length > 20 * 1024 * 1024) {
-      showToast('حداکثر حجم مجاز فایل ۲۰ مگابایت است', type: 'error');
       return;
     }
 
@@ -1569,7 +1509,6 @@ class AppState extends ChangeNotifier {
       );
     } catch (_) {
       messagesByChat[chatId]?.removeWhere((m) => m.id == clientId);
-      showToast('آپلود فایل ناموفق بود', type: 'error');
       notifyListeners();
     } finally {
       ws.sendUploadStatus(chatId, false);
@@ -1600,17 +1539,13 @@ class AppState extends ChangeNotifier {
   Future<void> pinChatMessage(String chatId, String messageId) async {
     try {
       await api.post('/chats/${Uri.encodeComponent(chatId)}/pin/${Uri.encodeComponent(messageId)}');
-    } catch (_) {
-      showToast('پین کردن پیام انجام نشد', type: 'error');
-    }
+    } catch (_) {}
   }
 
   Future<void> unpinChatMessage(String chatId) async {
     try {
       await api.delete('/chats/${Uri.encodeComponent(chatId)}/pin');
-    } catch (_) {
-      showToast('برداشتن پین انجام نشد', type: 'error');
-    }
+    } catch (_) {}
   }
 
   Future<void> toggleReaction(String chatId, String messageId, String emoji) async {
@@ -1659,7 +1594,6 @@ class AppState extends ChangeNotifier {
         });
       } catch (_) {}
     }
-    showToast('پیام فوروارد شد', type: 'success');
   }
 
   Future<String?> openDirectChatWithUser(AppUser user) async {
@@ -1671,8 +1605,7 @@ class AppState extends ChangeNotifier {
         await openChat(cid);
       }
       return cid;
-    } on ApiException catch (e) {
-      showToast(e.message, type: 'error');
+    } on ApiException catch (_) {
       return null;
     } catch (_) {
       return null;
@@ -1688,8 +1621,7 @@ class AppState extends ChangeNotifier {
         await openChat(cid);
       }
       return cid;
-    } on ApiException catch (e) {
-      showToast(e.message, type: 'error');
+    } on ApiException catch (_) {
       return null;
     }
   }
@@ -1753,7 +1685,6 @@ class AppState extends ChangeNotifier {
           });
           chatNotifyModes = parsed;
         }
-        _syncBackgroundNotificationService();
         notifyListeners();
       }
     } catch (_) {}
@@ -1771,7 +1702,6 @@ class AppState extends ChangeNotifier {
     if (chessOnline != null) notifyChessOnline = chessOnline;
     if (sound != null) notifySound = sound;
     notifySmart = true;
-    _syncBackgroundNotificationService();
     notifyListeners();
     try {
       await api.put('/profile/me/notifications', body: {
@@ -2081,8 +2011,6 @@ class AppState extends ChangeNotifier {
             }
           } else if (type == 'ai_response' && data['message'] is Map) {
             list.add(ChatMessage.fromJson(Map<String, dynamic>.from(data['message'])));
-          } else if (type == 'ai_error') {
-            showToast((data['message'] ?? 'خطا در سرویس هوش مصنوعی').toString(), type: 'error');
           } else if (type == 'ai_memories_updated') {
             unawaited(loadAiData());
           }
@@ -2090,12 +2018,8 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         },
       );
-    } on ApiException catch (e) {
-      showToast(e.message, type: 'error');
+    } on ApiException catch (_) {
     } catch (_) {
-      if (!_aiCancelled) {
-        showToast('ارتباط با سرویس هوش مصنوعی برقرار نشد', type: 'error');
-      }
     } finally {
       streamingAiChatId = null;
       unawaited(loadAiData());
@@ -2132,7 +2056,6 @@ class AppState extends ChangeNotifier {
     try {
       final bytes = await files.fetchAndDecryptChatFile(chatId: chatId, file: file);
       if (bytes == null || bytes.isEmpty) {
-        showToast('پخش فایل صوتی ممکن نشد', type: 'error');
         playingAudioFile = null;
         audioLoading = false;
         notifyListeners();
@@ -2145,7 +2068,6 @@ class AppState extends ChangeNotifier {
       await audioPlayer.setVolume(audioVolume);
       await audioPlayer.play(DeviceFileSource(tempFile.path));
     } catch (_) {
-      showToast('خطا در پخش صوت', type: 'error');
       playingAudioFile = null;
     } finally {
       audioLoading = false;

@@ -443,7 +443,6 @@ class NovaHeaderIconButton extends StatelessWidget {
         onPressed: onPressed,
         borderRadius: BorderRadius.circular(999),
         minScale: 0.92,
-        haptic: true,
         child: Center(child: child),
       ),
     );
@@ -474,7 +473,6 @@ class NovaHeaderPillButton extends StatelessWidget {
         padding: padding,
         borderRadius: BorderRadius.circular(999),
         minScale: 0.94,
-        haptic: true,
         child: Center(child: child),
       ),
     );

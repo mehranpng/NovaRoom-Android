@@ -37,6 +37,7 @@ class NotificationService {
   }
 
   Future<void> init() async {
+    await _stopLegacyBackgroundService();
     await promptPermissionOnLaunch();
     await consumeInitialPayload();
   }
@@ -341,9 +342,9 @@ class NotificationService {
     } catch (_) {}
   }
 
-  Future<void> setBackgroundServiceEnabled(bool enabled) async {
+  Future<void> _stopLegacyBackgroundService() async {
     try {
-      await _channel.invokeMethod('setBackgroundServiceEnabled', {'enabled': enabled});
+      await _channel.invokeMethod('setBackgroundServiceEnabled', {'enabled': false});
     } catch (_) {}
   }
 

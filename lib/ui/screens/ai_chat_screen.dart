@@ -84,8 +84,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         mimeType: mime,
       );
       if (mounted) setState(() => _pendingAttachment = meta);
-    } catch (e) {
-      state.showToast(e.toString(), type: 'error');
+    } catch (_) {
     } finally {
       if (mounted) setState(() => _uploadingAttachment = false);
     }
@@ -851,7 +850,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
                         onTap: () {
                           Navigator.of(ctx).pop();
                           Clipboard.setData(ClipboardData(text: msg.text));
-                          state.showToast('پاسخ کپی شد', type: 'success');
                         },
                       ),
                       ListTile(
@@ -1185,7 +1183,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
               const SizedBox(width: 8),
               NovaTapButton(
                 onPressed: isStreaming ? state.stopAiGeneration : _send,
-                haptic: true,
                 borderRadius: BorderRadius.circular(999),
                 child: AnimatedContainer(
                   duration: MotionCurves.fast,

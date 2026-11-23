@@ -121,10 +121,9 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     }
   }
 
-  void _copyField(String field, String text, String toastText) {
+  void _copyField(String field, String text) {
     if (text.isEmpty) return;
     Clipboard.setData(ClipboardData(text: text));
-    AppScope.read(context).showToast(toastText, type: 'success');
     _copyTimer?.cancel();
     setState(() => _copiedField = field);
     _copyTimer = Timer(const Duration(seconds: 2), () {
@@ -314,10 +313,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     final rawBytes = await xfile.readAsBytes();
     if (!mounted) return;
     if (_isGifBytes(rawBytes, xfile.name)) {
-      state.showToast(
-        'فرمت GIF برای عکس گروه پشتیبانی نمی‌شود. لطفاً یک تصویر ثابت انتخاب کنید.',
-        type: 'error',
-      );
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
@@ -332,7 +327,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     );
     if (edited == null || !mounted) return;
     if (edited.length > 3 * 1024 * 1024) {
-      state.showToast('حجم تصویر پروفایل نباید بیشتر از ۳ مگابایت باشد', type: 'error');
       return;
     }
     setState(() => _savingGroup = true);
@@ -348,7 +342,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       _pendingUploadedAvatarId = uploaded.fileId;
       if (mounted) setState(() => _groupAvatar = uploaded.fileId);
     } catch (_) {
-      state.showToast('آپلود تصویر ناموفق بود', type: 'error');
     } finally {
       if (mounted) setState(() => _savingGroup = false);
     }
@@ -357,7 +350,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
   Future<void> _saveGroupEdit() async {
     final name = _groupNameCtrl.text.trim();
     if (name.length < 3) {
-      AppScope.read(context).showToast('نام گروه باید حداقل ۳ کاراکتر باشد', type: 'error');
       return;
     }
     final state = AppScope.read(context);
@@ -377,9 +369,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         _user = _user.copyWith(name: name, avatar: _groupAvatar);
         _editingGroup = false;
       });
-      state.showToast('اطلاعات گروه ذخیره شد', type: 'success');
     } catch (_) {
-      state.showToast('ذخیره تغییرات انجام نشد', type: 'error');
     } finally {
       if (mounted) setState(() => _savingGroup = false);
     }
@@ -398,7 +388,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       await state.loadChats();
     } catch (_) {
       if (mounted) setState(() => _membershipClosed = prev);
-      state.showToast('تغییر وضعیت عضویت گروه با خطا مواجه شد', type: 'error');
     }
   }
 
@@ -426,11 +415,8 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       await state.api.post(
         '/groups/${Uri.encodeComponent(cid)}/ban/${Uri.encodeComponent(member.chatId)}',
       );
-      state.showToast('${member.name} از گروه حذف و مسدود شد', type: 'info');
       await _loadDetails();
-    } catch (_) {
-      state.showToast('عملیات ناموفق بود', type: 'error');
-    }
+    } catch (_) {}
   }
 
   void _confirmBanMember(AppUser member) {
@@ -474,9 +460,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           _bannedUsers.removeWhere((u) => u.chatId == member.chatId);
         });
       }
-      state.showToast('رفع مسدودیت ${member.name} انجام شد', type: 'success');
     } catch (_) {
-      state.showToast('رفع مسدودیت با خطا مواجه شد', type: 'error');
     } finally {
       if (mounted) setState(() => _unbanningId = null);
     }
@@ -509,9 +493,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                   Navigator.of(context).pop();
                   widget.onLeftGroup?.call();
                 }
-              } catch (_) {
-                state.showToast('خروج از گروه انجام نشد', type: 'error');
-              }
+              } catch (_) {}
             },
             child: const Text('خروج'),
           ),
@@ -622,25 +604,17 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
 
   Future<void> _saveUserAvatarToGallery(AppState state) async {
     if (_user.avatar.isEmpty) {
-      state.showToast('تصویر پروفایلی برای ذخیره وجود ندارد', type: 'info');
       return;
     }
     final bytes = await state.files.fetchAndDecryptAvatar(_user.avatar);
     if (!mounted) return;
     if (bytes == null || bytes.isEmpty) {
-      state.showToast('دریافت تصویر پروفایل ناموفق بود', type: 'error');
       return;
     }
     final name = _user.username.isNotEmpty
         ? 'novaroom_${_user.username}.jpg'
         : 'novaroom_${_user.chatId}.jpg';
-    final ok = await state.files.saveImageToGallery(bytes, fileName: name);
-    if (!mounted) return;
-    if (ok) {
-      state.showToast('تصویر پروفایل در گالری ذخیره شد', type: 'success');
-    } else {
-      state.showToast('ذخیره تصویر در گالری ناموفق بود', type: 'error');
-    }
+    await state.files.saveImageToGallery(bytes, fileName: name);
   }
 
   void _confirmDeleteChat(AppState state, String chatId) {
@@ -810,7 +784,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             onTap: () => _copyField(
               'username',
               '@${_user.username}',
-              'نام کاربری کپی شد',
             ),
           ),
         );
@@ -837,7 +810,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           valueLtr: bioPureLatin,
           alignLeft: bioPureLatin,
           isCopied: _copiedField == 'bio',
-          onTap: () => _copyField('bio', displayBio, 'بیوگرافی کپی شد'),
+          onTap: () => _copyField('bio', displayBio),
         ),
       if (_user.username.isNotEmpty)
         buildTelegramDetailCell(
@@ -849,12 +822,10 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           onTap: () => _copyField(
             'username',
             '@${_user.username}',
-            'نام کاربری کپی شد',
           ),
           onCopy: () => _copyField(
             'username',
             '@${_user.username}',
-            'نام کاربری کپی شد',
           ),
         ),
       buildTelegramDetailCell(
@@ -864,8 +835,8 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         valueLtr: true,
         valueMono: true,
         isCopied: _copiedField == 'chatId',
-        onTap: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
-        onCopy: () => _copyField('chatId', _user.chatId, 'شناسه کپی شد'),
+        onTap: () => _copyField('chatId', _user.chatId),
+        onCopy: () => _copyField('chatId', _user.chatId),
       ),
       if (_registrationDate.isNotEmpty)
         buildTelegramDetailCell(
@@ -891,7 +862,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             child: NovaTapButton(
               onPressed: () => _openUserMoreMenu(state, isBlocked),
               borderRadius: BorderRadius.circular(999),
-              haptic: true,
               child: const Center(child: Icon(Icons.more_vert_rounded, size: 20)),
             ),
           ),
@@ -982,7 +952,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
           NovaTapButton(
             onPressed: _enterGroupEdit,
             borderRadius: BorderRadius.circular(999),
-            haptic: true,
             child: Center(
               child: Builder(
                 builder: (ctx) => TgProfileSettingsIcon(
@@ -1016,8 +985,8 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                   label: 'لینک دعوت',
                   valueLtr: true,
                   isCopied: _copiedField == 'invite',
-                  onTap: () => _copyField('invite', inviteValue, 'لینک دعوت کپی شد'),
-                  onCopy: () => _copyField('invite', inviteValue, 'لینک دعوت کپی شد'),
+                  onTap: () => _copyField('invite', inviteValue),
+                  onCopy: () => _copyField('invite', inviteValue),
                 ),
             ],
           ),

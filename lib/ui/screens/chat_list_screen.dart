@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/models.dart';
 import '../../state/app_state.dart';
@@ -1045,8 +1046,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   return Material(
                     color: rowBg,
                     child: InkWell(
+                      enableFeedback: false,
                       onTap: () => _openChat(chat.id),
-                      onLongPress: () => _showChatContextSheet(chat),
+                      onLongPress: () {
+                        HapticFeedback.mediumImpact();
+                        _showChatContextSheet(chat);
+                      },
                       splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
                       highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
                       child: Padding(
@@ -1325,7 +1330,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       ),
                       child: NovaTapButton(
                         onPressed: _openNewChat,
-                        haptic: true,
                         color: Colors.transparent,
                         splashColor: Colors.white,
                         borderRadius: BorderRadius.circular(9999),
@@ -1502,7 +1506,6 @@ class _PinLimitReachedSheetState extends State<_PinLimitReachedSheet>
               width: double.infinity,
               child: NovaTapButton(
                 onPressed: widget.onOk,
-                haptic: true,
                 color: nova.accent,
                 borderRadius: BorderRadius.circular(24),
                 child: const SizedBox(

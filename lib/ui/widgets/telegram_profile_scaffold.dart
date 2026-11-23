@@ -236,12 +236,7 @@ class _TelegramActionTileState extends State<_TelegramActionTile>
             _pressCtrl.reverse();
           }
         },
-        onTap: item.onTap == null
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                item.onTap!();
-              },
+        onTap: item.onTap,
         child: SizedBox(
           height: 58,
           child: Padding(
@@ -543,9 +538,9 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   }
 
   void _handleAvatarLongPress() {
-    if (!_isExpanded && _avatarBytes != null) {
+    if (!_isExpanded && _avatarBytes != null && widget.onOpenFullScreenAvatar != null) {
       HapticFeedback.mediumImpact();
-      widget.onOpenFullScreenAvatar?.call(_avatarBytes!);
+      widget.onOpenFullScreenAvatar!.call(_avatarBytes!);
     }
   }
 
@@ -847,7 +842,6 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                               onPressed: widget.updatingAvatar
                                   ? null
                                   : (widget.onCameraTap ?? widget.onEmptyAvatarTap),
-                              haptic: true,
                               borderRadius: BorderRadius.circular(999),
                               child: ClipOval(
                                 child: BackdropFilter(

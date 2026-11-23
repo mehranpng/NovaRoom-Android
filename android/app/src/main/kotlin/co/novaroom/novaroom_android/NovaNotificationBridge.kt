@@ -19,11 +19,9 @@ object NovaNotificationBridge {
     private const val CHANNEL_NAME = "co.novaroom.novaroom_android/notifications"
     const val CHANNEL_ALERTS_ID = "novaroom_alerts"
     const val CHANNEL_SILENT_ID = "novaroom_silent"
-    const val CHANNEL_BACKGROUND_ID = "novaroom_background"
+    private const val CHANNEL_BACKGROUND_ID = "novaroom_background"
     const val EXTRA_PAYLOAD = "nova_notification_payload"
     const val REQUEST_NOTIF_PERMISSION = 4209
-    private const val PREFS_NAME = "novaroom_native_prefs"
-    private const val KEY_BG_ENABLED = "bg_service_enabled"
 
     private var appContext: Context? = null
     private var notifChannel: MethodChannel? = null
@@ -147,8 +145,6 @@ object NovaNotificationBridge {
                 }
 
                 "setBackgroundServiceEnabled" -> {
-                    val enabled = call.argument<Boolean>("enabled") ?: false
-                    setBackgroundServiceEnabled(ctx, enabled)
                     result.success(true)
                 }
 
@@ -185,24 +181,6 @@ object NovaNotificationBridge {
             val ctx = appContext
             val granted = ctx != null && isNotificationPermissionGranted(ctx)
             pending?.success(if (granted) "granted" else "denied")
-        }
-    }
-
-    fun isBackgroundServiceEnabled(context: Context): Boolean {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return prefs.getBoolean(KEY_BG_ENABLED, false)
-    }
-
-    private fun setBackgroundServiceEnabled(context: Context, enabled: Boolean) {
-        val appCtx = context.applicationContext
-        appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean(KEY_BG_ENABLED, enabled)
-            .apply()
-        if (enabled && isNotificationPermissionGranted(appCtx)) {
-            NovaBackgroundService.start(appCtx)
-        } else {
-            NovaBackgroundService.stop(appCtx)
         }
     }
 
@@ -259,20 +237,9 @@ object NovaNotificationBridge {
             setShowBadge(true)
         }
 
-        val bgChannel = NotificationChannel(
-            CHANNEL_BACKGROUND_ID,
-            "سرویس دریافت پیام در پس‌زمینه",
-            NotificationManager.IMPORTANCE_MIN
-        ).apply {
-            description = "اتصال پایدار برای دریافت اعلان پیام‌های جدید"
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
-        }
-
         nm.createNotificationChannel(alertsChannel)
         nm.createNotificationChannel(silentChannel)
-        nm.createNotificationChannel(bgChannel)
+        nm.deleteNotificationChannel(CHANNEL_BACKGROUND_ID)
     }
 
     @Suppress("DEPRECATION")

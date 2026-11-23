@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
 import '../../utils/chess_engine.dart';
@@ -62,7 +61,6 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget> {
 
     final matched = _legalFromSelected.where((m) => m.to == boardIdx).toList();
     if (matched.isNotEmpty) {
-      HapticFeedback.lightImpact();
       if (matched.length > 1) {
         setState(() {
           _pendingPromotion = matched;
@@ -81,7 +79,6 @@ class _ChessBoardWidgetState extends State<ChessBoardWidget> {
 
     final piece = state.board[boardIdx];
     if (state.isOwnPiece(piece, state.turn) && state.turn == widget.perspective) {
-      HapticFeedback.selectionClick();
       final allLegal = state.generateLegalMoves();
       final fromSq = allLegal.where((m) => m.from == boardIdx).toList();
       setState(() {

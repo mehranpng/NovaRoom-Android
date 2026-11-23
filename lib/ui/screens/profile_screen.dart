@@ -77,9 +77,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  void _copyField(String field, String text, String toastText) {
+  void _copyField(String field, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    AppScope.read(context).showToast(toastText, type: 'success');
     _copyTimer?.cancel();
     setState(() => _copiedField = field);
     _copyTimer = Timer(const Duration(seconds: 2), () {
@@ -111,10 +110,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final rawBytes = await xfile.readAsBytes();
     if (!mounted) return;
     if (_isGifBytes(rawBytes, xfile.name)) {
-      state.showToast(
-        'فرمت GIF برای عکس پروفایل پشتیبانی نمی‌شود. لطفاً یک تصویر ثابت انتخاب کنید.',
-        type: 'error',
-      );
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
@@ -129,7 +124,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (edited == null || !mounted) return;
     if (edited.length > 3 * 1024 * 1024) {
-      state.showToast('حجم تصویر پروفایل نباید بیشتر از ۳ مگابایت باشد', type: 'error');
       return;
     }
     setState(() => _updatingAvatar = true);
@@ -141,12 +135,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       uploadedFileId = uploaded.fileId;
       await state.updateProfile(avatar: uploaded.fileId);
-      state.showToast('تصویر پروفایل به‌روزرسانی شد', type: 'success');
     } catch (_) {
       if (uploadedFileId != null && uploadedFileId.isNotEmpty) {
         await state.files.deleteUploadedFileQuietly(uploadedFileId);
       }
-      state.showToast('آپلود تصویر پروفایل ناموفق بود', type: 'error');
     } finally {
       if (mounted) setState(() => _updatingAvatar = false);
     }
@@ -155,15 +147,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _removeAvatar() async {
     final state = AppScope.read(context);
     if ((state.currentUser?.avatar ?? '').isEmpty) {
-      state.showToast('تصویر پروفایلی برای حذف وجود ندارد', type: 'info');
       return;
     }
     setState(() => _updatingAvatar = true);
     try {
       await state.updateProfile(avatar: '');
-      state.showToast('تصویر پروفایل حذف شد', type: 'info');
     } catch (_) {
-      state.showToast('حذف تصویر انجام نشد', type: 'error');
     } finally {
       if (mounted) setState(() => _updatingAvatar = false);
     }
@@ -171,25 +160,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _saveAvatarToGallery(AppState state, AppUser user) async {
     if (user.avatar.isEmpty) {
-      state.showToast('تصویر پروفایلی برای ذخیره وجود ندارد', type: 'info');
       return;
     }
     final bytes = await state.files.fetchAndDecryptAvatar(user.avatar);
     if (!mounted) return;
     if (bytes == null || bytes.isEmpty) {
-      state.showToast('دریافت تصویر پروفایل ناموفق بود', type: 'error');
       return;
     }
     final name = user.username.isNotEmpty
         ? 'novaroom_${user.username}.jpg'
         : 'novaroom_profile_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final ok = await state.files.saveImageToGallery(bytes, fileName: name);
-    if (!mounted) return;
-    if (ok) {
-      state.showToast('تصویر پروفایل در گالری ذخیره شد', type: 'success');
-    } else {
-      state.showToast('ذخیره تصویر در گالری ناموفق بود', type: 'error');
-    }
+    await state.files.saveImageToGallery(bytes, fileName: name);
   }
 
   Future<void> _openAvatarViewerWithBytes(Uint8List bytes, String title) async {
@@ -384,7 +365,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: NovaTapButton(
               onPressed: () => _openMoreMenu(state, user),
               borderRadius: BorderRadius.circular(999),
-              haptic: true,
               child: const Center(child: Icon(Icons.more_vert_rounded, size: 20)),
             ),
           ),
@@ -423,7 +403,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 isCopied: _copiedField == 'bio',
                 onTap: bioText.isEmpty
                     ? () => _openEditProfile(focusField: 'bio')
-                    : () => _copyField('bio', bioText, 'بیوگرافی کپی شد'),
+                    : () => _copyField('bio', bioText),
               ),
               telegramProfileDivider(nova),
               buildTelegramDetailCell(
@@ -432,8 +412,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 label: 'نام کاربری',
                 valueLtr: true,
                 isCopied: _copiedField == 'username',
-                onTap: () => _copyField('username', '@${user.username}', 'نام کاربری کپی شد'),
-                onCopy: () => _copyField('username', '@${user.username}', 'نام کاربری کپی شد'),
+                onTap: () => _copyField('username', '@${user.username}'),
+                onCopy: () => _copyField('username', '@${user.username}'),
               ),
               telegramProfileDivider(nova),
               buildTelegramDetailCell(
@@ -443,8 +423,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 valueLtr: true,
                 valueMono: true,
                 isCopied: _copiedField == 'chatId',
-                onTap: () => _copyField('chatId', user.chatId, 'شناسه کپی شد'),
-                onCopy: () => _copyField('chatId', user.chatId, 'شناسه کپی شد'),
+                onTap: () => _copyField('chatId', user.chatId),
+                onCopy: () => _copyField('chatId', user.chatId),
               ),
               if (regDate.isNotEmpty) ...[
                 telegramProfileDivider(nova),
@@ -605,11 +585,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         bio: _bioCtrl.text.trim(),
       );
       if (mounted) {
-        state.showToast('تغییرات پروفایل ذخیره شد', type: 'success');
         Navigator.of(context).pop();
       }
     } catch (_) {
-      state.showToast('ذخیره تغییرات پروفایل انجام نشد.', type: 'error');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -639,10 +617,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final rawBytes = await xfile.readAsBytes();
     if (!mounted) return;
     if (_isGifBytes(rawBytes, xfile.name)) {
-      state.showToast(
-        'فرمت GIF برای عکس پروفایل پشتیبانی نمی‌شود. لطفاً یک تصویر ثابت انتخاب کنید.',
-        type: 'error',
-      );
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
@@ -657,7 +631,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
     if (edited == null || !mounted) return;
     if (edited.length > 3 * 1024 * 1024) {
-      state.showToast('حجم تصویر پروفایل نباید بیشتر از ۳ مگابایت باشد', type: 'error');
       return;
     }
     setState(() => _updatingAvatar = true);
@@ -669,12 +642,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       );
       uploadedFileId = uploaded.fileId;
       await state.updateProfile(avatar: uploaded.fileId);
-      state.showToast('تصویر پروفایل به‌روزرسانی شد', type: 'success');
     } catch (_) {
       if (uploadedFileId != null && uploadedFileId.isNotEmpty) {
         await state.files.deleteUploadedFileQuietly(uploadedFileId);
       }
-      state.showToast('آپلود تصویر پروفایل ناموفق بود', type: 'error');
     } finally {
       if (mounted) setState(() => _updatingAvatar = false);
     }
@@ -685,9 +656,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _updatingAvatar = true);
     try {
       await state.updateProfile(avatar: '');
-      state.showToast('تصویر پروفایل حذف شد', type: 'info');
     } catch (_) {
-      state.showToast('حذف تصویر انجام نشد', type: 'error');
     } finally {
       if (mounted) setState(() => _updatingAvatar = false);
     }

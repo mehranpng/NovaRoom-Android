@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/app_theme.dart';
 
@@ -52,7 +51,6 @@ class _SwipeToReplyState extends State<SwipeToReply> with SingleTickerProviderSt
     final next = (_dragOffset + details.delta.dx).clamp(-_maxOffset, 0.0);
     if (!_triggered && next.abs() >= _triggerOffset) {
       _triggered = true;
-      HapticFeedback.selectionClick();
     } else if (_triggered && next.abs() < _triggerOffset) {
       _triggered = false;
     }

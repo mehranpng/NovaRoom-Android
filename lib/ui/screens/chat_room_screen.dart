@@ -328,9 +328,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     Navigator.of(ctx).pop();
                     try {
                       await state.api.post('/tictactoe/games', body: {'chatId': widget.chatId});
-                    } catch (_) {
-                      state.showToast('شروع بازی دوز ممکن نشد', type: 'error');
-                    }
+                    } catch (_) {}
                   },
                 ),
                 ListTile(
@@ -358,9 +356,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         );
                       }
                       _openChessGame(gameId);
-                    } catch (e) {
-                      state.showToast('ارسال دعوت شطرنج ممکن نشد: $e', type: 'error');
-                    }
+                    } catch (_) {}
                   },
                 ),
               ],
@@ -481,7 +477,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         .map((r) => r.emoji)
         .toSet();
 
-    HapticFeedback.mediumImpact();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -567,7 +562,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         onTap: () {
                           Navigator.of(ctx).pop();
                           Clipboard.setData(ClipboardData(text: msg.text));
-                          state.showToast('متن پیام کپی شد', type: 'success');
                         },
                       ),
                     if (canEdit)
@@ -1306,7 +1300,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         .join('\n');
                     if (selectedTexts.isNotEmpty) {
                       Clipboard.setData(ClipboardData(text: selectedTexts));
-                      state.showToast('متن‌ها کپی شدند', type: 'success');
                     }
                     setState(() {
                       _selectionMode = false;
@@ -1954,7 +1947,6 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               const SizedBox(width: 8),
               NovaTapButton(
                 onPressed: hasText ? _sendOrSaveEdit : null,
-                haptic: true,
                 borderRadius: BorderRadius.circular(999),
                 child: AnimatedContainer(
                   duration: MotionCurves.fast,
@@ -2081,7 +2073,6 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
     if (!mounted) return;
     if (bytes == null) {
       setState(() => _loading = false);
-      state.showToast('دانلود ویدیو ناموفق بود', type: 'error');
       return;
     }
     final temp = await state.files.ensureLocalTempFile(widget.file.fileName, bytes);
@@ -2103,10 +2094,9 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
     if (!mounted) return;
     setState(() => _loading = false);
     if (bytes == null) {
-      state.showToast('دانلود فایل ناموفق بود', type: 'error');
       return;
     }
-    final savedFile = await state.files.ensureLocalTempFile(widget.file.fileName, bytes);
+    await state.files.ensureLocalTempFile(widget.file.fileName, bytes);
     if (!mounted) return;
     if (widget.file.mimeType.startsWith('text/') ||
         widget.file.fileName.endsWith('.txt') ||
@@ -2127,8 +2117,6 @@ class _EncryptedFileBubbleState extends State<_EncryptedFileBubble> {
           ],
         ),
       );
-    } else {
-      state.showToast('فایل رمزگشایی و آماده شد: ${savedFile.path.split('/').last}', type: 'success');
     }
   }
 

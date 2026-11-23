@@ -10,7 +10,6 @@ import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/encrypted_avatar.dart';
 import '../widgets/mini_music_player.dart';
-import '../widgets/notification_toast.dart';
 import '../widgets/screen_transition.dart';
 import '../widgets/telegram_icons.dart';
 import 'chat_list_screen.dart';
@@ -358,15 +357,6 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: NotificationToastBanner(
-                toast: state.currentToast,
-                onDismiss: () => state.dismissToast(),
-              ),
-            ),
           ],
         ),
       ),
@@ -613,26 +603,14 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
           duration: widget.visualEffects ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,
           scale: _isNavDragging ? 1.035 : 1.0,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(31),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: nova.isDark ? 0.48 : 0.13),
-                  blurRadius: 18,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(31),
-              child: nova.blurEffect
-                  ? BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                      child: barContent,
-                    )
-                  : barContent,
-            ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(31),
+            child: nova.blurEffect
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: barContent,
+                  )
+                : barContent,
           ),
         ),
       ),

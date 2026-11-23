@@ -337,7 +337,6 @@ class _AuthScreenState extends State<AuthScreen> {
               final url = ctrl.text.trim();
               if (url.isNotEmpty) {
                 await state.setServerBaseUrl(url);
-                state.showToast('آدرس سرور به‌روزرسانی شد', type: 'success');
               }
               if (ctx.mounted) Navigator.of(ctx).pop();
             },

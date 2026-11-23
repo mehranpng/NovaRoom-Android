@@ -635,7 +635,6 @@ class _NewChatScreenState extends State<NewChatScreen> {
                       NovaTapButton(
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: link));
-                          state.showToast('لینک دعوت کپی شد', type: 'success');
                         },
                         padding: const EdgeInsets.all(8),
                         color: nova.accentSoft,

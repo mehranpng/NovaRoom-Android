@@ -62,7 +62,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () async {
               await state.setServerBaseUrl(ctrl.text);
               if (ctx.mounted) Navigator.of(ctx).pop();
-              state.showToast('آدرس سرور ذخیره شد', type: 'success');
             },
             child: const Text('ذخیره'),
           ),
@@ -1623,7 +1622,6 @@ class _TgPatternCardState extends State<_TgPatternCard> with SingleTickerProvide
                     }
                   },
                   onTap: () {
-                    HapticFeedback.selectionClick();
                     widget.onTap();
                   },
                 ),
@@ -1746,7 +1744,6 @@ class _TgColorSwatchState extends State<_TgColorSwatch> with SingleTickerProvide
                     }
                   },
                   onTap: () {
-                    HapticFeedback.selectionClick();
                     widget.onTap();
                   },
                 ),
@@ -1777,19 +1774,8 @@ class _NotificationsPageState extends State<_NotificationsPage> {
   }
 
   Future<void> _handlePermissionTap(AppState state) async {
-    final res = await state.notifications.requestPermission();
+    await state.notifications.requestPermission();
     if (!mounted) return;
-    if (res == 'granted') {
-      await state.notifications.setBackgroundServiceEnabled(
-        state.isAuthenticated && (state.notifyMessages || state.notifyChess || state.notifyChessOnline),
-      );
-      if (!mounted) return;
-      state.showToast('دسترسی اعلان فعال شد', type: 'success');
-    } else if (!state.notifications.nativeAvailable) {
-      state.showToast('برای فعال‌سازی اعلان سیستمی نسخه جدید اپ را بیلد کنید', type: 'info');
-    } else {
-      state.showToast('از تنظیمات دستگاه اعلان‌های نواروم را فعال کنید', type: 'info');
-    }
     setState(() {});
   }
 
@@ -1916,10 +1902,7 @@ class _PrivacyPageState extends State<_PrivacyPage> {
     try {
       await state.api.patch('/profile/me/privacy', body: {field: value});
       await state.refreshProfile();
-      state.showToast('تنظیمات حریم خصوصی ذخیره شد', type: 'success');
-    } catch (_) {
-      state.showToast('ذخیره تغییر انجام نشد', type: 'error');
-    }
+    } catch (_) {}
   }
 
   void _pickVisibility(String title, String field, String? current) {
@@ -2285,10 +2268,8 @@ class _RecoveryPhrasePageState extends State<_RecoveryPhrasePage> {
                                     widget.onConfirmed?.call();
                                   }
                                   if (ctx.mounted) Navigator.of(ctx).pop();
-                                  state.showToast('ذخیره کلمات بازیابی تایید شد', type: 'success');
                                 } catch (_) {
                                   setDialogState(() => submitting = false);
-                                  state.showToast('ثبت تاییدیه ممکن نشد', type: 'error');
                                 }
                               },
                         color: nova.accent,
@@ -2318,7 +2299,6 @@ class _RecoveryPhrasePageState extends State<_RecoveryPhrasePage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = AppScope.of(context);
     final nova = AppPalette.of(context);
 
     return _SettingsSubScaffold(
@@ -2431,7 +2411,6 @@ class _RecoveryPhrasePageState extends State<_RecoveryPhrasePage> {
                           child: NovaTapButton(
                             onPressed: () async {
                               await Clipboard.setData(ClipboardData(text: _recoveryWords!.join(' ')));
-                              state.showToast('۱۲ کلمه بازیابی کپی شدند', type: 'success');
                             },
                             color: nova.bgTertiary,
                             borderRadius: BorderRadius.circular(999),
@@ -2648,7 +2627,6 @@ class _ChangePasswordPageState extends State<_ChangePasswordPage> {
         'e2ee': rewrapped.toJson(),
       });
       if (mounted) {
-        state.showToast('رمز عبور با موفقیت تغییر یافت', type: 'success');
         Navigator.of(context).pop();
       }
     } on ApiException catch (e) {
@@ -3092,7 +3070,6 @@ class _DataStoragePageState extends State<_DataStoragePage> {
     await state.files.clearAllMediaCache();
     state.e2ee.clearDecryptedTextCache();
     await _calc();
-    state.showToast('حافظه پنهان پاک شد', type: 'success');
   }
 
   @override
@@ -3284,7 +3261,6 @@ class _DevicesPageState extends State<_DevicesPage> {
     final state = AppScope.read(context);
     try {
       await state.api.delete('/auth/sessions/${Uri.encodeComponent(s.tokenHash)}');
-      state.showToast('نشست قطع شد', type: 'success');
       await _load();
     } catch (_) {}
   }
@@ -3370,7 +3346,6 @@ class _DevicesPageState extends State<_DevicesPage> {
     final state = AppScope.read(context);
     try {
       await state.api.post('/auth/sessions/revoke-others');
-      state.showToast('سایر دستگاه‌ها قطع شدند', type: 'success');
       await _load();
     } catch (_) {}
   }

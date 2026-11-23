@@ -11,7 +11,6 @@ class NovaTapButton extends StatefulWidget {
   final Color? color;
   final BorderRadius? borderRadius;
   final double minScale;
-  final bool haptic;
   final Color? splashColor;
 
   const NovaTapButton({
@@ -23,7 +22,6 @@ class NovaTapButton extends StatefulWidget {
     this.color,
     this.borderRadius,
     this.minScale = 0.94,
-    this.haptic = false,
     this.splashColor,
   });
 
@@ -126,6 +124,7 @@ class _NovaTapButtonState extends State<NovaTapButton> with SingleTickerProvider
             borderRadius: radius,
             splashColor: splash,
             highlightColor: highlight,
+            enableFeedback: false,
             onHighlightChanged: (pressed) {
               if (pressed) {
                 _onDown();
@@ -133,14 +132,7 @@ class _NovaTapButtonState extends State<NovaTapButton> with SingleTickerProvider
                 _onUp();
               }
             },
-            onTap: widget.onPressed == null
-                ? null
-                : () {
-                    if (widget.haptic) {
-                      HapticFeedback.selectionClick();
-                    }
-                    widget.onPressed?.call();
-                  },
+            onTap: widget.onPressed,
             onLongPress: widget.onLongPress == null
                 ? null
                 : () {

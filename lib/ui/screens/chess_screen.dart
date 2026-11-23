@@ -104,9 +104,7 @@ class _ChessScreenState extends State<ChessScreen> {
           }
         });
       };
-      _chessWs.onError = (code) {
-        state.showToast('خطای بازی: $code', type: 'error');
-      };
+      _chessWs.onError = (_) {};
       _loadLobby();
       if (state.activeChessGameId != null) {
         _openOnlineGame(state.activeChessGameId!);
@@ -215,9 +213,8 @@ class _ChessScreenState extends State<ChessScreen> {
         _connectGame(game.id);
         _notifyMatchVisibility();
       }
-    } on ApiException catch (e) {
+    } on ApiException catch (_) {
       setState(() => _searchingMatch = false);
-      state.showToast(e.message, type: 'error');
     } catch (_) {
       setState(() => _searchingMatch = false);
     }
@@ -239,9 +236,7 @@ class _ChessScreenState extends State<ChessScreen> {
         _notifyMatchVisibility();
         _showInviteTargetSheet(game.id);
       }
-    } on ApiException catch (e) {
-      state.showToast(e.message, type: 'error');
-    }
+    } on ApiException catch (_) {}
   }
 
   void _showInviteTargetSheet(String gameId) {
@@ -296,10 +291,7 @@ class _ChessScreenState extends State<ChessScreen> {
                               body: {'targetChatId': chat.otherUser.chatId},
                             );
                           }
-                          state.showToast('دعوت‌نامه ارسال شد', type: 'success');
-                        } catch (_) {
-                          state.showToast('ارسال دعوت ناموفق بود', type: 'error');
-                        }
+                        } catch (_) {}
                       },
                     );
                   },
@@ -598,7 +590,6 @@ class _ChessScreenState extends State<ChessScreen> {
                       else
                         NovaTapButton(
                           onPressed: _searchingMatch ? null : _startMatchmaking,
-                          haptic: true,
                           color: nova.accent,
                           borderRadius: BorderRadius.circular(9999),
                           padding: const EdgeInsets.symmetric(vertical: 13),
@@ -715,7 +706,6 @@ class _ChessScreenState extends State<ChessScreen> {
                       const SizedBox(height: 12),
                       NovaTapButton(
                         onPressed: _createFriendGame,
-                        haptic: true,
                         color: nova.accentSoft,
                         borderRadius: BorderRadius.circular(9999),
                         padding: const EdgeInsets.symmetric(vertical: 12),
