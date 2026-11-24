@@ -28,10 +28,11 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   late final PageController _pageController;
   late final List<Widget> _pages;
-  final ValueNotifier<bool> _pageGestureNotifier = ValueNotifier<bool>(false);
+  final ValueNotifier<int> _pageDragStartSeq = ValueNotifier<int>(0);
   bool _inProfileEdit = false;
   bool _inChessMatch = false;
   bool _navDragging = false;
+  bool _isPageDragging = false;
   Timer? _deletionTicker;
   String? _lastMatchAlertGameId;
   int _lastObservedTab = 0;
@@ -103,7 +104,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _deletionTicker?.cancel();
-    _pageGestureNotifier.dispose();
+    _pageDragStartSeq.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -144,7 +145,6 @@ class _HomeShellState extends State<HomeShell> {
 
   void _selectTab(AppState state, int idx) {
     _pageDragAnchor = null;
-    _pageGestureNotifier.value = false;
     if (state.selectedTabIndex != idx) {
       if (idx == 3) {
         unawaited(state.loadLoginEvents());
@@ -188,6 +188,7 @@ class _HomeShellState extends State<HomeShell> {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
       if (notification.dragDetails != null && !_navDragging) {
+        _isPageDragging = true;
         _animatingToTab = null;
         final current = (_pageController.hasClients
                 ? (_pageController.page ?? _lastObservedTab.toDouble())
@@ -195,13 +196,13 @@ class _HomeShellState extends State<HomeShell> {
             .round()
             .clamp(0, 3);
         _pageDragAnchor = current;
-        _pageGestureNotifier.value = true;
+        _pageDragStartSeq.value++;
       } else if (!_navDragging) {
         _pageDragAnchor = null;
-        _pageGestureNotifier.value = false;
       }
     } else if (notification is ScrollUpdateNotification) {
       if (notification.dragDetails != null && !_navDragging) {
+        _isPageDragging = true;
         _animatingToTab = null;
         if (_pageDragAnchor == null) {
           final current = (_pageController.hasClients
@@ -211,13 +212,16 @@ class _HomeShellState extends State<HomeShell> {
               .clamp(0, 3);
           _pageDragAnchor = current;
         }
-        if (!_pageGestureNotifier.value) {
-          _pageGestureNotifier.value = true;
-        }
       }
     } else if (notification is ScrollEndNotification) {
+      _isPageDragging = false;
       _pageDragAnchor = null;
-      _pageGestureNotifier.value = false;
+      if (_pageController.hasClients && _pageController.position.haveDimensions) {
+        final settled = (_pageController.page ?? _lastObservedTab.toDouble()).round().clamp(0, 3);
+        if (_animatingToTab == null || settled == _animatingToTab) {
+          _commitTab(AppScope.read(context), settled);
+        }
+      }
     }
     return false;
   }
@@ -294,6 +298,7 @@ class _HomeShellState extends State<HomeShell> {
                             parent: const ClampingScrollPhysics(),
                           ),
                     onPageChanged: (page) {
+                      if (_isPageDragging || _navDragging) return;
                       if (_animatingToTab != null && page != _animatingToTab) return;
                       _commitTab(state, page);
                     },
@@ -348,8 +353,7 @@ class _HomeShellState extends State<HomeShell> {
                     child: Center(
                       child: _TelegramGlassNavBar(
                         pageController: _pageController,
-                        pageGestureNotifier: _pageGestureNotifier,
-                        isProgrammaticPageAnim: _animatingToTab != null,
+                        pageDragStartSeq: _pageDragStartSeq,
                         activeIndex: idx,
                         hasUnseenSettings: state.hasUnseenLoginLogs,
                         deletionBadge: state.currentUser?.deletionScheduledFor != null
@@ -365,7 +369,6 @@ class _HomeShellState extends State<HomeShell> {
                           _navDragging = active;
                           if (active) {
                             _pageDragAnchor = null;
-                            _pageGestureNotifier.value = false;
                           }
                         },
                       ),
@@ -403,8 +406,7 @@ class _KeepAlivePageState extends State<_KeepAlivePage> with AutomaticKeepAliveC
 
 class _TelegramGlassNavBar extends StatefulWidget {
   final PageController pageController;
-  final ValueNotifier<bool> pageGestureNotifier;
-  final bool isProgrammaticPageAnim;
+  final ValueNotifier<int> pageDragStartSeq;
   final int activeIndex;
   final bool hasUnseenSettings;
   final String? deletionBadge;
@@ -418,8 +420,7 @@ class _TelegramGlassNavBar extends StatefulWidget {
 
   const _TelegramGlassNavBar({
     required this.pageController,
-    required this.pageGestureNotifier,
-    required this.isProgrammaticPageAnim,
+    required this.pageDragStartSeq,
     required this.activeIndex,
     required this.hasUnseenSettings,
     required this.deletionBadge,
@@ -436,16 +437,68 @@ class _TelegramGlassNavBar extends StatefulWidget {
   State<_TelegramGlassNavBar> createState() => _TelegramGlassNavBarState();
 }
 
-class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
+class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
+    with SingleTickerProviderStateMixin {
   static const _labels = ['گفتگوها', 'شطرنج', 'تنظیمات', 'پروفایل'];
   final ValueNotifier<double?> _navDragPos = ValueNotifier<double?>(null);
+  late final AnimationController _dragSettleCtrl;
+  double _dragSettleStart = 0.0;
+  double _dragSettleEnd = 0.0;
   bool _longPressActive = false;
   int _lastNavTarget = -1;
+  int? _pendingNavTarget;
 
   bool get _isNavDragging => _longPressActive;
 
+  void _handlePageControllerTick() {
+    if (!_longPressActive &&
+        _pendingNavTarget != null &&
+        !_dragSettleCtrl.isAnimating &&
+        widget.pageController.hasClients &&
+        widget.pageController.position.haveDimensions) {
+      final p = widget.pageController.page ?? widget.activeIndex.toDouble();
+      if ((p - _pendingNavTarget!).abs() < 0.01) {
+        _pendingNavTarget = null;
+        _navDragPos.value = null;
+      }
+    }
+  }
+
+  void _handleExternalPageDragStart() {
+    if (!_longPressActive && (_pendingNavTarget != null || _navDragPos.value != null)) {
+      _dragSettleCtrl.stop();
+      _pendingNavTarget = null;
+      _navDragPos.value = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _dragSettleCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    )
+      ..addListener(() {
+        if (_longPressActive) return;
+        final t = Curves.easeOutCubic.transform(_dragSettleCtrl.value);
+        _navDragPos.value = lerpDouble(_dragSettleStart, _dragSettleEnd, t);
+      })
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed && !_longPressActive) {
+          _navDragPos.value = _dragSettleEnd;
+          _handlePageControllerTick();
+        }
+      });
+    widget.pageController.addListener(_handlePageControllerTick);
+    widget.pageDragStartSeq.addListener(_handleExternalPageDragStart);
+  }
+
   @override
   void dispose() {
+    widget.pageController.removeListener(_handlePageControllerTick);
+    widget.pageDragStartSeq.removeListener(_handleExternalPageDragStart);
+    _dragSettleCtrl.dispose();
     _navDragPos.dispose();
     super.dispose();
   }
@@ -456,26 +509,23 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
   }
 
   void _beginDrag(double initialPos) {
+    _dragSettleCtrl.stop();
+    _pendingNavTarget = null;
     _longPressActive = true;
-    _lastNavTarget = widget.activeIndex;
-    _navDragPos.value = initialPos.clamp(0.0, 3.0);
+    final clamped = initialPos.clamp(0.0, 3.0);
+    _lastNavTarget = clamped.round().clamp(0, 3);
+    _navDragPos.value = clamped;
     widget.onDragActiveChanged(true);
     setState(() {});
-    final target = _navDragPos.value!.round().clamp(0, 3);
-    if (target != _lastNavTarget) {
-      _lastNavTarget = target;
-      widget.onSelect(target);
-    }
   }
 
   void _updateDragToPage(double nextPage) {
     final clamped = nextPage.clamp(0.0, 3.0);
     _navDragPos.value = clamped;
-    final target = clamped.round().clamp(0, 3);
-    if (target != _lastNavTarget) {
-      _lastNavTarget = target;
+    final hovered = clamped.round().clamp(0, 3);
+    if (hovered != _lastNavTarget) {
+      _lastNavTarget = hovered;
       HapticFeedback.selectionClick();
-      widget.onSelect(target);
     }
   }
 
@@ -493,12 +543,21 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
 
   void _finishDrag() {
     if (!_longPressActive) return;
-    final target = (_navDragPos.value ?? widget.activeIndex.toDouble()).round().clamp(0, 3);
+    final releasePos = (_navDragPos.value ?? widget.activeIndex.toDouble()).clamp(0.0, 3.0);
+    final target = releasePos.round().clamp(0, 3);
     _longPressActive = false;
-    _navDragPos.value = null;
+    _pendingNavTarget = target;
     widget.onDragActiveChanged(false);
     setState(() {});
     widget.onSelect(target);
+    if (!widget.visualEffects || (releasePos - target).abs() < 0.001) {
+      _navDragPos.value = target.toDouble();
+      _handlePageControllerTick();
+    } else {
+      _dragSettleStart = releasePos;
+      _dragSettleEnd = target.toDouble();
+      _dragSettleCtrl.forward(from: 0.0);
+    }
   }
 
   @override
@@ -538,7 +597,6 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
         child: AnimatedBuilder(
           animation: Listenable.merge([
             widget.pageController,
-            widget.pageGestureNotifier,
             _navDragPos,
           ]),
           builder: (context, _) {
@@ -548,18 +606,8 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
                     ? (widget.pageController.page ?? widget.activeIndex.toDouble())
                     : widget.activeIndex.toDouble())
                 .clamp(0.0, 3.0);
-            final isNavDrag = _isNavDragging;
-            final isFractionalPage =
-                hasDimensions && (pagePos - pagePos.round()).abs() > 0.001;
-            final isPageGesture = !isNavDrag &&
-                hasDimensions &&
-                !widget.isProgrammaticPageAnim &&
-                (widget.pageGestureNotifier.value || isFractionalPage);
-            final pillPos =
-                isNavDrag ? (_navDragPos.value ?? widget.activeIndex.toDouble()).clamp(0.0, 3.0) : pagePos;
-            final effectiveActiveIndex = isNavDrag
-                ? pillPos.round().clamp(0, 3)
-                : (isPageGesture ? pagePos.round().clamp(0, 3) : widget.activeIndex);
+            final pillPos = (_navDragPos.value ?? pagePos).clamp(0.0, 3.0);
+            final activeTab = pillPos.round().clamp(0, 3);
 
             final frac = (pillPos - pillPos.round()).abs();
             final stretch = frac * 8.0;
@@ -568,35 +616,28 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
 
             return Stack(
               children: [
-                if (isNavDrag)
-                  Positioned(
-                    left: pillLeft,
-                    top: 0,
-                    bottom: 0,
-                    width: pillWidth,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: selectedPillColor,
-                        borderRadius: BorderRadius.circular(27),
-                      ),
+                Positioned(
+                  left: pillLeft,
+                  top: 0,
+                  bottom: 0,
+                  width: pillWidth,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: selectedPillColor,
+                      borderRadius: BorderRadius.circular(27),
                     ),
                   ),
+                ),
                 Row(
                   children: List.generate(4, (i) {
-                    final gestureFactor =
-                        isPageGesture ? (1.0 - (pagePos - i).abs()).clamp(0.0, 1.0) : null;
-
                     return Expanded(
                       child: _NavTabItem(
                         tabIndex: i,
-                        isSelected: effectiveActiveIndex == i,
-                        gestureFactor: gestureFactor,
-                        skipPill: isNavDrag,
+                        isActive: activeTab == i,
                         visualEffects: widget.visualEffects,
                         label: _labels[i],
                         unselectedColor: unselectedColor,
                         accentColor: nova.accent,
-                        pillColor: selectedPillColor,
                         bgPrimary: nova.bgPrimary,
                         hasUnseenSettings: widget.hasUnseenSettings,
                         deletionBadge: widget.deletionBadge,
@@ -642,16 +683,13 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
   }
 }
 
-class _NavTabItem extends StatefulWidget {
+class _NavTabItem extends StatelessWidget {
   final int tabIndex;
-  final bool isSelected;
-  final double? gestureFactor;
-  final bool skipPill;
+  final bool isActive;
   final bool visualEffects;
   final String label;
   final Color unselectedColor;
   final Color accentColor;
-  final Color pillColor;
   final Color bgPrimary;
   final bool hasUnseenSettings;
   final String? deletionBadge;
@@ -662,14 +700,11 @@ class _NavTabItem extends StatefulWidget {
 
   const _NavTabItem({
     required this.tabIndex,
-    required this.isSelected,
-    required this.gestureFactor,
-    required this.skipPill,
+    required this.isActive,
     required this.visualEffects,
     required this.label,
     required this.unselectedColor,
     required this.accentColor,
-    required this.pillColor,
     required this.bgPrimary,
     required this.hasUnseenSettings,
     required this.deletionBadge,
@@ -680,105 +715,31 @@ class _NavTabItem extends StatefulWidget {
   });
 
   @override
-  State<_NavTabItem> createState() => _NavTabItemState();
-}
-
-class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin {
-  late final AnimationController _pillCtrl;
-  late final AnimationController _iconCtrl;
-
-  @override
-  void initState() {
-    super.initState();
-    final initial = widget.isSelected ? 1.0 : 0.0;
-    _pillCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 320),
-      value: initial,
-    );
-    _iconCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 280),
-      value: initial,
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant _NavTabItem oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.gestureFactor != null && widget.gestureFactor == null) {
-      final target = widget.isSelected ? 1.0 : 0.0;
-      if (!widget.visualEffects || (oldWidget.gestureFactor! - target).abs() < 0.001) {
-        _pillCtrl.value = target;
-      } else {
-        _pillCtrl.value = oldWidget.gestureFactor!.clamp(0.0, 1.0);
-        if (widget.isSelected) {
-          _pillCtrl.forward();
-        } else {
-          _pillCtrl.reverse();
-        }
-      }
-    } else if (widget.gestureFactor == null && oldWidget.isSelected != widget.isSelected) {
-      if (widget.visualEffects) {
-        if (widget.isSelected) {
-          _pillCtrl.forward();
-        } else {
-          _pillCtrl.reverse();
-        }
-      } else {
-        _pillCtrl.value = widget.isSelected ? 1.0 : 0.0;
-      }
-    }
-
-    if (oldWidget.isSelected != widget.isSelected) {
-      if (widget.visualEffects) {
-        if (widget.isSelected) {
-          _iconCtrl.forward();
-        } else {
-          _iconCtrl.reverse();
-        }
-      } else {
-        _iconCtrl.value = widget.isSelected ? 1.0 : 0.0;
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _pillCtrl.dispose();
-    _iconCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_pillCtrl, _iconCtrl]),
-        builder: (context, _) {
-          final pillFactor =
-              (widget.gestureFactor ?? Curves.easeOutCubic.transform(_pillCtrl.value))
-                  .clamp(0.0, 1.0);
-          final iconFactor = Curves.easeOutCubic.transform(_iconCtrl.value).clamp(0.0, 1.0);
-          final colorFactor = widget.gestureFactor ?? iconFactor;
-          final color = Color.lerp(widget.unselectedColor, widget.accentColor, colorFactor)!;
+      onTap: onTap,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: isActive ? 1.0 : 0.0),
+        duration: visualEffects ? const Duration(milliseconds: 140) : Duration.zero,
+        curve: Curves.easeOutCubic,
+        builder: (context, progress, _) {
+          final color = Color.lerp(unselectedColor, accentColor, progress)!;
 
           Widget icon;
-          switch (widget.tabIndex) {
+          switch (tabIndex) {
             case 0:
               icon = TgMainTabsChatsIcon(
                 size: 24,
                 color: color,
-                fillProgress: iconFactor,
+                fillProgress: progress,
               );
               break;
             case 1:
               icon = TgMainTabsChessIcon(
                 size: 24,
                 color: color,
-                fillProgress: iconFactor,
+                fillProgress: progress,
               );
               break;
             case 2:
@@ -788,9 +749,9 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
                   TgMainTabsSettingsIcon(
                     size: 24,
                     color: color,
-                    fillProgress: iconFactor,
+                    fillProgress: progress,
                   ),
-                  if (widget.deletionBadge != null)
+                  if (deletionBadge != null)
                     Positioned(
                       top: -3,
                       right: -7,
@@ -800,11 +761,11 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
                         decoration: BoxDecoration(
                           color: const Color(0xFFE11919),
                           borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: widget.bgPrimary, width: 1.5),
+                          border: Border.all(color: bgPrimary, width: 1.5),
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          widget.deletionBadge!,
+                          deletionBadge!,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 8,
@@ -814,7 +775,7 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
                         ),
                       ),
                     )
-                  else if (widget.hasUnseenSettings)
+                  else if (hasUnseenSettings)
                     Positioned(
                       top: -1,
                       right: -2,
@@ -822,7 +783,7 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
                         width: 8,
                         height: 8,
                         decoration: BoxDecoration(
-                          color: widget.accentColor,
+                          color: accentColor,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -831,40 +792,23 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
               );
               break;
             default:
-              icon = widget.hasUser
+              icon = hasUser
                   ? EncryptedAvatar(
-                      avatar: widget.userAvatar,
-                      name: widget.userName,
+                      avatar: userAvatar,
+                      name: userName,
                       size: 23,
                       isChessChampion: false,
                     )
                   : TgMainTabsUserIcon(
                       size: 24,
                       color: color,
-                      fillProgress: iconFactor,
+                      fillProgress: progress,
                     );
           }
-
-          final pillAlpha = Curves.easeOut.transform(pillFactor);
-          final pillScale = lerpDouble(0.6, 1.0, pillFactor)!;
 
           return Stack(
             alignment: Alignment.center,
             children: [
-              if (!widget.skipPill && pillFactor > 0.001)
-                Positioned.fill(
-                  child: Transform.scale(
-                    scale: pillScale,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: widget.pillColor.withValues(
-                          alpha: widget.pillColor.a * pillAlpha,
-                        ),
-                        borderRadius: BorderRadius.circular(27),
-                      ),
-                    ),
-                  ),
-                ),
               Positioned(
                 top: 6,
                 child: SizedBox(
@@ -878,14 +822,14 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
                 left: 2,
                 right: 2,
                 child: Text(
-                  widget.label,
+                  label,
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: color,
                     fontSize: 10.5,
-                    fontWeight: colorFactor > 0.5 ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                     height: 1.15,
                   ),
                 ),
@@ -971,9 +915,9 @@ class _SinglePageScrollPhysics extends PageScrollPhysics {
       var page = position is PageMetrics
           ? (position.page ?? position.pixels / position.viewportDimension)
           : position.pixels / position.viewportDimension;
-      if (velocity < -tolerance.velocity) {
+      if (velocity < -300.0) {
         page -= 0.5;
-      } else if (velocity > tolerance.velocity) {
+      } else if (velocity > 300.0) {
         page += 0.5;
       }
       final targetPage = page.round().clamp(

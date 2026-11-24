@@ -1040,8 +1040,6 @@ class BlurredPopupMenuBox extends StatelessWidget {
         if (t <= 0.001) return const SizedBox.shrink();
         final isClosing = animation.status == AnimationStatus.reverse;
         final baseFillAlpha = nova.blurEffect ? 0.76 : 0.98;
-        final shadowAlpha = (nova.isDark ? 0.45 : 0.16) * t;
-        final borderAlpha = nova.glassBorder.a * t;
         final blurSigma = 22.0 * t;
 
         final translatedInner = Transform.translate(
@@ -1054,40 +1052,26 @@ class BlurredPopupMenuBox extends StatelessWidget {
 
         final menuMaterial = Material(
           color: nova.glassElevated.withValues(alpha: baseFillAlpha * t),
+          elevation: 0,
+          shadowColor: Colors.transparent,
           shape: RoundedRectangleBorder(
             borderRadius: borderRadius,
-            side: BorderSide(
-              color: nova.glassBorder.withValues(alpha: borderAlpha),
-              width: 0.8,
-            ),
           ),
           clipBehavior: Clip.antiAlias,
           child: translatedInner,
         );
 
-        final glassBox = DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: borderRadius,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: shadowAlpha),
-                blurRadius: 24,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: borderRadius,
-            child: nova.blurEffect
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(
-                      sigmaX: blurSigma,
-                      sigmaY: blurSigma,
-                    ),
-                    child: menuMaterial,
-                  )
-                : menuMaterial,
-          ),
+        final glassBox = ClipRRect(
+          borderRadius: borderRadius,
+          child: nova.blurEffect
+              ? BackdropFilter(
+                  filter: ImageFilter.blur(
+                    sigmaX: blurSigma,
+                    sigmaY: blurSigma,
+                  ),
+                  child: menuMaterial,
+                )
+              : menuMaterial,
         );
 
         if (isClosing) {

@@ -126,7 +126,7 @@ class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
         );
       }
       if (expandable && end < expandedDelta) {
-        if (end <= 0.0 && velocity < -2200.0) {
+        if (end < expandedDelta * 0.5) {
           return ScrollSpringSimulation(
             _snapSpring,
             pixels,
@@ -815,9 +815,10 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                   (pullRatio.clamp(0.0, 0.33) / 0.33) *
                       0.08 *
                       (1.0 - expandProgress);
+              final scrollShift = expandedDelta - offset;
               final circleSize = 96.0 * pullScale;
               final circleLeft = (screenWidth - circleSize) / 2.0;
-              final circleTop = circleTopBase - collapseOffset + pullOffset * 0.45;
+              final circleTop = circleTopBase + scrollShift;
 
               final avatarLeft = lerpDouble(circleLeft, 0.0, expandProgress)!;
               final avatarTop = lerpDouble(circleTop, 0.0, expandProgress)!;
@@ -826,16 +827,14 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                   lerpDouble(circleSize, headerHeight, expandProgress)!;
               final avatarRadius = lerpDouble(circleSize / 2.0, 0.0, expandProgress)!;
 
-              final defaultTextTop =
-                  defaultTextTopBase - collapseOffset + pullOffset * 0.65;
+              final defaultTextTop = defaultTextTopBase + scrollShift;
               final expandedActionsTop = headerHeight - 68.0;
               final expandedTextTop = hasActions
                   ? (expandedActionsTop - textBlockHeight - 14.0)
                   : (headerHeight - textBlockHeight - 18.0);
               final textTop = lerpDouble(defaultTextTop, expandedTextTop, expandProgress)!;
 
-              final defaultActionsTop =
-                  defaultActionsTopBase - collapseOffset + pullOffset;
+              final defaultActionsTop = defaultActionsTopBase + scrollShift;
               final actionsTop = lerpDouble(defaultActionsTop, expandedActionsTop, expandProgress)!;
 
               final defaultSubtitleColor =
