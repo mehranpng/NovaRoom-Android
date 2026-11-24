@@ -1313,7 +1313,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                           width: 56,
                           height: 56,
                           child: Center(
-                            child: TgFabComposeIcon(size: 28, color: Colors.white),
+                            child: TgFabComposeIcon(size: 34, color: Colors.white),
                           ),
                         ),
                       ),

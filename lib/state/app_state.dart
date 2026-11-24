@@ -1598,7 +1598,7 @@ class AppState extends ChangeNotifier {
 
   Future<String?> openDirectChatWithUser(AppUser user) async {
     try {
-      final res = await api.post('/chats', body: {'targetUserId': user.chatId});
+      final res = await api.post('/chats', body: {'targetChatId': user.chatId});
       final cid = (res['chatId'] ?? res['id'] ?? '').toString();
       await loadChats();
       if (cid.isNotEmpty) {
@@ -1612,7 +1612,7 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<String?> createGroup(String name) async {
+  Future<String?> createGroup(String name, {bool rethrowError = false}) async {
     try {
       final res = await api.post('/groups', body: {'name': name.trim()});
       final cid = (res['chatId'] ?? '').toString();
@@ -1622,6 +1622,7 @@ class AppState extends ChangeNotifier {
       }
       return cid;
     } on ApiException catch (_) {
+      if (rethrowError) rethrow;
       return null;
     }
   }

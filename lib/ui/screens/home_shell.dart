@@ -184,11 +184,17 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  void _setPageDragging(bool value) {
+    if (_isPageDragging != value) {
+      setState(() => _isPageDragging = value);
+    }
+  }
+
   bool _handlePageScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
       if (notification.dragDetails != null && !_navDragging) {
-        _isPageDragging = true;
+        _setPageDragging(true);
         _animatingToTab = null;
         final current = (_pageController.hasClients
                 ? (_pageController.page ?? _lastObservedTab.toDouble())
@@ -202,7 +208,7 @@ class _HomeShellState extends State<HomeShell> {
       }
     } else if (notification is ScrollUpdateNotification) {
       if (notification.dragDetails != null && !_navDragging) {
-        _isPageDragging = true;
+        _setPageDragging(true);
         _animatingToTab = null;
         if (_pageDragAnchor == null) {
           final current = (_pageController.hasClients
@@ -214,7 +220,7 @@ class _HomeShellState extends State<HomeShell> {
         }
       }
     } else if (notification is ScrollEndNotification) {
-      _isPageDragging = false;
+      _setPageDragging(false);
       _pageDragAnchor = null;
       if (_pageController.hasClients && _pageController.position.haveDimensions) {
         final settled = (_pageController.page ?? _lastObservedTab.toDouble()).round().clamp(0, 3);
@@ -355,6 +361,7 @@ class _HomeShellState extends State<HomeShell> {
                         pageController: _pageController,
                         pageDragStartSeq: _pageDragStartSeq,
                         activeIndex: idx,
+                        isPageDragging: _isPageDragging,
                         hasUnseenSettings: state.hasUnseenLoginLogs,
                         deletionBadge: state.currentUser?.deletionScheduledFor != null
                             ? _formatDeletionCountdown(state.currentUser!.deletionScheduledFor!)
@@ -408,6 +415,7 @@ class _TelegramGlassNavBar extends StatefulWidget {
   final PageController pageController;
   final ValueNotifier<int> pageDragStartSeq;
   final int activeIndex;
+  final bool isPageDragging;
   final bool hasUnseenSettings;
   final String? deletionBadge;
   final String? userAvatar;
@@ -422,6 +430,7 @@ class _TelegramGlassNavBar extends StatefulWidget {
     required this.pageController,
     required this.pageDragStartSeq,
     required this.activeIndex,
+    required this.isPageDragging,
     required this.hasUnseenSettings,
     required this.deletionBadge,
     required this.userAvatar,
@@ -488,6 +497,7 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
         if (status == AnimationStatus.completed && !_longPressActive) {
           _navDragPos.value = _dragSettleEnd;
           _handlePageControllerTick();
+          if (mounted) setState(() {});
         }
       });
     widget.pageController.addListener(_handlePageControllerTick);
@@ -607,7 +617,10 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
                     : widget.activeIndex.toDouble())
                 .clamp(0.0, 3.0);
             final pillPos = (_navDragPos.value ?? pagePos).clamp(0.0, 3.0);
-            final activeTab = pillPos.round().clamp(0, 3);
+            final showSlidingPill =
+                _isNavDragging || _dragSettleCtrl.isAnimating || widget.isPageDragging;
+            final activeTab =
+                showSlidingPill ? pillPos.round().clamp(0, 3) : widget.activeIndex;
 
             final frac = (pillPos - pillPos.round()).abs();
             final stretch = frac * 8.0;
@@ -616,18 +629,19 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
 
             return Stack(
               children: [
-                Positioned(
-                  left: pillLeft,
-                  top: 0,
-                  bottom: 0,
-                  width: pillWidth,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: selectedPillColor,
-                      borderRadius: BorderRadius.circular(27),
+                if (showSlidingPill)
+                  Positioned(
+                    left: pillLeft,
+                    top: 0,
+                    bottom: 0,
+                    width: pillWidth,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: selectedPillColor,
+                        borderRadius: BorderRadius.circular(27),
+                      ),
                     ),
                   ),
-                ),
                 Row(
                   children: List.generate(4, (i) {
                     return Expanded(
@@ -639,6 +653,8 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
                         unselectedColor: unselectedColor,
                         accentColor: nova.accent,
                         bgPrimary: nova.bgPrimary,
+                        selectedPillColor: selectedPillColor,
+                        skipDrawSelector: showSlidingPill,
                         hasUnseenSettings: widget.hasUnseenSettings,
                         deletionBadge: widget.deletionBadge,
                         hasUser: widget.hasUser,
@@ -683,7 +699,7 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
   }
 }
 
-class _NavTabItem extends StatelessWidget {
+class _NavTabItem extends StatefulWidget {
   final int tabIndex;
   final bool isActive;
   final bool visualEffects;
@@ -691,6 +707,8 @@ class _NavTabItem extends StatelessWidget {
   final Color unselectedColor;
   final Color accentColor;
   final Color bgPrimary;
+  final Color selectedPillColor;
+  final bool skipDrawSelector;
   final bool hasUnseenSettings;
   final String? deletionBadge;
   final bool hasUser;
@@ -706,6 +724,8 @@ class _NavTabItem extends StatelessWidget {
     required this.unselectedColor,
     required this.accentColor,
     required this.bgPrimary,
+    required this.selectedPillColor,
+    required this.skipDrawSelector,
     required this.hasUnseenSettings,
     required this.deletionBadge,
     required this.hasUser,
@@ -715,19 +735,62 @@ class _NavTabItem extends StatelessWidget {
   });
 
   @override
+  State<_NavTabItem> createState() => _NavTabItemState();
+}
+
+class _NavTabItemState extends State<_NavTabItem>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      value: widget.isActive ? 1.0 : 0.0,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _NavTabItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive != oldWidget.isActive) {
+      if (!widget.visualEffects) {
+        _ctrl.value = widget.isActive ? 1.0 : 0.0;
+      } else {
+        _ctrl.animateTo(
+          widget.isActive ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween<double>(end: isActive ? 1.0 : 0.0),
-        duration: visualEffects ? const Duration(milliseconds: 140) : Duration.zero,
-        curve: Curves.easeOutCubic,
-        builder: (context, progress, _) {
-          final color = Color.lerp(unselectedColor, accentColor, progress)!;
+      onTap: widget.onTap,
+      child: AnimatedBuilder(
+        animation: _ctrl,
+        builder: (context, _) {
+          final progress = _ctrl.value;
+          final color = Color.lerp(
+            widget.unselectedColor,
+            widget.accentColor,
+            progress,
+          )!;
 
           Widget icon;
-          switch (tabIndex) {
+          switch (widget.tabIndex) {
             case 0:
               icon = TgMainTabsChatsIcon(
                 size: 24,
@@ -751,21 +814,22 @@ class _NavTabItem extends StatelessWidget {
                     color: color,
                     fillProgress: progress,
                   ),
-                  if (deletionBadge != null)
+                  if (widget.deletionBadge != null)
                     Positioned(
                       top: -3,
                       right: -7,
                       child: Container(
-                        constraints: const BoxConstraints(minWidth: 16, minHeight: 12),
+                        constraints:
+                            const BoxConstraints(minWidth: 16, minHeight: 12),
                         padding: const EdgeInsets.symmetric(horizontal: 3),
                         decoration: BoxDecoration(
                           color: const Color(0xFFE11919),
                           borderRadius: BorderRadius.circular(5),
-                          border: Border.all(color: bgPrimary, width: 1.5),
+                          border: Border.all(color: widget.bgPrimary, width: 1.5),
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          deletionBadge!,
+                          widget.deletionBadge!,
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 8,
@@ -775,7 +839,7 @@ class _NavTabItem extends StatelessWidget {
                         ),
                       ),
                     )
-                  else if (hasUnseenSettings)
+                  else if (widget.hasUnseenSettings)
                     Positioned(
                       top: -1,
                       right: -2,
@@ -783,7 +847,7 @@ class _NavTabItem extends StatelessWidget {
                         width: 8,
                         height: 8,
                         decoration: BoxDecoration(
-                          color: accentColor,
+                          color: widget.accentColor,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -792,10 +856,10 @@ class _NavTabItem extends StatelessWidget {
               );
               break;
             default:
-              icon = hasUser
+              icon = widget.hasUser
                   ? EncryptedAvatar(
-                      avatar: userAvatar,
-                      name: userName,
+                      avatar: widget.userAvatar,
+                      name: widget.userName,
                       size: 23,
                       isChessChampion: false,
                     )
@@ -806,9 +870,26 @@ class _NavTabItem extends StatelessWidget {
                     );
           }
 
+          final selectorAlpha = Curves.decelerate.transform(progress);
+          final selectorScale = lerpDouble(0.6, 1.0, progress)!;
+
           return Stack(
             alignment: Alignment.center,
             children: [
+              if (!widget.skipDrawSelector && progress > 0.001)
+                Positioned.fill(
+                  child: Transform.scale(
+                    scale: selectorScale,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: widget.selectedPillColor.withValues(
+                          alpha: widget.selectedPillColor.a * selectorAlpha,
+                        ),
+                        borderRadius: BorderRadius.circular(27),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 top: 6,
                 child: SizedBox(
@@ -822,14 +903,15 @@ class _NavTabItem extends StatelessWidget {
                 left: 2,
                 right: 2,
                 child: Text(
-                  label,
+                  widget.label,
                   textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: color,
                     fontSize: 10.5,
-                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                    fontWeight:
+                        widget.isActive ? FontWeight.w600 : FontWeight.w500,
                     height: 1.15,
                   ),
                 ),

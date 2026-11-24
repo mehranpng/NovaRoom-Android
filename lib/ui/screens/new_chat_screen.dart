@@ -1,15 +1,19 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/models.dart';
+import '../../services/api_service.dart';
+import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/encrypted_avatar.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
+import '../widgets/shimmer_skeleton.dart';
+import '../widgets/telegram_icons.dart';
 
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key});
@@ -25,8 +29,11 @@ class _NewChatScreenState extends State<NewChatScreen> {
   final _inviteCtrl = TextEditingController();
 
   Timer? _searchTimer;
+  int _searchSeq = 0;
   List<AppUser> _searchResults = [];
   bool _searchingUsers = false;
+  String? _openingUserId;
+  String _directError = '';
 
   List<Map<String, dynamic>> _ownedGroups = [];
   bool _loadingOwnedGroups = true;
@@ -35,6 +42,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
   bool _joiningGroup = false;
   String _groupError = '';
   String _joinError = '';
+
+  String? _copiedGroupId;
+  Timer? _copiedTimer;
 
   @override
   void initState() {
@@ -48,7 +58,19 @@ class _NewChatScreenState extends State<NewChatScreen> {
     _groupNameCtrl.dispose();
     _inviteCtrl.dispose();
     _searchTimer?.cancel();
+    _copiedTimer?.cancel();
     super.dispose();
+  }
+
+  String get _trimmedSearchQuery =>
+      _searchCtrl.text.trim().replaceAll(RegExp(r'^@+'), '');
+
+  TextDirection _detectTextDirection(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isNotEmpty && RegExp(r'^[\x00-\x7F]+$').hasMatch(trimmed)) {
+      return TextDirection.ltr;
+    }
+    return TextDirection.rtl;
   }
 
   Future<void> _loadOwnedGroups() async {
@@ -58,7 +80,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
       final res = await state.api.get('/profile/groups');
       if (!mounted) return;
       if (res is List) {
-        _ownedGroups = res.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        _ownedGroups = res
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
       }
     } catch (_) {
     } finally {
@@ -69,6 +94,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
   void _onSearchChanged(String raw) {
     final q = raw.trim().replaceAll(RegExp(r'^@+'), '');
     _searchTimer?.cancel();
+    final seq = ++_searchSeq;
+    if (_directError.isNotEmpty) {
+      setState(() => _directError = '');
+    }
     if (q.length < 3) {
       setState(() {
         _searchResults = [];
@@ -80,8 +109,10 @@ class _NewChatScreenState extends State<NewChatScreen> {
     _searchTimer = Timer(const Duration(milliseconds: 300), () async {
       final state = AppScope.read(context);
       try {
-        final res = await state.api.get('/users/search?query=${Uri.encodeQueryComponent(q)}');
-        if (!mounted) return;
+        final res = await state.api.get(
+          '/users/search?query=${Uri.encodeQueryComponent(q)}',
+        );
+        if (!mounted || seq != _searchSeq) return;
         final lower = q.toLowerCase();
         final list = res is List
             ? res
@@ -93,15 +124,39 @@ class _NewChatScreenState extends State<NewChatScreen> {
         setState(() => _searchResults = list);
       } catch (_) {
       } finally {
-        if (mounted) setState(() => _searchingUsers = false);
+        if (mounted && seq == _searchSeq) {
+          setState(() => _searchingUsers = false);
+        }
       }
+    });
+  }
+
+  Future<void> _handleSelectUser(AppUser user) async {
+    if (_openingUserId != null) return;
+    setState(() {
+      _openingUserId = user.chatId;
+      _directError = '';
+    });
+    final state = AppScope.read(context);
+    final nav = Navigator.of(context);
+    final cid = await state.openDirectChatWithUser(user);
+    if (!mounted) return;
+    if (cid != null && cid.isNotEmpty) {
+      nav.pop(cid);
+      return;
+    }
+    setState(() {
+      _openingUserId = null;
+      _directError = 'امکان شروع گفتگو با این کاربر وجود ندارد';
     });
   }
 
   String _extractInviteCode(String rawValue) {
     final v = rawValue.trim();
     if (v.isEmpty) return '';
-    final m1 = RegExp(r'(?:senoroom|novaroom)://group/([a-zA-Z0-9]+)').firstMatch(v);
+    final m1 = RegExp(
+      r'(?:senoroom|novaroom)://group/([a-zA-Z0-9]+)',
+    ).firstMatch(v);
     if (m1 != null) return m1.group(1)!;
     final m2 = RegExp(r'/group/([a-zA-Z0-9]+)').firstMatch(v);
     if (m2 != null) return m2.group(1)!;
@@ -116,20 +171,41 @@ class _NewChatScreenState extends State<NewChatScreen> {
       setState(() => _groupError = 'نام گروه باید حداقل ۳ کاراکتر باشد');
       return;
     }
+    if (name.length > 64) {
+      setState(() => _groupError = 'نام گروه نباید بیشتر از ۶۴ کاراکتر باشد');
+      return;
+    }
     setState(() {
       _creatingGroup = true;
       _groupError = '';
     });
     final state = AppScope.read(context);
-    final cid = await state.createGroup(name);
-    if (!mounted) return;
-    setState(() => _creatingGroup = false);
-    if (cid != null && cid.isNotEmpty) {
-      Navigator.of(context).pop(cid);
+    try {
+      final cid = await state.createGroup(name, rethrowError: true);
+      if (!mounted) return;
+      setState(() => _creatingGroup = false);
+      if (cid != null && cid.isNotEmpty) {
+        Navigator.of(context).pop(cid);
+      } else {
+        setState(() => _groupError = 'ساخت گروه با خطا مواجه شد');
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _creatingGroup = false;
+        _groupError = e.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _creatingGroup = false;
+        _groupError = 'ساخت گروه با خطا مواجه شد';
+      });
     }
   }
 
   Future<void> _handlePreviewAndJoin() async {
+    if (_joiningGroup) return;
     final code = _extractInviteCode(_inviteCtrl.text);
     if (code.isEmpty) {
       setState(() => _joinError = 'لینک یا کد دعوت گروه را وارد کنید');
@@ -141,7 +217,9 @@ class _NewChatScreenState extends State<NewChatScreen> {
     });
     final state = AppScope.read(context);
     try {
-      final raw = await state.api.get('/groups/preview/${Uri.encodeComponent(code)}');
+      final raw = await state.api.get(
+        '/groups/preview/${Uri.encodeComponent(code)}',
+      );
       if (!mounted) return;
       if (raw is! Map || raw['chatId'] == null) {
         setState(() => _joinError = 'گروهی با این لینک یافت نشد');
@@ -150,37 +228,1178 @@ class _NewChatScreenState extends State<NewChatScreen> {
       final preview = GroupPreview.fromJson(Map<String, dynamic>.from(raw));
       if (preview.alreadyMember) {
         final cid = await state.joinGroup(preview.inviteCode ?? code);
-        if (mounted && cid != null) Navigator.of(context).pop(cid);
+        if (mounted && cid != null && cid.isNotEmpty) {
+          Navigator.of(context).pop(cid);
+        }
         return;
       }
-      _showJoinPreviewSheet(preview, code);
-    } catch (e) {
-      if (mounted) setState(() => _joinError = e.toString());
+      setState(() => _joiningGroup = false);
+      final joinedCid = await _showJoinPreviewSheet(preview, code);
+      if (mounted && joinedCid != null && joinedCid.isNotEmpty) {
+        Navigator.of(context).pop(joinedCid);
+      }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(
+          () => _joinError = e.message.isNotEmpty
+              ? e.message
+              : 'گروهی با این لینک یافت نشد',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _joinError = 'گروهی با این لینک یافت نشد');
+      }
     } finally {
       if (mounted) setState(() => _joiningGroup = false);
     }
   }
 
-  void _showJoinPreviewSheet(GroupPreview preview, String fallbackCode) {
-    final state = AppScope.read(context);
+  Future<String?> _showJoinPreviewSheet(
+    GroupPreview preview,
+    String fallbackCode,
+  ) {
     final nova = AppPalette.of(context);
-    showModalBottomSheet<void>(
+    return showModalBottomSheet<String>(
       context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
       backgroundColor: nova.bgSecondary,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
+      showDragHandle: false,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => _GroupJoinBottomSheet(
+        preview: preview,
+        fallbackCode: fallbackCode,
+      ),
+    );
+  }
+
+  void _copyInviteLink(String chatId, String link) {
+    Clipboard.setData(ClipboardData(text: link));
+    _copiedTimer?.cancel();
+    setState(() => _copiedGroupId = chatId);
+    _copiedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copiedGroupId = null);
+    });
+  }
+
+  String _avatarForOwnedGroup(AppState state, String chatId) {
+    for (final c in state.chats) {
+      if (c.id == chatId) return c.otherUser.avatar;
+    }
+    return '';
+  }
+
+  InputDecoration _telegramFieldDecoration(
+    NovaColors nova, {
+    required String hint,
+    Widget? prefix,
+    Widget? suffix,
+  }) {
+    return InputDecoration(
+      hintText: hint,
+      hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14),
+      prefixIcon: prefix,
+      prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+      suffixIcon: suffix,
+      suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+      filled: true,
+      fillColor: nova.inputBg,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: nova.borderSecondary, width: 0.7),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: nova.borderPrimary, width: 0.7),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: nova.accent, width: 1.4),
+      ),
+      disabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(
+          color: nova.borderPrimary.withValues(alpha: 0.5),
+          width: 0.7,
+        ),
+      ),
+    );
+  }
+
+  Widget _clearSuffix(
+    TextEditingController ctrl,
+    VoidCallback onCleared,
+    NovaColors nova,
+    bool animate,
+  ) {
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: animate ? MotionCurves.fast : Duration.zero,
+          child: ctrl.text.isEmpty
+              ? const SizedBox.shrink(key: ValueKey('empty'))
+              : NovaTapButton(
+                  key: const ValueKey('clear'),
+                  onPressed: onCleared,
+                  borderRadius: BorderRadius.circular(999),
+                  padding: const EdgeInsets.all(6),
+                  child: TgCloseIcon(size: 24, color: nova.textSecondary),
+                ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final nova = AppPalette.of(context);
+    final groupLimit = state.currentUser?.adminLevel != null ? 30 : 2;
+    final animate = state.visualEffects;
+
+    return Scaffold(
+      backgroundColor: nova.bgPrimary,
+      body: ScreenTransitionWrapper(
+        child: NovaSimpleHeaderScaffold(
+          title: 'گفتگوی جدید',
+          bodyBuilder: (context, topPadding) => ListView(
+            physics: const ClampingScrollPhysics(),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              topPadding + 4,
+              16,
+              28 + MediaQuery.paddingOf(context).bottom,
+            ),
+            children: [
+              _buildModeSwitcher(nova, animate),
+              const SizedBox(height: 12),
+              AnimatedSwitcher(
+                duration: animate
+                    ? const Duration(milliseconds: 220)
+                    : Duration.zero,
+                switchInCurve: MotionCurves.standard,
+                switchOutCurve: MotionCurves.standard,
+                layoutBuilder: (currentChild, previousChildren) => Stack(
+                  alignment: Alignment.topCenter,
+                  children: [
+                    ...previousChildren,
+                    ?currentChild,
+                  ],
+                ),
+                child: _mode == 'chat'
+                    ? _buildDirectSearch(context, state, nova, animate)
+                    : _buildGroupTab(
+                        context,
+                        state,
+                        nova,
+                        groupLimit,
+                        animate,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModeSwitcher(NovaColors nova, bool animate) {
+    final isChat = _mode == 'chat';
+    final duration = animate ? MotionCurves.standardDuration : Duration.zero;
+
+    return Container(
+      height: 46,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: nova.bgSecondary,
+        borderRadius: BorderRadius.circular(9999),
+        border: Border.all(color: nova.borderPrimary, width: 0.7),
+      ),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: duration,
+            curve: MotionCurves.standard,
+            alignment: isChat
+                ? AlignmentDirectional.centerStart
+                : AlignmentDirectional.centerEnd,
+            child: FractionallySizedBox(
+              widthFactor: 0.5,
+              heightFactor: 1.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: nova.accent,
+                  borderRadius: BorderRadius.circular(9999),
+                  boxShadow: [
+                    BoxShadow(
+                      color: nova.accent.withValues(
+                        alpha: nova.isDark ? 0.34 : 0.24,
+                      ),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: NovaTapButton(
+                  onPressed: () {
+                    if (!isChat) setState(() => _mode = 'chat');
+                  },
+                  borderRadius: BorderRadius.circular(9999),
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TgNewContactIcon(
+                          size: 18,
+                          color: isChat ? Colors.white : nova.textSecondary,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          'چت خصوصی',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: isChat
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: isChat ? Colors.white : nova.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: NovaTapButton(
+                  onPressed: () {
+                    if (isChat) setState(() => _mode = 'group');
+                  },
+                  borderRadius: BorderRadius.circular(9999),
+                  child: Center(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TgGroupsOutlineIcon(
+                          size: 19,
+                          color: !isChat ? Colors.white : nova.textSecondary,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          'گروه',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: !isChat
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: !isChat ? Colors.white : nova.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDirectSearch(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    bool animate,
+  ) {
+    final searchDir = _detectTextDirection(_searchCtrl.text);
+    final trimmed = _trimmedSearchQuery;
+
+    return Column(
+      key: const ValueKey('direct'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _searchCtrl,
+          onChanged: _onSearchChanged,
+          textInputAction: TextInputAction.search,
+          textDirection: searchDir,
+          textAlign:
+              searchDir == TextDirection.ltr ? TextAlign.left : TextAlign.right,
+          style: TextStyle(color: nova.textPrimary, fontSize: 14.5),
+          decoration: _telegramFieldDecoration(
+            nova,
+            hint: 'جستجو با نام کاربری...',
+            prefix: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: TgHeaderSearchIcon(size: 19, color: nova.textSecondary),
+              ),
+            ),
+            suffix: _clearSuffix(
+              _searchCtrl,
+              () {
+                _searchCtrl.clear();
+                _onSearchChanged('');
+              },
+              nova,
+              animate,
+            ),
+          ).copyWith(
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(9999),
+              borderSide: BorderSide(color: nova.borderSecondary, width: 0.7),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(9999),
+              borderSide: BorderSide(color: nova.borderPrimary, width: 0.7),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(9999),
+              borderSide: BorderSide(color: nova.accent, width: 1.4),
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
+        AnimatedSize(
+          duration: animate ? MotionCurves.fast : Duration.zero,
+          curve: MotionCurves.standard,
+          child: _directError.isEmpty
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppPalette.danger(context).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _directError,
+                      style: TextStyle(
+                        color: AppPalette.danger(context),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+        ),
+        if (_searchingUsers)
+          _buildSearchSkeleton(nova)
+        else if (_searchResults.isEmpty)
+          _buildSearchEmptyState(nova, trimmed)
+        else
+          _tgIsland(
+            nova,
+            children: [
+              for (int i = 0; i < _searchResults.length; i++) ...[
+                if (i > 0) _tgRowDivider(nova),
+                _buildUserRow(_searchResults[i], nova),
+              ],
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildSearchSkeleton(NovaColors nova) {
+    return _tgIsland(
+      nova,
+      children: [
+        for (int i = 0; i < 3; i++) ...[
+          if (i > 0) _tgRowDivider(nova),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+            child: Row(
+              children: [
+                ShimmerBox(
+                  width: 46,
+                  height: 46,
+                  borderRadius: BorderRadius.all(Radius.circular(999)),
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShimmerBox(width: 128, height: 14),
+                      SizedBox(height: 8),
+                      ShimmerBox(width: 86, height: 11),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildSearchEmptyState(NovaColors nova, String trimmedQuery) {
+    final waitingForInput = trimmedQuery.length < 3;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 64),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: nova.accentSoft,
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: waitingForInput
+                  ? TgChatlistMentionIcon(size: 30, color: nova.accent)
+                  : TgHeaderSearchIcon(size: 30, color: nova.accent),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            waitingForInput
+                ? 'جستجوی کاربر با نام کاربری'
+                : 'کاربری یافت نشد',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: nova.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            waitingForInput
+                ? 'حداقل ۳ کاراکتر از نام کاربری مورد نظر را وارد کنید'
+                : 'کاربری با این نام کاربری پیدا نشد. املای آن را بررسی کنید.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13,
+              height: 1.5,
+              color: nova.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildUserRow(AppUser user, NovaColors nova) {
+    final isOpening = _openingUserId == user.chatId;
+    return InkWell(
+      onTap: _openingUserId == null ? () => _handleSelectUser(user) : null,
+      splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+      highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
+      enableFeedback: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            EncryptedAvatar(
+              avatar: user.avatar,
+              name: user.name,
+              size: 46,
+              online: user.online,
+              showOnlineDot: true,
+              isChessChampion: user.isChessChampion,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          user.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: nova.textPrimary,
+                          ),
+                        ),
+                      ),
+                      if (user.verified) ...[
+                        const SizedBox(width: 4),
+                        const VerifiedBadge(size: 14),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '@${user.username}',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(fontSize: 13, color: nova.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            if (isOpening)
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: nova.accent,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupTab(
+    BuildContext context,
+    AppState state,
+    NovaColors nova,
+    int groupLimit,
+    bool animate,
+  ) {
+    final limitReached = !_loadingOwnedGroups && _ownedGroups.length >= groupLimit;
+    final groupDir = _detectTextDirection(_groupNameCtrl.text);
+    final inviteDir = _detectTextDirection(_inviteCtrl.text);
+
+    return Column(
+      key: const ValueKey('group'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _tgIsland(
+          nova,
+          padding: const EdgeInsets.all(16),
+          children: [
+            _tgCardHeader(
+              nova,
+              icon: const TgLinkIcon(size: 20, color: Colors.white),
+              topColor: const Color(0xFF4F85F6),
+              bottomColor: const Color(0xFF3568E8),
+              title: 'عضویت با لینک دعوت',
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _inviteCtrl,
+              textDirection: inviteDir,
+              textAlign:
+                  inviteDir == TextDirection.ltr ? TextAlign.left : TextAlign.right,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _handlePreviewAndJoin(),
+              onChanged: (_) {
+                setState(() {
+                  if (_joinError.isNotEmpty) _joinError = '';
+                });
+              },
+              style: TextStyle(color: nova.textPrimary, fontSize: 14),
+              decoration: _telegramFieldDecoration(
+                nova,
+                hint: 'لینک یا کد دعوت گروه...',
+                prefix: SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: Center(
+                    child: TgLinkIcon(size: 18, color: nova.textSecondary),
+                  ),
+                ),
+                suffix: _clearSuffix(
+                  _inviteCtrl,
+                  () {
+                    _inviteCtrl.clear();
+                    setState(() => _joinError = '');
+                  },
+                  nova,
+                  animate,
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: animate ? MotionCurves.fast : Duration.zero,
+              curve: MotionCurves.standard,
+              child: _joinError.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _joinError,
+                        style: TextStyle(
+                          color: AppPalette.danger(context),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 12),
+            NovaTapButton(
+              onPressed: (_joiningGroup || _inviteCtrl.text.trim().isEmpty)
+                  ? null
+                  : _handlePreviewAndJoin,
+              color: nova.accentSoft,
+              borderRadius: BorderRadius.circular(16),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              child: Center(
+                child: _joiningGroup
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: nova.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'در حال جستجو...',
+                            style: TextStyle(
+                              color: nova.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TgHeaderSearchIcon(size: 17, color: nova.accent),
+                          const SizedBox(width: 7),
+                          Text(
+                            'بررسی و عضویت',
+                            style: TextStyle(
+                              color: nova.accent,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        _tgIsland(
+          nova,
+          padding: const EdgeInsets.all(16),
+          children: [
+            _tgCardHeader(
+              nova,
+              icon: const TgGroupBadgeIcon(size: 20, color: Colors.white),
+              topColor: const Color(0xFF55CA47),
+              bottomColor: const Color(0xFF27B434),
+              title: 'ساخت گروه جدید',
+              trailing: _loadingOwnedGroups
+                  ? const ShimmerBox(
+                      width: 42,
+                      height: 22,
+                      borderRadius: BorderRadius.all(Radius.circular(999)),
+                    )
+                  : Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: limitReached
+                            ? AppPalette.danger(context).withValues(alpha: 0.12)
+                            : nova.accentSoft,
+                        borderRadius: BorderRadius.circular(9999),
+                      ),
+                      child: Text(
+                        '${toPersianDigits(_ownedGroups.length)} / ${toPersianDigits(groupLimit)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: limitReached
+                              ? AppPalette.danger(context)
+                              : nova.accent,
+                        ),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _groupNameCtrl,
+              enabled: !limitReached && !_creatingGroup,
+              textDirection: groupDir,
+              textAlign:
+                  groupDir == TextDirection.ltr ? TextAlign.left : TextAlign.right,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) {
+                if (!_creatingGroup && !limitReached) {
+                  _handleCreateGroup();
+                }
+              },
+              onChanged: (_) {
+                setState(() {
+                  if (_groupError.isNotEmpty) _groupError = '';
+                });
+              },
+              style: TextStyle(color: nova.textPrimary, fontSize: 14.5),
+              decoration: _telegramFieldDecoration(
+                nova,
+                hint: 'نام گروه...',
+                suffix: _clearSuffix(
+                  _groupNameCtrl,
+                  () {
+                    _groupNameCtrl.clear();
+                    setState(() => _groupError = '');
+                  },
+                  nova,
+                  animate,
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: animate ? MotionCurves.fast : Duration.zero,
+              curve: MotionCurves.standard,
+              child: _groupError.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _groupError,
+                        style: TextStyle(
+                          color: AppPalette.danger(context),
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 12),
+            NovaTapButton(
+              onPressed: (_creatingGroup || limitReached)
+                  ? null
+                  : _handleCreateGroup,
+              color: limitReached ? nova.bgTertiary : nova.accent,
+              borderRadius: BorderRadius.circular(16),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              child: Center(
+                child: _creatingGroup
+                    ? const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'در حال ساخت...',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TgGroupsOutlineIcon(
+                            size: 18,
+                            color:
+                                limitReached ? nova.textTertiary : Colors.white,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            limitReached
+                                ? 'سقف تعداد گروه پر شده'
+                                : 'ساخت گروه جدید',
+                            style: TextStyle(
+                              color: limitReached
+                                  ? nova.textTertiary
+                                  : Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'گروه‌های ساخته‌شده شما',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: nova.accent,
+                ),
+              ),
+              if (_loadingOwnedGroups)
+                const ShimmerBox(
+                  width: 36,
+                  height: 12,
+                  borderRadius: BorderRadius.all(Radius.circular(6)),
+                )
+              else
+                Text(
+                  '${toPersianDigits(_ownedGroups.length)} از ${toPersianDigits(groupLimit)}',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: nova.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (_loadingOwnedGroups)
+          _tgIsland(
+            nova,
+            children: [
+              for (int i = 0; i < 2; i++) ...[
+                if (i > 0) _tgRowDivider(nova),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Row(
+                    children: [
+                      ShimmerBox(
+                        width: 44,
+                        height: 44,
+                        borderRadius: BorderRadius.all(Radius.circular(999)),
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ShimmerBox(width: 120, height: 14),
+                            SizedBox(height: 7),
+                            ShimmerBox(width: 80, height: 11),
+                          ],
+                        ),
+                      ),
+                      ShimmerBox(
+                        width: 34,
+                        height: 34,
+                        borderRadius: BorderRadius.all(Radius.circular(10)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          )
+        else if (_ownedGroups.isEmpty)
+          _tgIsland(
+            nova,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+            children: [
+              Column(
+                children: [
+                  TgGroupsOutlineIcon(size: 32, color: nova.textTertiary),
+                  const SizedBox(height: 8),
+                  Text(
+                    'هنوز گروهی نساخته‌اید',
+                    style: TextStyle(
+                      color: nova.textSecondary,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          )
+        else
+          _tgIsland(
+            nova,
+            children: [
+              for (int i = 0; i < _ownedGroups.length; i++) ...[
+                if (i > 0) _tgRowDivider(nova),
+                _buildOwnedGroupRow(state, nova, _ownedGroups[i], animate),
+              ],
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildOwnedGroupRow(
+    AppState state,
+    NovaColors nova,
+    Map<String, dynamic> g,
+    bool animate,
+  ) {
+    final gName = (g['name'] ?? 'گروه').toString();
+    final gId = (g['chatId'] ?? '').toString();
+    final code = (g['inviteCode'] ?? '').toString();
+    final link = (g['inviteLink'] ?? '').toString();
+    final isCopied = _copiedGroupId == gId;
+    final avatar = _avatarForOwnedGroup(state, gId);
+
+    return InkWell(
+      onTap: () async {
+        final nav = Navigator.of(context);
+        await state.openChat(gId);
+        if (mounted) nav.pop(gId);
+      },
+      splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+      highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
+      enableFeedback: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        child: Row(
+          children: [
+            EncryptedAvatar(
+              avatar: avatar,
+              name: gName,
+              size: 44,
+              isGroup: true,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    gName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: nova.textPrimary,
+                    ),
+                  ),
+                  if (code.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      code,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: nova.textSecondary),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (link.isNotEmpty)
+              NovaTapButton(
+                onPressed: () => _copyInviteLink(gId, link),
+                padding: const EdgeInsets.all(8),
+                color: isCopied
+                    ? AppPalette.success(context).withValues(alpha: 0.14)
+                    : nova.accentSoft,
+                borderRadius: BorderRadius.circular(12),
+                child: AnimatedSwitcher(
+                  duration: animate ? MotionCurves.fast : Duration.zero,
+                  child: isCopied
+                      ? TgCheckIcon(
+                          key: const ValueKey('copied'),
+                          size: 18,
+                          color: AppPalette.success(context),
+                        )
+                      : TgCopyIcon(
+                          key: const ValueKey('copy'),
+                          size: 18,
+                          color: nova.accent,
+                        ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _tgIsland(
+    NovaColors nova, {
+    required List<Widget> children,
+    EdgeInsetsGeometry? padding,
+  }) {
+    return Material(
+      color: nova.bgSecondary,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: nova.borderPrimary, width: 0.7),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: padding != null
+          ? Padding(
+              padding: padding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: children,
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+    );
+  }
+
+  Widget _tgRowDivider(NovaColors nova) {
+    return Divider(
+      height: 0.7,
+      thickness: 0.7,
+      indent: 72,
+      color: nova.borderPrimary,
+    );
+  }
+
+  Widget _tgCardHeader(
+    NovaColors nova, {
+    required Widget icon,
+    required Color topColor,
+    required Color bottomColor,
+    required String title,
+    Widget? trailing,
+  }) {
+    return Row(
+      children: [
+        Container(
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [topColor, bottomColor],
+            ),
+          ),
+          child: Center(child: icon),
+        ),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Text(
+            title,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: nova.textPrimary,
+            ),
+          ),
+        ),
+        ?trailing,
+      ],
+    );
+  }
+}
+
+class _GroupJoinBottomSheet extends StatefulWidget {
+  final GroupPreview preview;
+  final String fallbackCode;
+
+  const _GroupJoinBottomSheet({
+    required this.preview,
+    required this.fallbackCode,
+  });
+
+  @override
+  State<_GroupJoinBottomSheet> createState() => _GroupJoinBottomSheetState();
+}
+
+class _GroupJoinBottomSheetState extends State<_GroupJoinBottomSheet> {
+  bool _joining = false;
+  String _error = '';
+
+  Future<void> _confirmJoin() async {
+    if (_joining) return;
+    setState(() {
+      _joining = true;
+      _error = '';
+    });
+    final state = AppScope.read(context);
+    try {
+      final cid = await state.joinGroup(
+        widget.preview.inviteCode ?? widget.fallbackCode,
+      );
+      if (!mounted) return;
+      if (cid != null && cid.isNotEmpty) {
+        Navigator.of(context).pop(cid);
+        return;
+      }
+      setState(() {
+        _joining = false;
+        _error = 'خطا در عضویت در گروه';
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _joining = false;
+        _error = e.message.isNotEmpty ? e.message : 'خطا در عضویت در گروه';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _joining = false;
+        _error = 'خطا در عضویت در گروه';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final nova = AppPalette.of(context);
+    final preview = widget.preview;
+    final animate = state.visualEffects;
+    final membersLabel = preview.onlineMembers > 0
+        ? '${toPersianDigits(preview.onlineMembers)} آنلاین • ${toPersianDigits(preview.totalMembers)} عضو'
+        : '${toPersianDigits(preview.totalMembers)} عضو';
+
+    return PopScope(
+      canPop: !_joining,
+      child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 4, 22, 24),
+          padding: const EdgeInsets.fromLTRB(22, 10, 22, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: nova.textTertiary.withValues(alpha: 0.4),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 18),
               EncryptedAvatar(
                 avatar: preview.avatar,
                 name: preview.name,
-                size: 78,
+                size: 80,
                 isGroup: true,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -190,7 +1409,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: 18.5,
                         fontWeight: FontWeight.w700,
                         color: nova.textPrimary,
                       ),
@@ -203,450 +1422,158 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                '${toPersianDigits(preview.onlineMembers)} آنلاین • ${toPersianDigits(preview.totalMembers)} عضو',
-                style: TextStyle(fontSize: 13.5, color: nova.textSecondary),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TgGroupBadgeIcon(size: 16, color: nova.textSecondary),
+                  const SizedBox(width: 6),
+                  Text(
+                    membersLabel,
+                    style: TextStyle(fontSize: 13.5, color: nova.textSecondary),
+                  ),
+                ],
               ),
-              const SizedBox(height: 20),
+              AnimatedSize(
+                duration: animate ? MotionCurves.fast : Duration.zero,
+                curve: MotionCurves.standard,
+                child: _error.isEmpty
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 14),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppPalette.danger(context)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            _error,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: AppPalette.danger(context),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+              ),
+              const SizedBox(height: 22),
               if (preview.isBanned)
-                Text(
-                  'امکان عضویت شما در این گروه وجود ندارد',
-                  style: TextStyle(color: AppPalette.danger(ctx), fontSize: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppPalette.danger(context).withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    'امکان عضویت شما در این گروه وجود ندارد',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: AppPalette.danger(context),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 )
               else if (preview.membershipClosed)
-                Text(
-                  'عضویت جدید در این گروه بسته شده است',
-                  style: TextStyle(color: nova.textSecondary, fontSize: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: nova.bgTertiary,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    'عضویت جدید در این گروه بسته شده است',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: nova.textSecondary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 )
               else
                 Row(
                   children: [
                     Expanded(
                       child: NovaTapButton(
-                        onPressed: () => Navigator.of(ctx).pop(),
+                        onPressed:
+                            _joining ? null : () => Navigator.of(context).pop(),
                         color: nova.bgTertiary,
-                        borderRadius: BorderRadius.circular(9999),
+                        borderRadius: BorderRadius.circular(16),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         child: Center(
                           child: Text(
                             'انصراف',
-                            style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w600),
+                            style: TextStyle(
+                              color: nova.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
+                      flex: 2,
                       child: NovaTapButton(
-                        onPressed: () async {
-                          Navigator.of(ctx).pop();
-                          final cid = await state.joinGroup(preview.inviteCode ?? fallbackCode);
-                          if (mounted && cid != null) {
-                            Navigator.of(context).pop(cid);
-                          }
-                        },
+                        onPressed: _joining ? null : _confirmJoin,
                         color: nova.accent,
-                        borderRadius: BorderRadius.circular(9999),
+                        borderRadius: BorderRadius.circular(16),
                         padding: const EdgeInsets.symmetric(vertical: 13),
-                        child: const Center(
-                          child: Text(
-                            'عضویت در گروه',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  InputDecoration _pillInput(NovaColors nova, String hint, {Widget? prefix}) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: TextStyle(color: nova.textTertiary, fontSize: 14),
-      prefixIcon: prefix,
-      filled: true,
-      fillColor: nova.inputBg,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(9999),
-        borderSide: BorderSide(color: nova.borderSecondary, width: 0.7),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(9999),
-        borderSide: BorderSide(color: nova.borderPrimary, width: 0.7),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(9999),
-        borderSide: BorderSide(color: nova.accent, width: 1.4),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final nova = AppPalette.of(context);
-    final groupLimit = state.currentUser?.adminLevel != null ? 30 : 2;
-
-    return Scaffold(
-      backgroundColor: nova.bgPrimary,
-      body: ScreenTransitionWrapper(
-        child: NovaSimpleHeaderScaffold(
-          title: _mode == 'chat' ? 'گفتگوی جدید' : 'ساخت یا عضویت در گروه',
-          bodyBuilder: (context, topPadding) => Column(
-            children: [
-              SizedBox(height: topPadding + 4),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: nova.bgTertiary,
-                    borderRadius: BorderRadius.circular(9999),
-                  ),
-                  child: Row(
-                    children: [
-                      _modeTab(nova, 'chat', 'چت خصوصی'),
-                      _modeTab(nova, 'group', 'گروه'),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: MotionCurves.standard,
-                  child: _mode == 'chat'
-                      ? _buildDirectSearch(context, state, nova)
-                      : _buildGroupTab(context, state, nova, groupLimit),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _modeTab(NovaColors nova, String id, String label) {
-    final active = _mode == id;
-    return Expanded(
-      child: NovaTapButton(
-        onPressed: () => setState(() => _mode = id),
-        borderRadius: BorderRadius.circular(9999),
-        child: AnimatedContainer(
-          duration: MotionCurves.fast,
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: active ? nova.bgSecondary : Colors.transparent,
-            borderRadius: BorderRadius.circular(9999),
-            boxShadow: active
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: nova.isDark ? 0.3 : 0.08),
-                      blurRadius: 8,
-                    ),
-                  ]
-                : null,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active ? nova.accent : nova.textSecondary,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDirectSearch(BuildContext context, dynamic state, NovaColors nova) {
-    return Column(
-      key: const ValueKey('direct'),
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          child: TextField(
-            controller: _searchCtrl,
-            onChanged: _onSearchChanged,
-            textDirection: TextDirection.ltr,
-            decoration: _pillInput(
-              nova,
-              'جستجو با نام کاربری...',
-              prefix: Icon(Icons.search_rounded, color: nova.textSecondary, size: 20),
-            ),
-          ),
-        ),
-        Expanded(
-          child: _searchingUsers
-              ? Center(child: CircularProgressIndicator(color: nova.accent))
-              : _searchResults.isEmpty
-                  ? Center(
-                      child: Text(
-                        _searchCtrl.text.trim().length < 3
-                            ? 'حداقل ۳ کاراکتر از نام کاربری را وارد کنید'
-                            : 'کاربری یافت نشد',
-                        style: TextStyle(color: nova.textSecondary, fontSize: 14),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                      itemCount: _searchResults.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 8),
-                      itemBuilder: (ctx, i) {
-                        final user = _searchResults[i];
-                        return NovaTapButton(
-                          onPressed: () async {
-                            final nav = Navigator.of(context);
-                            final cid = await state.openDirectChatWithUser(user);
-                            if (mounted && cid != null) {
-                              nav.pop(cid);
-                            }
-                          },
-                          padding: const EdgeInsets.all(12),
-                          color: nova.bgSecondary,
-                          borderRadius: BorderRadius.circular(18),
-                          child: Row(
-                            children: [
-                              EncryptedAvatar(
-                                avatar: user.avatar,
-                                name: user.name,
-                                size: 46,
-                                online: user.online,
-                                showOnlineDot: true,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Center(
+                          child: _joining
+                              ? const Row(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Row(
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            user.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w600,
-                                              color: nova.textPrimary,
-                                            ),
-                                          ),
-                                        ),
-                                        if (user.verified) ...[
-                                          const SizedBox(width: 4),
-                                          const VerifiedBadge(size: 14),
-                                        ],
-                                      ],
+                                    SizedBox(
+                                      width: 17,
+                                      height: 17,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
                                     ),
-                                    const SizedBox(height: 2),
+                                    SizedBox(width: 8),
                                     Text(
-                                      '@${user.username}',
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(fontSize: 13, color: nova.textSecondary),
+                                      'در حال عضویت...',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ],
+                                )
+                              : const Text(
+                                  'عضویت در گروه',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                              ),
-                              Icon(Icons.chevron_left_rounded, size: 20, color: nova.textTertiary),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGroupTab(BuildContext context, dynamic state, NovaColors nova, int groupLimit) {
-    final limitReached = _ownedGroups.length >= groupLimit;
-
-    return ListView(
-      key: const ValueKey('group'),
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 28),
-      children: [
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: nova.bgSecondary,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: nova.borderPrimary, width: 0.7),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'ساخت گروه جدید',
-                    style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: nova.textPrimary),
-                  ),
-                  Text(
-                    '${toPersianDigits(_ownedGroups.length)} / ${toPersianDigits(groupLimit)}',
-                    style: TextStyle(fontSize: 12.5, color: nova.textSecondary),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _groupNameCtrl,
-                enabled: !limitReached,
-                decoration: _pillInput(nova, 'نام گروه (حداقل ۳ کاراکتر)'),
-              ),
-              if (_groupError.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(_groupError, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
-              ],
-              const SizedBox(height: 12),
-              NovaTapButton(
-                onPressed: (_creatingGroup || limitReached) ? null : _handleCreateGroup,
-                color: nova.accent,
-                borderRadius: BorderRadius.circular(9999),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                child: Center(
-                  child: _creatingGroup
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                        )
-                      : Text(
-                          limitReached ? 'سقف تعداد گروه پر شده' : 'ساخت گروه',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: nova.bgSecondary,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: nova.borderPrimary, width: 0.7),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'عضویت با لینک دعوت',
-                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: nova.textPrimary),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _inviteCtrl,
-                textDirection: TextDirection.ltr,
-                decoration: _pillInput(nova, 'novaroom://group/... یا کد دعوت'),
-              ),
-              if (_joinError.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(_joinError, style: TextStyle(color: AppPalette.danger(context), fontSize: 12.5)),
-              ],
-              const SizedBox(height: 12),
-              NovaTapButton(
-                onPressed: _joiningGroup ? null : _handlePreviewAndJoin,
-                color: nova.accentSoft,
-                borderRadius: BorderRadius.circular(9999),
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                child: Center(
-                  child: _joiningGroup
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: nova.accent),
-                        )
-                      : Text(
-                          'بررسی و عضویت',
-                          style: TextStyle(color: nova.accent, fontWeight: FontWeight.w700),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            'گروه‌های ساخته شده توسط شما',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: nova.textSecondary),
-          ),
-        ),
-        const SizedBox(height: 10),
-        if (_loadingOwnedGroups)
-          Padding(
-            padding: const EdgeInsets.all(18),
-            child: Center(child: CircularProgressIndicator(color: nova.accent)),
-          )
-        else if (_ownedGroups.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(18),
-            child: Text(
-              'هنوز گروهی نساخته‌اید',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: nova.textTertiary, fontSize: 13.5),
-            ),
-          )
-        else
-          ..._ownedGroups.map((g) {
-            final gName = (g['name'] ?? 'گروه').toString();
-            final gId = (g['chatId'] ?? '').toString();
-            final link = (g['inviteLink'] ?? '').toString();
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: NovaTapButton(
-                onPressed: () async {
-                  final nav = Navigator.of(context);
-                  await state.openChat(gId);
-                  if (mounted) nav.pop(gId);
-                },
-                padding: const EdgeInsets.all(12),
-                color: nova.bgSecondary,
-                borderRadius: BorderRadius.circular(18),
-                child: Row(
-                  children: [
-                    EncryptedAvatar(name: gName, size: 44, isGroup: true),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        gName,
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: nova.textPrimary,
                         ),
                       ),
                     ),
-                    if (link.isNotEmpty)
-                      NovaTapButton(
-                        onPressed: () {
-                          Clipboard.setData(ClipboardData(text: link));
-                        },
-                        padding: const EdgeInsets.all(8),
-                        color: nova.accentSoft,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Icon(Icons.copy_rounded, size: 17, color: nova.accent),
-                      ),
                   ],
                 ),
-              ),
-            );
-          }),
-      ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
