@@ -854,6 +854,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       isChessChampion: isChamp,
       subtitle: statusText,
       subtitleIsAccent: isOnlineAccent,
+      initialExpanded: true,
       onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
       trailingActions: [
         if (_user.avatar.trim().isNotEmpty || (!isMe && _user.chatId != 'saved'))
@@ -946,6 +947,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       isGroup: true,
       subtitle: subtitleText,
       subtitleIsAccent: true,
+      initialExpanded: true,
       onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
       trailingActions: [
         if (canManage)

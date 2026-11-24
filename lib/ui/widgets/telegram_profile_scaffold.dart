@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,18 +15,67 @@ import 'telegram_icons.dart';
 
 class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
   final double expandedDelta;
+  final bool Function() canExpand;
+  final bool Function() isExpanded;
+  final bool Function() expandedAtRest;
+
+  static final SpringDescription _snapSpring =
+      SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 340.0,
+    ratio: 1.0,
+  );
 
   const TelegramProfileSnapScrollPhysics({
     required this.expandedDelta,
+    required this.canExpand,
+    required this.isExpanded,
+    required this.expandedAtRest,
     super.parent,
   });
+
+  static ScrollPhysics? _stripBouncing(ScrollPhysics? ancestor) {
+    if (ancestor == null) return null;
+    if (ancestor is BouncingScrollPhysics) {
+      return _stripBouncing(ancestor.parent);
+    }
+    return ancestor;
+  }
 
   @override
   TelegramProfileSnapScrollPhysics applyTo(ScrollPhysics? ancestor) {
     return TelegramProfileSnapScrollPhysics(
       expandedDelta: expandedDelta,
-      parent: buildParent(ancestor),
+      canExpand: canExpand,
+      isExpanded: isExpanded,
+      expandedAtRest: expandedAtRest,
+      parent: buildParent(_stripBouncing(ancestor)),
     );
+  }
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) => true;
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    final minExtent = (canExpand() && expandedDelta > 0)
+        ? 0.0
+        : math.min(expandedDelta, position.maxScrollExtent);
+    if (value < position.pixels && position.pixels <= minExtent) {
+      return value - position.pixels;
+    }
+    if (value < minExtent && minExtent < position.pixels) {
+      return value - minExtent;
+    }
+    if (position.maxScrollExtent <= value &&
+        position.maxScrollExtent < position.pixels) {
+      return value - position.pixels;
+    }
+    if (position.pixels < position.maxScrollExtent &&
+        position.maxScrollExtent < value) {
+      return value - position.maxScrollExtent;
+    }
+    return 0.0;
   }
 
   @override
@@ -34,37 +84,63 @@ class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
     double velocity,
   ) {
     final pixels = position.pixels;
-    if (expandedDelta > 0 && pixels > 0.0 && pixels < expandedDelta) {
+    final tol = toleranceFor(position);
+    final expandable = canExpand() && expandedDelta > 0;
+
+    if (expandable && pixels > 0.0 && pixels < expandedDelta) {
       final double target;
-      if (velocity < -240.0) {
+      if (velocity < -200.0) {
         target = 0.0;
-      } else if (velocity > 240.0) {
+      } else if (velocity > 160.0) {
         target = expandedDelta;
-      } else if (pixels < expandedDelta * 0.5) {
+      } else if (expandedAtRest()) {
+        target = pixels >= expandedDelta * 0.18 ? expandedDelta : 0.0;
+      } else if (isExpanded()) {
         target = 0.0;
       } else {
         target = expandedDelta;
       }
+      if ((target - pixels).abs() < tol.distance &&
+          velocity.abs() < tol.velocity) {
+        return null;
+      }
       return ScrollSpringSimulation(
-        spring,
+        _snapSpring,
         pixels,
         target,
         velocity,
-        tolerance: toleranceFor(position),
+        tolerance: tol,
       );
     }
 
     final sim = super.createBallisticSimulation(position, velocity);
     if (sim != null && expandedDelta > 0 && pixels >= expandedDelta) {
-      final projectedEnd = sim.x(0.35);
-      if (projectedEnd > 0.0 && projectedEnd < expandedDelta) {
-        final target = velocity < -750.0 ? 0.0 : expandedDelta;
+      final end = sim.x(double.infinity);
+      if (!expandable && end < expandedDelta) {
         return ScrollSpringSimulation(
-          spring,
+          _snapSpring,
           pixels,
-          target,
-          velocity,
-          tolerance: toleranceFor(position),
+          expandedDelta,
+          velocity.clamp(-1200.0, 1200.0),
+          tolerance: tol,
+        );
+      }
+      if (expandable && end < expandedDelta) {
+        if (end <= 0.0 && velocity < -2200.0) {
+          return ScrollSpringSimulation(
+            _snapSpring,
+            pixels,
+            0.0,
+            velocity,
+            tolerance: tol,
+          );
+        }
+        return ScrollSpringSimulation(
+          _snapSpring,
+          pixels,
+          expandedDelta,
+          velocity.clamp(-1200.0, 1200.0),
+          tolerance: tol,
         );
       }
     }
@@ -211,10 +287,9 @@ class _TelegramActionTileState extends State<_TelegramActionTile>
 
     final radius = BorderRadius.circular(16);
     final backdropKey = BackdropGroup.of(context)?.backdropKey;
-    final filled = expandProgress > 0.45;
 
     final iconWidget = item.iconBuilder != null
-        ? item.iconBuilder!(fg, filled)
+        ? item.iconBuilder!(fg, true)
         : Icon(item.icon ?? Icons.circle_outlined, size: 22, color: fg);
 
     final tileMaterial = Material(
@@ -327,6 +402,7 @@ class TelegramProfileScaffold extends StatefulWidget {
   final List<Widget> children;
   final double extraTopOffset;
   final double bottomPadding;
+  final bool initialExpanded;
 
   const TelegramProfileScaffold({
     super.key,
@@ -350,6 +426,7 @@ class TelegramProfileScaffold extends StatefulWidget {
     required this.children,
     this.extraTopOffset = 0.0,
     this.bottomPadding = 32.0,
+    this.initialExpanded = false,
   });
 
   @override
@@ -365,6 +442,11 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   double _lastExpandedDelta = -1.0;
 
   bool _isExpanded = false;
+  bool _expandedAtRest = false;
+  bool _expandArmed = true;
+  bool _openingByTap = false;
+  bool _appliedInitialExpand = false;
+  int _lastHapticMs = 0;
 
   Uint8List? _avatarBytes;
   String? _loadedAvatarKey;
@@ -424,9 +506,19 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   void _ensureScrollController(double expandedDelta) {
     if (_scrollController == null) {
       _lastExpandedDelta = expandedDelta;
-      _scrollController = ScrollController(initialScrollOffset: expandedDelta);
+      final startExpanded =
+          widget.initialExpanded && _canExpand && expandedDelta > 0;
+      if (startExpanded) {
+        _appliedInitialExpand = true;
+        _isExpanded = true;
+        _expandedAtRest = true;
+        _expandArmed = false;
+        _expandCtrl.value = 1.0;
+      }
+      final initialOffset = startExpanded ? 0.0 : expandedDelta;
+      _scrollController = ScrollController(initialScrollOffset: initialOffset);
       _scrollController!.addListener(_onScroll);
-      _scrollOffset.value = expandedDelta;
+      _scrollOffset.value = initialOffset;
     } else if ((_lastExpandedDelta - expandedDelta).abs() > 1.0) {
       final wasDefault = (_scrollOffset.value - _lastExpandedDelta).abs() < 2.0;
       _lastExpandedDelta = expandedDelta;
@@ -446,12 +538,34 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     if (ctrl == null || !ctrl.hasClients) return;
     final offset = ctrl.offset;
     _scrollOffset.value = offset;
-    if (_canExpand && _lastExpandedDelta > 0) {
-      final pullRatio = ((_lastExpandedDelta - offset) / _lastExpandedDelta).clamp(0.0, 1.0);
-      if (!_isExpanded && pullRatio >= 0.33) {
-        _setExpanded(true, haptic: true);
-      } else if (_isExpanded && pullRatio < 0.67) {
+    if (!_canExpand || _lastExpandedDelta <= 0) {
+      if (_isExpanded) {
+        _setExpanded(false, haptic: false);
+      }
+      return;
+    }
+    final pullRatio =
+        ((_lastExpandedDelta - offset) / _lastExpandedDelta).clamp(0.0, 1.0);
+    if (pullRatio <= 0.25) {
+      _expandArmed = true;
+    }
+    if (_isExpanded) {
+      if (pullRatio >= 0.92) {
+        _expandedAtRest = true;
+        _openingByTap = false;
+      }
+      if (_openingByTap) return;
+      final collapseThreshold = _expandedAtRest ? 0.72 : 0.22;
+      if (pullRatio <= collapseThreshold) {
+        _expandedAtRest = false;
+        _expandArmed = pullRatio <= 0.25;
         _setExpanded(false, haptic: true);
+      }
+    } else {
+      if ((_expandArmed && pullRatio >= 0.36) || pullRatio >= 0.88) {
+        _expandArmed = false;
+        _expandedAtRest = pullRatio >= 0.92;
+        _setExpanded(true, haptic: true);
       }
     }
   }
@@ -484,6 +598,21 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     final data = await state.files.fetchAndDecryptAvatar(val);
     if (!mounted || _loadedAvatarKey != val) return;
     setState(() => _avatarBytes = data);
+    if (data != null &&
+        widget.initialExpanded &&
+        !_appliedInitialExpand &&
+        _lastExpandedDelta > 0 &&
+        (_scrollOffset.value - _lastExpandedDelta).abs() < 4.0) {
+      _appliedInitialExpand = true;
+      _isExpanded = true;
+      _expandedAtRest = true;
+      _expandArmed = false;
+      _expandCtrl.value = 1.0;
+      if (_scrollController != null && _scrollController!.hasClients) {
+        _scrollController!.jumpTo(0.0);
+        _scrollOffset.value = 0.0;
+      }
+    }
     if (data == null && _isExpanded) {
       _setExpanded(false, haptic: false);
     }
@@ -493,11 +622,19 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     if (expand && !_canExpand) return;
     if (_isExpanded == expand) return;
     _isExpanded = expand;
+    if (!expand) {
+      _expandedAtRest = false;
+      _openingByTap = false;
+    }
     if (haptic) {
-      if (expand) {
-        HapticFeedback.mediumImpact();
-      } else {
-        HapticFeedback.selectionClick();
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - _lastHapticMs >= 180) {
+        _lastHapticMs = now;
+        if (expand) {
+          HapticFeedback.mediumImpact();
+        } else {
+          HapticFeedback.selectionClick();
+        }
       }
     }
     final visualEffects = AppScope.read(context).visualEffects;
@@ -519,17 +656,27 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   void _handleAvatarTap(double expandedDelta) {
     if (!_isExpanded) {
       if (_canExpand && expandedDelta > 0) {
+        _openingByTap = true;
+        _expandArmed = false;
         _setExpanded(true, haptic: true);
         final ctrl = _scrollController;
         if (ctrl != null && ctrl.hasClients) {
           final state = AppScope.read(context);
-          ctrl.animateTo(
-            0.0,
-            duration: state.visualEffects
-                ? const Duration(milliseconds: 250)
-                : Duration.zero,
-            curve: Curves.easeInOutCubic,
-          );
+          ctrl
+              .animateTo(
+                0.0,
+                duration: state.visualEffects
+                    ? const Duration(milliseconds: 250)
+                    : Duration.zero,
+                curve: Curves.easeInOutCubic,
+              )
+              .whenComplete(() {
+            if (mounted) {
+              _openingByTap = false;
+            }
+          });
+        } else {
+          _openingByTap = false;
         }
       } else if (widget.onEmptyAvatarTap != null) {
         widget.onEmptyAvatarTap!();
@@ -563,8 +710,8 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     final nova = AppPalette.of(context);
     final size = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
-    final screenWidth = size.width;
     final topPad = pad.top + widget.extraTopOffset;
+    final bottomPad = widget.bottomPadding + pad.bottom;
 
     final hasActions = widget.actionItems.isNotEmpty;
     final hasSecondary =
@@ -581,38 +728,62 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     final defaultHeaderHeight = hasActions
         ? (defaultActionsTopBase + 58.0 + 12.0)
         : (defaultTextTopBase + textBlockHeight + 14.0);
-    final rawExpandedPhotoHeight = math.max(
-      defaultHeaderHeight + 110.0,
-      (screenWidth + (hasActions ? 26.0 : 0.0)).clamp(360.0, 480.0),
-    );
-    final expandedPhotoHeight =
-        _hasAvatar ? rawExpandedPhotoHeight : defaultHeaderHeight;
-    final expandedDelta =
-        math.max(0.0, expandedPhotoHeight - defaultHeaderHeight);
-
-    _ensureScrollController(expandedDelta);
 
     final grad = _gradients[widget.name.hashCode.abs() % _gradients.length];
     final nameIsRtl = _hasPersianOrArabic(widget.name) || !isLtrText(widget.name);
     final subtitleIsRtl = _hasPersianOrArabic(widget.subtitle);
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: ListView(
-            controller: _scrollController,
-            physics: expandedDelta > 0
-                ? TelegramProfileSnapScrollPhysics(expandedDelta: expandedDelta)
-                : const ClampingScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              16,
-              expandedPhotoHeight + 12.0,
-              16,
-              widget.bottomPadding + pad.bottom,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final screenWidth =
+            constraints.hasBoundedWidth ? constraints.maxWidth : size.width;
+        final viewportHeight =
+            constraints.hasBoundedHeight ? constraints.maxHeight : size.height;
+
+        final rawExpandedPhotoHeight = math.max(
+          defaultHeaderHeight + 110.0,
+          (screenWidth + (hasActions ? 26.0 : 0.0)).clamp(360.0, 480.0),
+        );
+        final expandedPhotoHeight =
+            _hasAvatar ? rawExpandedPhotoHeight : defaultHeaderHeight;
+        final expandedDelta =
+            math.max(0.0, expandedPhotoHeight - defaultHeaderHeight);
+
+        _ensureScrollController(expandedDelta);
+
+        final minBodyHeight = math.max(
+          0.0,
+          viewportHeight - defaultHeaderHeight - 12.0 - bottomPad + 1.0,
+        );
+
+        return _ProfileHeaderPassThroughStack(
+          children: [
+            Positioned.fill(
+              child: ListView(
+                controller: _scrollController,
+                physics: TelegramProfileSnapScrollPhysics(
+                  expandedDelta: expandedDelta,
+                  canExpand: () => _canExpand,
+                  isExpanded: () => _isExpanded,
+                  expandedAtRest: () => _expandedAtRest,
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  expandedPhotoHeight + 12.0,
+                  16,
+                  bottomPad,
+                ),
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: minBodyHeight),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: widget.children,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            children: widget.children,
-          ),
-        ),
         Positioned(
           top: 0,
           left: 0,
@@ -799,20 +970,6 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                 ),
               );
 
-              final defaultGlassFill = nova.blurEffect
-                  ? Color.alphaBlend(
-                      nova.bgSecondary.withValues(alpha: nova.isDark ? 0.80 : 0.84),
-                      nova.bgPrimary.withValues(alpha: 0.55),
-                    )
-                  : nova.bgSecondary;
-              final headerBarColor = expandProgress > 0.01
-                  ? Color.lerp(defaultGlassFill, const Color(0x52000000), expandProgress)
-                  : null;
-              final headerIconColor = Color.lerp(
-                nova.textPrimary,
-                Colors.white,
-                expandProgress,
-              )!;
               final badgeBackdropKey = BackdropGroup.of(context)?.backdropKey;
 
               return BackdropGroup(
@@ -1022,54 +1179,78 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                             height: topPad + 48.0,
                           ),
                         ),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(8, topPad + 5, 8, 5),
-                          child: SizedBox(
-                            height: 46,
-                            child: Directionality(
-                              textDirection: TextDirection.rtl,
-                              child: Row(
-                                children: [
-                                  if (widget.trailingActions.isNotEmpty)
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        for (var i = 0; i < widget.trailingActions.length; i++) ...[
-                                          if (i > 0) const SizedBox(width: 6),
-                                          _AdaptiveHeaderButton(
-                                            color: headerBarColor,
-                                            iconColor: headerIconColor,
-                                            child: widget.trailingActions[i],
-                                          ),
-                                        ],
-                                      ],
-                                    )
-                                  else
-                                    const SizedBox(width: 44),
-                                  const Spacer(),
-                                  if (widget.showBack)
-                                    NovaHeaderIconButton(
-                                      color: headerBarColor,
-                                      onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
-                                      child: Icon(
-                                        Icons.chevron_right_rounded,
-                                        color: headerIconColor,
-                                        size: 22,
-                                      ),
-                                    )
-                                  else
-                                    const SizedBox(width: 44),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: AnimatedBuilder(
+            animation: _expandCtrl,
+            builder: (context, _) {
+              final expandProgress =
+                  Curves.easeInOutCubic.transform(_expandCtrl.value);
+              final defaultGlassFill = nova.blurEffect
+                  ? Color.alphaBlend(
+                      nova.bgSecondary.withValues(alpha: nova.isDark ? 0.80 : 0.84),
+                      nova.bgPrimary.withValues(alpha: 0.55),
+                    )
+                  : nova.bgSecondary;
+              final headerBarColor = expandProgress > 0.01
+                  ? Color.lerp(defaultGlassFill, const Color(0x52000000), expandProgress)
+                  : null;
+              final headerIconColor = Color.lerp(
+                nova.textPrimary,
+                Colors.white,
+                expandProgress,
+              )!;
+
+              return BackdropGroup(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(8, topPad + 5, 8, 5),
+                  child: SizedBox(
+                    height: 46,
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Row(
+                        children: [
+                          if (widget.trailingActions.isNotEmpty)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (var i = 0; i < widget.trailingActions.length; i++) ...[
+                                  if (i > 0) const SizedBox(width: 6),
+                                  _AdaptiveHeaderButton(
+                                    color: headerBarColor,
+                                    iconColor: headerIconColor,
+                                    child: widget.trailingActions[i],
+                                  ),
+                                ],
+                              ],
+                            )
+                          else
+                            const SizedBox(width: 44),
+                          const Spacer(),
+                          if (widget.showBack)
+                            NovaHeaderIconButton(
+                              color: headerBarColor,
+                              onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
+                              child: Icon(
+                                Icons.chevron_right_rounded,
+                                color: headerIconColor,
+                                size: 22,
+                              ),
+                            )
+                          else
+                            const SizedBox(width: 44),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -1078,6 +1259,66 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
         ),
       ],
     );
+      },
+    );
+  }
+}
+
+class _ProfileHeaderPassThroughStack extends Stack {
+  const _ProfileHeaderPassThroughStack({required super.children});
+
+  @override
+  RenderStack createRenderObject(BuildContext context) {
+    return _RenderProfileHeaderPassThroughStack(
+      alignment: alignment,
+      textDirection: textDirection ?? Directionality.maybeOf(context),
+      fit: fit,
+      clipBehavior: clipBehavior,
+    );
+  }
+}
+
+class _RenderProfileHeaderPassThroughStack extends RenderStack {
+  _RenderProfileHeaderPassThroughStack({
+    super.alignment,
+    super.textDirection,
+    super.fit,
+    super.clipBehavior,
+  });
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final topBar = lastChild;
+    if (topBar != null) {
+      final topBarData = topBar.parentData! as StackParentData;
+      final topBarHit = result.addWithPaintOffset(
+        offset: topBarData.offset,
+        position: position,
+        hitTest: (BoxHitTestResult result, Offset transformed) {
+          return topBar.hitTest(result, position: transformed);
+        },
+      );
+      if (topBarHit) return true;
+    }
+
+    var anyHit = false;
+    RenderBox? child =
+        topBar == null ? lastChild : (topBar.parentData! as StackParentData).previousSibling;
+    while (child != null) {
+      final childParentData = child.parentData! as StackParentData;
+      final isHit = result.addWithPaintOffset(
+        offset: childParentData.offset,
+        position: position,
+        hitTest: (BoxHitTestResult result, Offset transformed) {
+          return child!.hitTest(result, position: transformed);
+        },
+      );
+      if (isHit) {
+        anyHit = true;
+      }
+      child = childParentData.previousSibling;
+    }
+    return anyHit;
   }
 }
 
@@ -1133,92 +1374,68 @@ Future<T?> showTelegramBlurredMenu<T>(
   final dangerColor = AppPalette.danger(context);
   final pos = box.localToGlobal(Offset.zero, ancestor: overlay);
   final top = pos.dy + box.size.height + 6;
-  final left = pos.dx.clamp(12.0, overlay.size.width - 230.0);
+  final isRight = (pos.dx + box.size.width / 2) >= overlay.size.width / 2;
+  final left = isRight ? null : pos.dx.clamp(12.0, overlay.size.width - 230.0);
+  final right = isRight
+      ? (overlay.size.width - (pos.dx + box.size.width))
+          .clamp(12.0, overlay.size.width - 230.0)
+      : null;
 
   return ThemeRevealHost.showPopupMenu<T>(
     context,
-    builder: (popupCtx, close) {
-      final radius = BorderRadius.circular(22);
-      final menuContent = Material(
-        color: nova.glassElevated.withValues(alpha: nova.blurEffect ? 0.76 : 0.98),
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(color: nova.glassBorder, width: 0.8),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: IntrinsicWidth(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 210),
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < items.length; i++) ...[
-                    if (i > 0) Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
-                    InkWell(
-                      onTap: () => close(items[i].value),
-                      splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
-                      highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                        child: Row(
-                          children: [
-                            IconTheme(
-                              data: IconThemeData(
-                                color: items[i].isDanger ? dangerColor : nova.textPrimary,
-                                size: 20,
-                              ),
-                              child: items[i].icon,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                items[i].label,
-                                style: TextStyle(
-                                  color: items[i].isDanger ? dangerColor : nova.textPrimary,
-                                  fontSize: 14.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
+    builder: (popupCtx, close, animation) {
       return Stack(
         children: [
           Positioned(
             top: top,
             left: left,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: nova.isDark ? 0.45 : 0.16),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: radius,
-                child: nova.blurEffect
-                    ? BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                        child: menuContent,
-                      )
-                    : menuContent,
+            right: right,
+            child: BlurredPopupMenuBox(
+              animation: animation,
+              alignment: isRight ? Alignment.topRight : Alignment.topLeft,
+              borderRadius: BorderRadius.circular(22),
+              minWidth: 210,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (i > 0) Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
+                      InkWell(
+                        onTap: () => close(items[i].value),
+                        splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
+                        highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                          child: Row(
+                            children: [
+                              IconTheme(
+                                data: IconThemeData(
+                                  color: items[i].isDanger ? dangerColor : nova.textPrimary,
+                                  size: 20,
+                                ),
+                                child: items[i].icon,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  items[i].label,
+                                  style: TextStyle(
+                                    color: items[i].isDanger ? dangerColor : nova.textPrimary,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

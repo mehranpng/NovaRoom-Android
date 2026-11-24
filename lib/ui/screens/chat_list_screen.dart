@@ -127,7 +127,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final pos = box.localToGlobal(Offset.zero, ancestor: overlay);
     final menuOrigin = Offset(pos.dx + box.size.width / 2, pos.dy + box.size.height / 2);
     final top = pos.dy + box.size.height + 4;
-    final right = (overlay.size.width - (pos.dx + box.size.width)).clamp(12.0, overlay.size.width - 220.0);
+    final isRight = (pos.dx + box.size.width / 2) >= overlay.size.width / 2;
+    final right = isRight
+        ? (overlay.size.width - (pos.dx + box.size.width))
+            .clamp(12.0, overlay.size.width - 220.0)
+        : null;
+    final left = isRight ? null : pos.dx.clamp(12.0, overlay.size.width - 220.0);
     final currentThemeMode = AppScope.read(context).themeMode;
     final nextThemeMode = switch (currentThemeMode) {
       AppThemeMode.system => AppThemeMode.light,
@@ -146,75 +151,46 @@ class _ChatListScreenState extends State<ChatListScreen> {
     };
     final selected = await ThemeRevealHost.showPopupMenu<String>(
       context,
-      builder: (popupCtx, close) {
-        final radius = BorderRadius.circular(24);
-        final menuContent = Material(
-          color: nova.glassElevated.withValues(alpha: nova.blurEffect ? 0.76 : 0.98),
-          shape: RoundedRectangleBorder(
-            borderRadius: radius,
-            side: BorderSide(color: nova.glassBorder, width: 0.8),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: IntrinsicWidth(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 205),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _HeaderMenuItem(
-                      icon: Icon(nextThemeIcon, size: 20, color: nova.textPrimary),
-                      label: nextThemeLabel,
-                      nova: nova,
-                      onTap: () => close('theme'),
-                    ),
-                    Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
-                    _HeaderMenuItem(
-                      icon: TgHeaderSearchIcon(size: 20, color: nova.textPrimary),
-                      label: 'جستجو',
-                      nova: nova,
-                      onTap: () => close('search'),
-                    ),
-                    Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
-                    _HeaderMenuItem(
-                      icon: TgSavedMessagesIcon(size: 20, color: nova.textPrimary),
-                      label: 'پیام‌های ذخیره شده',
-                      nova: nova,
-                      onTap: () => close('saved'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-
+      builder: (popupCtx, close, animation) {
         return Stack(
           children: [
             Positioned(
               top: top,
+              left: left,
               right: right,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: nova.isDark ? 0.45 : 0.16),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: radius,
-                  child: nova.blurEffect
-                      ? BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                          child: menuContent,
-                        )
-                      : menuContent,
+              child: BlurredPopupMenuBox(
+                animation: animation,
+                alignment: isRight ? Alignment.topRight : Alignment.topLeft,
+                borderRadius: BorderRadius.circular(24),
+                minWidth: 205,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _HeaderMenuItem(
+                        icon: Icon(nextThemeIcon, size: 20, color: nova.textPrimary),
+                        label: nextThemeLabel,
+                        nova: nova,
+                        onTap: () => close('theme'),
+                      ),
+                      Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
+                      _HeaderMenuItem(
+                        icon: TgHeaderSearchIcon(size: 20, color: nova.textPrimary),
+                        label: 'جستجو',
+                        nova: nova,
+                        onTap: () => close('search'),
+                      ),
+                      Divider(height: 0.6, thickness: 0.6, color: nova.borderPrimary),
+                      _HeaderMenuItem(
+                        icon: TgSavedMessagesIcon(size: 20, color: nova.textPrimary),
+                        label: 'پیام‌های ذخیره شده',
+                        nova: nova,
+                        onTap: () => close('saved'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

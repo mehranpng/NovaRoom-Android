@@ -188,6 +188,7 @@ class _HomeShellState extends State<HomeShell> {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
       if (notification.dragDetails != null && !_navDragging) {
+        _animatingToTab = null;
         final current = (_pageController.hasClients
                 ? (_pageController.page ?? _lastObservedTab.toDouble())
                 : _lastObservedTab.toDouble())
@@ -198,6 +199,21 @@ class _HomeShellState extends State<HomeShell> {
       } else if (!_navDragging) {
         _pageDragAnchor = null;
         _pageGestureNotifier.value = false;
+      }
+    } else if (notification is ScrollUpdateNotification) {
+      if (notification.dragDetails != null && !_navDragging) {
+        _animatingToTab = null;
+        if (_pageDragAnchor == null) {
+          final current = (_pageController.hasClients
+                  ? (_pageController.page ?? _lastObservedTab.toDouble())
+                  : _lastObservedTab.toDouble())
+              .round()
+              .clamp(0, 3);
+          _pageDragAnchor = current;
+        }
+        if (!_pageGestureNotifier.value) {
+          _pageGestureNotifier.value = true;
+        }
       }
     } else if (notification is ScrollEndNotification) {
       _pageDragAnchor = null;
@@ -333,6 +349,7 @@ class _HomeShellState extends State<HomeShell> {
                       child: _TelegramGlassNavBar(
                         pageController: _pageController,
                         pageGestureNotifier: _pageGestureNotifier,
+                        isProgrammaticPageAnim: _animatingToTab != null,
                         activeIndex: idx,
                         hasUnseenSettings: state.hasUnseenLoginLogs,
                         deletionBadge: state.currentUser?.deletionScheduledFor != null
@@ -387,6 +404,7 @@ class _KeepAlivePageState extends State<_KeepAlivePage> with AutomaticKeepAliveC
 class _TelegramGlassNavBar extends StatefulWidget {
   final PageController pageController;
   final ValueNotifier<bool> pageGestureNotifier;
+  final bool isProgrammaticPageAnim;
   final int activeIndex;
   final bool hasUnseenSettings;
   final String? deletionBadge;
@@ -401,6 +419,7 @@ class _TelegramGlassNavBar extends StatefulWidget {
   const _TelegramGlassNavBar({
     required this.pageController,
     required this.pageGestureNotifier,
+    required this.isProgrammaticPageAnim,
     required this.activeIndex,
     required this.hasUnseenSettings,
     required this.deletionBadge,
@@ -530,7 +549,12 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar> {
                     : widget.activeIndex.toDouble())
                 .clamp(0.0, 3.0);
             final isNavDrag = _isNavDragging;
-            final isPageGesture = !isNavDrag && widget.pageGestureNotifier.value && hasDimensions;
+            final isFractionalPage =
+                hasDimensions && (pagePos - pagePos.round()).abs() > 0.001;
+            final isPageGesture = !isNavDrag &&
+                hasDimensions &&
+                !widget.isProgrammaticPageAnim &&
+                (widget.pageGestureNotifier.value || isFractionalPage);
             final pillPos =
                 isNavDrag ? (_navDragPos.value ?? widget.activeIndex.toDouble()).clamp(0.0, 3.0) : pagePos;
             final effectiveActiveIndex = isNavDrag
@@ -683,7 +707,17 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
   void didUpdateWidget(covariant _NavTabItem oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.gestureFactor != null && widget.gestureFactor == null) {
-      _pillCtrl.value = widget.isSelected ? 1.0 : 0.0;
+      final target = widget.isSelected ? 1.0 : 0.0;
+      if (!widget.visualEffects || (oldWidget.gestureFactor! - target).abs() < 0.001) {
+        _pillCtrl.value = target;
+      } else {
+        _pillCtrl.value = oldWidget.gestureFactor!.clamp(0.0, 1.0);
+        if (widget.isSelected) {
+          _pillCtrl.forward();
+        } else {
+          _pillCtrl.reverse();
+        }
+      }
     } else if (widget.gestureFactor == null && oldWidget.isSelected != widget.isSelected) {
       if (widget.visualEffects) {
         if (widget.isSelected) {
@@ -867,16 +901,31 @@ class _NavTabItemState extends State<_NavTabItem> with TickerProviderStateMixin 
 class _SinglePageScrollPhysics extends PageScrollPhysics {
   final int? Function() lockedAnchorPage;
 
+  static final SpringDescription _pageSpring =
+      SpringDescription.withDampingRatio(
+    mass: 1.0,
+    stiffness: 320.0,
+    ratio: 1.0,
+  );
+
   const _SinglePageScrollPhysics({
     required this.lockedAnchorPage,
     super.parent,
   });
 
+  static ScrollPhysics? _stripBouncing(ScrollPhysics? ancestor) {
+    if (ancestor == null) return null;
+    if (ancestor is BouncingScrollPhysics) {
+      return _stripBouncing(ancestor.parent);
+    }
+    return ancestor;
+  }
+
   @override
   _SinglePageScrollPhysics applyTo(ScrollPhysics? ancestor) {
     return _SinglePageScrollPhysics(
       lockedAnchorPage: lockedAnchorPage,
-      parent: buildParent(ancestor),
+      parent: buildParent(_stripBouncing(ancestor)),
     );
   }
 
@@ -934,10 +983,10 @@ class _SinglePageScrollPhysics extends PageScrollPhysics {
       final target = targetPage * position.viewportDimension;
       if ((target - position.pixels).abs() > 0.001) {
         return ScrollSpringSimulation(
-          spring,
+          _pageSpring,
           position.pixels,
           target,
-          velocity,
+          velocity.clamp(-2400.0, 2400.0),
           tolerance: tolerance,
         );
       }

@@ -488,7 +488,7 @@ class TelegramTopScrollFade extends StatelessWidget {
     super.key,
     required this.progress,
     required this.height,
-    this.fadeExtent = 36.0,
+    this.fadeExtent = 48.0,
   });
 
   @override
@@ -504,8 +504,10 @@ class TelegramTopScrollFade extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
+          stops: const [0.0, 0.55, 1.0],
           colors: [
             gradientTop,
+            gradientTop.withValues(alpha: gradientTop.a * 0.32),
             gradientTop.withValues(alpha: 0),
           ],
         ),
@@ -514,7 +516,7 @@ class TelegramTopScrollFade extends StatelessWidget {
 
     return IgnorePointer(
       child: SizedBox(
-        height: height,
+        height: height + 8.0,
         width: double.infinity,
         child: nova.blurEffect
             ? Stack(
@@ -524,13 +526,13 @@ class TelegramTopScrollFade extends StatelessWidget {
                     edge: BlurEdge.top,
                     sigma: 8.5 * factor,
                     fadeExtent: fadeExtent,
-                    curve: Curves.easeInOut,
+                    curve: Curves.easeIn,
                   ),
                   EdgeBlur(
                     edge: BlurEdge.top,
                     sigma: 10.5 * factor,
                     fadeExtent: fadeExtent,
-                    curve: Curves.easeInOut,
+                    curve: Curves.easeIn,
                   ),
                   gradientOverlay,
                 ],
@@ -780,6 +782,7 @@ class ThemeRevealHost extends StatefulWidget {
     required Widget Function(
       BuildContext context,
       void Function([T? result]) close,
+      Animation<double> animation,
     )
     builder,
   }) {
@@ -800,7 +803,8 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
   late final AnimationController _controller;
   AnimationController? _popupController;
   CurvedAnimation? _popupCurved;
-  Widget Function(BuildContext, void Function([dynamic]))? _popupBuilder;
+  Widget Function(BuildContext, void Function([dynamic]), Animation<double>)?
+      _popupBuilder;
   Completer<dynamic>? _popupCompleter;
   ui.Image? _snapshot;
   Offset _origin = Offset.zero;
@@ -829,6 +833,7 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
     required Widget Function(
       BuildContext context,
       void Function([T? result]) close,
+      Animation<double> animation,
     )
     builder,
   }) {
@@ -840,7 +845,8 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
     if (_popupController == null) {
       _popupController = AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 180),
+        duration: const Duration(milliseconds: 210),
+        reverseDuration: const Duration(milliseconds: 140),
       );
       _popupCurved = CurvedAnimation(
         parent: _popupController!,
@@ -848,7 +854,8 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
         reverseCurve: Curves.easeInCubic,
       );
     }
-    _popupBuilder = (ctx, close) => builder(ctx, ([T? res]) => close(res));
+    _popupBuilder = (ctx, close, anim) =>
+        builder(ctx, ([T? res]) => close(res), anim);
     setState(() {});
     _popupController!.forward(from: 0.0);
     return completer.future;
@@ -989,22 +996,117 @@ class _ThemeRevealHostState extends State<ThemeRevealHost>
                       ),
                     ),
                   ),
-                  FadeTransition(
-                    opacity: _popupCurved!,
-                    child: ScaleTransition(
-                      alignment: Alignment.topRight,
-                      scale: Tween<double>(
-                        begin: 0.86,
-                        end: 1.0,
-                      ).animate(_popupCurved!),
-                      child: popupBuilder(context, _closePopup),
-                    ),
-                  ),
+                  popupBuilder(context, _closePopup, _popupCurved!),
                 ],
               ),
             ),
         ],
       ),
+    );
+  }
+}
+
+class BlurredPopupMenuBox extends StatelessWidget {
+  final Animation<double> animation;
+  final Alignment alignment;
+  final BorderRadius borderRadius;
+  final double minWidth;
+  final Widget child;
+
+  const BlurredPopupMenuBox({
+    super.key,
+    required this.animation,
+    required this.alignment,
+    required this.borderRadius,
+    required this.minWidth,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    final inner = IntrinsicWidth(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: minWidth),
+        child: child,
+      ),
+    );
+
+    return AnimatedBuilder(
+      animation: animation,
+      child: inner,
+      builder: (context, cachedInner) {
+        final t = animation.value.clamp(0.0, 1.0);
+        if (t <= 0.001) return const SizedBox.shrink();
+        final isClosing = animation.status == AnimationStatus.reverse;
+        final baseFillAlpha = nova.blurEffect ? 0.76 : 0.98;
+        final shadowAlpha = (nova.isDark ? 0.45 : 0.16) * t;
+        final borderAlpha = nova.glassBorder.a * t;
+        final blurSigma = 22.0 * t;
+
+        final translatedInner = Transform.translate(
+          offset: Offset(0, isClosing ? 0.0 : -6.0 * (1.0 - t)),
+          child: Opacity(
+            opacity: t,
+            child: cachedInner,
+          ),
+        );
+
+        final menuMaterial = Material(
+          color: nova.glassElevated.withValues(alpha: baseFillAlpha * t),
+          shape: RoundedRectangleBorder(
+            borderRadius: borderRadius,
+            side: BorderSide(
+              color: nova.glassBorder.withValues(alpha: borderAlpha),
+              width: 0.8,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: translatedInner,
+        );
+
+        final glassBox = DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: shadowAlpha),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: nova.blurEffect
+                ? BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: blurSigma,
+                      sigmaY: blurSigma,
+                    ),
+                    child: menuMaterial,
+                  )
+                : menuMaterial,
+          ),
+        );
+
+        if (isClosing) {
+          return Transform.translate(
+            offset: Offset(0, -6.0 * (1.0 - t)),
+            child: glassBox,
+          );
+        }
+
+        return ClipRRect(
+          borderRadius: borderRadius,
+          child: Align(
+            alignment: alignment,
+            widthFactor: lerpDouble(0.84, 1.0, Curves.easeOut.transform(t))!,
+            heightFactor: t.clamp(0.18, 1.0),
+            child: glassBox,
+          ),
+        );
+      },
     );
   }
 }
