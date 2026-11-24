@@ -67,8 +67,8 @@ class TelegramProfileSnapScrollPhysics extends ClampingScrollPhysics {
     if (value < minExtent && minExtent < position.pixels) {
       return value - minExtent;
     }
-    if (position.maxScrollExtent <= value &&
-        position.maxScrollExtent < position.pixels) {
+    if (position.maxScrollExtent <= position.pixels &&
+        position.pixels < value) {
       return value - position.pixels;
     }
     if (position.pixels < position.maxScrollExtent &&
@@ -446,6 +446,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   bool _expandArmed = true;
   bool _openingByTap = false;
   bool _appliedInitialExpand = false;
+  int _tapExpandSeq = 0;
   int _lastHapticMs = 0;
 
   Uint8List? _avatarBytes;
@@ -625,6 +626,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     if (!expand) {
       _expandedAtRest = false;
       _openingByTap = false;
+      _tapExpandSeq++;
     }
     if (haptic) {
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -653,33 +655,55 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
     }
   }
 
+  void _scheduleScrollToTop(int seq) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || seq != _tapExpandSeq || !_isExpanded) return;
+      final ctrl = _scrollController;
+      if (ctrl == null || !ctrl.hasClients) {
+        _openingByTap = false;
+        return;
+      }
+      final state = AppScope.read(context);
+      if (state.visualEffects) {
+        ctrl
+            .animateTo(
+              0.0,
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeInOutCubic,
+            )
+            .whenComplete(() {
+          if (!mounted || seq != _tapExpandSeq) return;
+          _openingByTap = false;
+          if (ctrl.hasClients && ctrl.offset <= 1.0) {
+            _expandedAtRest = true;
+          }
+        });
+      } else {
+        ctrl.jumpTo(0.0);
+        _scrollOffset.value = 0.0;
+        _expandedAtRest = true;
+        _openingByTap = false;
+      }
+    });
+  }
+
   void _handleAvatarTap(double expandedDelta) {
     if (!_isExpanded) {
       if (_canExpand && expandedDelta > 0) {
+        final seq = ++_tapExpandSeq;
         _openingByTap = true;
         _expandArmed = false;
         _setExpanded(true, haptic: true);
-        final ctrl = _scrollController;
-        if (ctrl != null && ctrl.hasClients) {
-          final state = AppScope.read(context);
-          ctrl
-              .animateTo(
-                0.0,
-                duration: state.visualEffects
-                    ? const Duration(milliseconds: 250)
-                    : Duration.zero,
-                curve: Curves.easeInOutCubic,
-              )
-              .whenComplete(() {
-            if (mounted) {
-              _openingByTap = false;
-            }
-          });
-        } else {
-          _openingByTap = false;
-        }
+        _scheduleScrollToTop(seq);
       } else if (widget.onEmptyAvatarTap != null) {
         widget.onEmptyAvatarTap!();
+      }
+    } else {
+      final ctrl = _scrollController;
+      if (ctrl != null && ctrl.hasClients && ctrl.offset > 1.0) {
+        final seq = ++_tapExpandSeq;
+        _openingByTap = true;
+        _scheduleScrollToTop(seq);
       }
     }
   }
