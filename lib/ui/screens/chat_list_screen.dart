@@ -1160,7 +1160,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                                 (chat.otherUser.isChessChampion ||
                                                     state.chessChampion?.chatId == chat.otherUser.chatId)) ...[
                                               const SizedBox(width: 4),
-                                              const ChessChampionBadge(size: 14.5),
+                                              const ChessChampionBadge(size: 18),
                                             ],
                                             if (isMuted) ...[
                                               const SizedBox(width: 5),

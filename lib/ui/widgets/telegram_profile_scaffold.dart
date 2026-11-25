@@ -1103,7 +1103,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                       if (widget.isChessChampion) ...[
                                         const SizedBox(width: 6),
                                         ChessChampionProfileBadge(
-                                          size: 22,
+                                          size: 27,
                                           showEntranceHint: true,
                                           onTap: () => showChessChampionSheet(
                                             context,
@@ -1608,19 +1608,25 @@ Widget buildTelegramDetailCell(
           const SizedBox(width: 8),
           NovaTapButton(
             onPressed: onCopy,
-            padding: const EdgeInsets.all(8),
-            borderRadius: BorderRadius.circular(10),
+            padding: const EdgeInsets.all(9),
+            borderRadius: BorderRadius.circular(999),
             color: isCopied
                 ? const Color(0xFF22C55E).withValues(alpha: 0.14)
                 : Colors.transparent,
             child: AnimatedSwitcher(
               duration: MotionCurves.fast,
-              child: Icon(
-                isCopied ? Icons.check_rounded : Icons.copy_rounded,
-                key: ValueKey(isCopied),
-                size: 18,
-                color: isCopied ? const Color(0xFF22C55E) : nova.accent,
-              ),
+              child: isCopied
+                  ? const Icon(
+                      Icons.check_rounded,
+                      key: ValueKey(true),
+                      size: 19,
+                      color: Color(0xFF22C55E),
+                    )
+                  : TgCopyIcon(
+                      key: const ValueKey(false),
+                      size: 19,
+                      color: nova.textSecondary,
+                    ),
             ),
           ),
         ],

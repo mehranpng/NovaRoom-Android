@@ -1242,7 +1242,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                   (chat.otherUser.isChessChampion ||
                                       state.chessChampion?.chatId == chat.otherUser.chatId)) ...[
                                 const SizedBox(width: 4),
-                                const ChessChampionBadge(size: 14),
+                                const ChessChampionBadge(size: 17.5),
                               ],
                             ],
                           ),

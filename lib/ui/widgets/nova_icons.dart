@@ -514,7 +514,7 @@ class _VerifiedBadgePainter extends CustomPainter {
 class ChessChampionBadge extends StatelessWidget {
   final double size;
 
-  const ChessChampionBadge({super.key, this.size = 16});
+  const ChessChampionBadge({super.key, this.size = 18});
 
   @override
   Widget build(BuildContext context) {

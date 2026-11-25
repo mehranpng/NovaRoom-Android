@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
@@ -287,13 +288,130 @@ class _ChessChampion3DPainter extends CustomPainter {
       canvas.restore();
     });
 
+    final crownBehindShield = rotX > 0.0;
+
+    void drawCrownExtrusionSlice(double z, Paint p) {
+      _withSlice(canvas, scale, cx, cy, z, () {
+        canvas.drawPath(crown, p);
+        canvas.drawCircle(const Offset(85, 8.5), 3.8, p);
+        canvas.drawCircle(const Offset(36.5, 20.5), 2.7, p);
+        canvas.drawCircle(const Offset(133.5, 20.5), 2.7, p);
+      });
+    }
+
+    void drawCrownFront() {
+      _withSlice(canvas, scale, cx, cy, 3.5, () {
+        canvas.drawPath(crown, crownFacePaint);
+        canvas.drawPath(
+          crown,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = const Color(0xFF6B3D06)
+            ..strokeWidth = 1.1
+            ..strokeJoin = StrokeJoin.round,
+        );
+        final leftFacet = Path()
+          ..moveTo(85, 10)
+          ..lineTo(85, 43)
+          ..lineTo(62, 36)
+          ..cubicTo(68, 25, 76, 16, 85, 10)
+          ..close();
+        final rightFacet = Path()
+          ..moveTo(85, 10)
+          ..lineTo(85, 43)
+          ..lineTo(108, 36)
+          ..cubicTo(102, 25, 94, 16, 85, 10)
+          ..close();
+        canvas.drawPath(leftFacet, Paint()..color = const Color(0x7AFFFDF0));
+        canvas.drawPath(rightFacet, Paint()..color = const Color(0x4D92400E));
+
+        for (final orb in const [
+          (Offset(85, 8.5), 3.9, Offset(83.7, 7.2), 1.25),
+          (Offset(36.5, 20.5), 2.8, Offset(35.6, 19.6), 0.95),
+          (Offset(133.5, 20.5), 2.8, Offset(132.6, 19.6), 0.95),
+        ]) {
+          canvas.drawCircle(orb.$1, orb.$2, crownFacePaint);
+          canvas.drawCircle(
+            orb.$1,
+            orb.$2,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..color = const Color(0xFF6B3D06)
+              ..strokeWidth = 0.75,
+          );
+          canvas.drawCircle(orb.$3, orb.$4, Paint()..color = const Color(0xF0FFFFFF));
+        }
+      });
+
+      _withSlice(canvas, scale, cx, cy, 4.6, () {
+        canvas.drawPath(crownBand, crownBandPaint);
+        canvas.drawPath(
+          crownBand,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = const Color(0xFF6B3D06)
+            ..strokeWidth = 0.95,
+        );
+        final bandHi = Path()
+          ..moveTo(49, 44.5)
+          ..quadraticBezierTo(85, 38, 121, 44.5);
+        canvas.drawPath(
+          bandHi,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = const Color(0xD4FFFFFF)
+            ..strokeWidth = 1.05
+            ..strokeCap = StrokeCap.round,
+        );
+        final ruby = Path()
+          ..moveTo(85, 37.5)
+          ..lineTo(89.2, 42)
+          ..lineTo(85, 46.5)
+          ..lineTo(80.8, 42)
+          ..close();
+        canvas.drawPath(
+          ruby,
+          Paint()
+            ..shader = const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFFFCA5A5), Color(0xFFDC2626), Color(0xFF7F1D1D)],
+            ).createShader(const Rect.fromLTWH(80, 37, 10, 10)),
+        );
+        canvas.drawPath(
+          ruby,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..color = const Color(0xFFFFF7D6)
+            ..strokeWidth = 0.8,
+        );
+        canvas.drawCircle(
+          const Offset(84, 40.8),
+          0.9,
+          Paint()..color = const Color(0xE0FFFFFF),
+        );
+      });
+    }
+
     for (var i = 0; i < 12; i++) {
       final z = -10.0 + i * 1.1;
       final c = _lerpMetal(i / 11.0);
       final p = Paint()..color = c;
-      _withSlice(canvas, scale, cx, cy, z, () {
-        canvas.drawPath(shield, p);
-      });
+      if (crownBehindShield) {
+        drawCrownExtrusionSlice(z, p);
+        _withSlice(canvas, scale, cx, cy, z, () {
+          canvas.drawPath(shield, p);
+        });
+      } else {
+        _withSlice(canvas, scale, cx, cy, z, () {
+          canvas.drawPath(shield, p);
+        });
+        drawCrownExtrusionSlice(z, p);
+      }
+    }
+
+    if (crownBehindShield) {
+      drawCrownFront();
     }
 
     _withSlice(canvas, scale, cx, cy, 3.5, () {
@@ -394,109 +512,9 @@ class _ChessChampion3DPainter extends CustomPainter {
       );
     });
 
-    for (var i = 0; i < 11; i++) {
-      final z = -5.0 + i * 1.1;
-      final c = _lerpMetal(i / 10.0);
-      final p = Paint()..color = c;
-      _withSlice(canvas, scale, cx, cy, z, () {
-        canvas.drawPath(crown, p);
-        canvas.drawCircle(const Offset(85, 8.5), 3.8, p);
-        canvas.drawCircle(const Offset(36.5, 20.5), 2.7, p);
-        canvas.drawCircle(const Offset(133.5, 20.5), 2.7, p);
-      });
+    if (!crownBehindShield) {
+      drawCrownFront();
     }
-
-    _withSlice(canvas, scale, cx, cy, 7.2, () {
-      canvas.drawPath(crown, crownFacePaint);
-      canvas.drawPath(
-        crown,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xFF6B3D06)
-          ..strokeWidth = 1.1
-          ..strokeJoin = StrokeJoin.round,
-      );
-      final leftFacet = Path()
-        ..moveTo(85, 10)
-        ..lineTo(85, 43)
-        ..lineTo(62, 36)
-        ..cubicTo(68, 25, 76, 16, 85, 10)
-        ..close();
-      final rightFacet = Path()
-        ..moveTo(85, 10)
-        ..lineTo(85, 43)
-        ..lineTo(108, 36)
-        ..cubicTo(102, 25, 94, 16, 85, 10)
-        ..close();
-      canvas.drawPath(leftFacet, Paint()..color = const Color(0x7AFFFDF0));
-      canvas.drawPath(rightFacet, Paint()..color = const Color(0x4D92400E));
-
-      for (final orb in const [
-        (Offset(85, 8.5), 3.9, Offset(83.7, 7.2), 1.25),
-        (Offset(36.5, 20.5), 2.8, Offset(35.6, 19.6), 0.95),
-        (Offset(133.5, 20.5), 2.8, Offset(132.6, 19.6), 0.95),
-      ]) {
-        canvas.drawCircle(orb.$1, orb.$2, crownFacePaint);
-        canvas.drawCircle(
-          orb.$1,
-          orb.$2,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..color = const Color(0xFF6B3D06)
-            ..strokeWidth = 0.75,
-        );
-        canvas.drawCircle(orb.$3, orb.$4, Paint()..color = const Color(0xF0FFFFFF));
-      }
-    });
-
-    _withSlice(canvas, scale, cx, cy, 9.6, () {
-      canvas.drawPath(crownBand, crownBandPaint);
-      canvas.drawPath(
-        crownBand,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xFF6B3D06)
-          ..strokeWidth = 0.95,
-      );
-      final bandHi = Path()
-        ..moveTo(49, 44.5)
-        ..quadraticBezierTo(85, 38, 121, 44.5);
-      canvas.drawPath(
-        bandHi,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xD4FFFFFF)
-          ..strokeWidth = 1.05
-          ..strokeCap = StrokeCap.round,
-      );
-      final ruby = Path()
-        ..moveTo(85, 37.5)
-        ..lineTo(89.2, 42)
-        ..lineTo(85, 46.5)
-        ..lineTo(80.8, 42)
-        ..close();
-      canvas.drawPath(
-        ruby,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFFCA5A5), Color(0xFFDC2626), Color(0xFF7F1D1D)],
-          ).createShader(const Rect.fromLTWH(80, 37, 10, 10)),
-      );
-      canvas.drawPath(
-        ruby,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..color = const Color(0xFFFFF7D6)
-          ..strokeWidth = 0.8,
-      );
-      canvas.drawCircle(
-        const Offset(84, 40.8),
-        0.9,
-        Paint()..color = const Color(0xE0FFFFFF),
-      );
-    });
   }
 
   @override
@@ -588,7 +606,7 @@ class ChessChampionProfileBadge extends StatefulWidget {
 
   const ChessChampionProfileBadge({
     super.key,
-    this.size = 22,
+    this.size = 27,
     this.onTap,
     this.showEntranceHint = true,
   });
@@ -717,40 +735,20 @@ class _ChessChampionProfileBadgeState extends State<ChessChampionProfileBadge>
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: widget.onTap,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xDE222428),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0x26FFFFFF),
-                        width: 0.7,
-                      ),
-                    ),
-                    child: const Text(
-                      'Chess #1',
-                      textDirection: TextDirection.ltr,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        fontFamily: 'Nunito',
-                        letterSpacing: 0.2,
-                        height: 1.15,
-                      ),
-                    ),
+              child: _TelegramTooltipBubble(
+                blurEffect: nova.blurEffect,
+                child: const Text(
+                  'Chess #1',
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'Nunito',
+                    letterSpacing: 0.2,
+                    height: 1.15,
                   ),
-                  CustomPaint(
-                    size: const Size(10, 5),
-                    painter: _TooltipArrowPainter(const Color(0xDE222428)),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -760,24 +758,164 @@ class _ChessChampionProfileBadgeState extends State<ChessChampionProfileBadge>
   }
 }
 
-class _TooltipArrowPainter extends CustomPainter {
-  final Color color;
+Path _buildTooltipBubblePath(
+  Size size, {
+  required double arrowWidth,
+  required double arrowHeight,
+  required double radius,
+}) {
+  final w = size.width;
+  final h = size.height;
+  final bodyH = (h - arrowHeight).clamp(0.0, h);
+  final r = math.min(radius, bodyH / 2.0);
+  final cx = w / 2.0;
+  final halfArrow = arrowWidth / 2.0;
+  final shoulderSpread = 2.4;
+  final tipR = 1.5;
 
-  const _TooltipArrowPainter(this.color);
+  return Path()
+    ..moveTo(r, 0)
+    ..lineTo(w - r, 0)
+    ..arcToPoint(Offset(w, r), radius: Radius.circular(r))
+    ..lineTo(w, bodyH - r)
+    ..arcToPoint(Offset(w - r, bodyH), radius: Radius.circular(r))
+    ..lineTo(cx + halfArrow + shoulderSpread, bodyH)
+    ..quadraticBezierTo(
+      cx + halfArrow - 0.4,
+      bodyH,
+      cx + halfArrow - 2.0,
+      bodyH + 1.8,
+    )
+    ..lineTo(cx + tipR, h - tipR * 0.65)
+    ..quadraticBezierTo(cx, h + 0.5, cx - tipR, h - tipR * 0.65)
+    ..lineTo(cx - halfArrow + 2.0, bodyH + 1.8)
+    ..quadraticBezierTo(
+      cx - halfArrow + 0.4,
+      bodyH,
+      cx - halfArrow - shoulderSpread,
+      bodyH,
+    )
+    ..lineTo(r, bodyH)
+    ..arcToPoint(Offset(0, bodyH - r), radius: Radius.circular(r))
+    ..lineTo(0, r)
+    ..arcToPoint(Offset(r, 0), radius: Radius.circular(r))
+    ..close();
+}
+
+class _TelegramTooltipBubble extends StatelessWidget {
+  final bool blurEffect;
+  final Widget child;
+
+  const _TelegramTooltipBubble({
+    required this.blurEffect,
+    required this.child,
+  });
+
+  static const double _arrowWidth = 11.0;
+  static const double _arrowHeight = 5.5;
+  static const double _radius = 14.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = CustomPaint(
+      foregroundPainter: const _TooltipBubbleBorderPainter(
+        arrowWidth: _arrowWidth,
+        arrowHeight: _arrowHeight,
+        radius: _radius,
+        color: Color(0x33FFFFFF),
+        strokeWidth: 0.9,
+      ),
+      child: ColoredBox(
+        color: blurEffect ? const Color(0x9C1E2025) : const Color(0xDE222428),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(11, 5, 11, 5 + _arrowHeight),
+          child: child,
+        ),
+      ),
+    );
+
+    return ClipPath(
+      clipper: const _TooltipBubbleClipper(
+        arrowWidth: _arrowWidth,
+        arrowHeight: _arrowHeight,
+        radius: _radius,
+      ),
+      child: blurEffect
+          ? BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+              child: content,
+            )
+          : content,
+    );
+  }
+}
+
+class _TooltipBubbleClipper extends CustomClipper<Path> {
+  final double arrowWidth;
+  final double arrowHeight;
+  final double radius;
+
+  const _TooltipBubbleClipper({
+    required this.arrowWidth,
+    required this.arrowHeight,
+    required this.radius,
+  });
+
+  @override
+  Path getClip(Size size) => _buildTooltipBubblePath(
+        size,
+        arrowWidth: arrowWidth,
+        arrowHeight: arrowHeight,
+        radius: radius,
+      );
+
+  @override
+  bool shouldReclip(covariant _TooltipBubbleClipper oldClipper) =>
+      oldClipper.arrowWidth != arrowWidth ||
+      oldClipper.arrowHeight != arrowHeight ||
+      oldClipper.radius != radius;
+}
+
+class _TooltipBubbleBorderPainter extends CustomPainter {
+  final double arrowWidth;
+  final double arrowHeight;
+  final double radius;
+  final Color color;
+  final double strokeWidth;
+
+  const _TooltipBubbleBorderPainter({
+    required this.arrowWidth,
+    required this.arrowHeight,
+    required this.radius,
+    required this.color,
+    required this.strokeWidth,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(0, 0)
-      ..lineTo(size.width / 2.0, size.height)
-      ..lineTo(size.width, 0)
-      ..close();
-    canvas.drawPath(path, Paint()..color = color);
+    final path = _buildTooltipBubblePath(
+      size,
+      arrowWidth: arrowWidth,
+      arrowHeight: arrowHeight,
+      radius: radius,
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = color
+        ..strokeWidth = strokeWidth
+        ..isAntiAlias = true,
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _TooltipArrowPainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _TooltipBubbleBorderPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.arrowWidth != arrowWidth ||
+      oldDelegate.arrowHeight != arrowHeight ||
+      oldDelegate.radius != radius;
 }
 
 class _KnightBackdropPatternPainter extends CustomPainter {
@@ -875,9 +1013,16 @@ class _ChessChampionBottomSheetState extends State<_ChessChampionBottomSheet>
     stiffness: 170.0,
     damping: 13.5,
   );
+  static const SpringDescription _pressSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 240.0,
+    damping: 18.0,
+  );
 
+  final GlobalKey _emblemKey = GlobalKey();
   late final AnimationController _rotXCtrl;
   late final AnimationController _rotYCtrl;
+  late final AnimationController _pressCtrl;
   late final AnimationController _nudgeCtrl;
   late final AnimationController _sparkleCtrl;
   Timer? _nudgeTimer;
@@ -889,6 +1034,7 @@ class _ChessChampionBottomSheetState extends State<_ChessChampionBottomSheet>
     super.initState();
     _rotXCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
     _rotYCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
+    _pressCtrl = AnimationController.unbounded(vsync: this, value: 0.0);
     _nudgeCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1150),
@@ -929,9 +1075,44 @@ class _ChessChampionBottomSheetState extends State<_ChessChampionBottomSheet>
     _nudgeTimer?.cancel();
     _rotXCtrl.dispose();
     _rotYCtrl.dispose();
+    _pressCtrl.dispose();
     _nudgeCtrl.dispose();
     _sparkleCtrl.dispose();
     super.dispose();
+  }
+
+  void _onTapUp(TapUpDetails details) {
+    final box = _emblemKey.currentContext?.findRenderObject() as RenderBox?;
+    double nx = 0.0;
+    double ny = 0.0;
+    if (box != null && box.hasSize) {
+      final local = box.globalToLocal(details.globalPosition);
+      final halfW = box.size.width / 2.0;
+      final halfH = box.size.height / 2.0;
+      if (halfW > 0 && halfH > 0) {
+        nx = ((local.dx - halfW) / halfW).clamp(-1.0, 1.0);
+        ny = ((local.dy - halfH) / halfH).clamp(-1.0, 1.0);
+      }
+    }
+
+    _nudgeCtrl.stop();
+    _nudgeCtrl.value = 0.0;
+
+    final radial = math.min(1.0, math.sqrt(nx * nx + ny * ny));
+    final vY = nx * 8.5;
+    final vX = -ny * 7.8;
+    final vPress = -(1.0 + (1.0 - radial) * 0.9);
+
+    _rotYCtrl.animateWith(
+      SpringSimulation(_returnSpring, _rotYCtrl.value, 0.0, vY),
+    );
+    _rotXCtrl.animateWith(
+      SpringSimulation(_returnSpring, _rotXCtrl.value, 0.0, vX),
+    );
+    _pressCtrl.animateWith(
+      SpringSimulation(_pressSpring, _pressCtrl.value, 0.0, vPress),
+    );
+    _scheduleNextNudge(const Duration(milliseconds: 4200));
   }
 
   void _onPanStart(DragStartDetails details) {
@@ -1036,6 +1217,7 @@ class _ChessChampionBottomSheetState extends State<_ChessChampionBottomSheet>
                         const SizedBox(height: 6),
                         GestureDetector(
                           behavior: HitTestBehavior.opaque,
+                          onTapUp: _onTapUp,
                           onPanStart: _onPanStart,
                           onPanUpdate: _onPanUpdate,
                           onPanEnd: _onPanEnd,
@@ -1049,6 +1231,7 @@ class _ChessChampionBottomSheetState extends State<_ChessChampionBottomSheet>
                               animation: Listenable.merge([
                                 _rotXCtrl,
                                 _rotYCtrl,
+                                _pressCtrl,
                                 _nudgeCtrl,
                               ]),
                               builder: (context, _) {
@@ -1058,11 +1241,16 @@ class _ChessChampionBottomSheetState extends State<_ChessChampionBottomSheet>
                                     math.sin(nt * math.pi * 2.0) * env * 0.24 * _nudgeDir;
                                 final nudgeX =
                                     math.sin(nt * math.pi) * 0.08;
-                                return ChessChampion3DEmblem(
-                                  size: 152,
-                                  rotX: (_rotXCtrl.value + nudgeX).clamp(-0.85, 0.85),
-                                  rotY: (_rotYCtrl.value + nudgeY).clamp(-1.12, 1.12),
-                                  highDetail: true,
+                                final tapScale = (1.0 + _pressCtrl.value).clamp(0.88, 1.06);
+                                return Transform.scale(
+                                  scale: tapScale,
+                                  child: ChessChampion3DEmblem(
+                                    key: _emblemKey,
+                                    size: 152,
+                                    rotX: (_rotXCtrl.value + nudgeX).clamp(-0.85, 0.85),
+                                    rotY: (_rotYCtrl.value + nudgeY).clamp(-1.12, 1.12),
+                                    highDetail: true,
+                                  ),
                                 );
                               },
                             ),

@@ -822,17 +822,6 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             onTap: () => state.toggleMuteChat(thread.id),
           ),
         );
-      } else if (_user.username.isNotEmpty) {
-        actions.add(
-          TelegramProfileActionItem(
-            iconBuilder: (color, _) => TgChatlistMentionIcon(size: 21, color: color),
-            label: 'نام کاربری',
-            onTap: () => _copyField(
-              'username',
-              '@${_user.username}',
-            ),
-          ),
-        );
       }
       actions.add(
         TelegramProfileActionItem(
@@ -1595,7 +1584,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                     ],
                     if (state.chessChampion?.chatId == member.chatId) ...[
                       const SizedBox(width: 4),
-                      const ChessChampionBadge(size: 14),
+                      const ChessChampionBadge(size: 17.5),
                     ],
                   ],
                 ),
