@@ -33,6 +33,7 @@ class _HomeShellState extends State<HomeShell> {
   bool _inChessMatch = false;
   bool _navDragging = false;
   bool _isPageDragging = false;
+  bool _fingerDraggingPage = false;
   Timer? _deletionTicker;
   String? _lastMatchAlertGameId;
   int _lastObservedTab = 0;
@@ -190,37 +191,43 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  int _currentPageRound() {
+    return (_pageController.hasClients
+            ? (_pageController.page ?? _lastObservedTab.toDouble())
+            : _lastObservedTab.toDouble())
+        .round()
+        .clamp(0, 3);
+  }
+
   bool _handlePageScrollNotification(ScrollNotification notification) {
     if (notification.depth != 0) return false;
     if (notification is ScrollStartNotification) {
       if (notification.dragDetails != null && !_navDragging) {
+        _fingerDraggingPage = true;
         _setPageDragging(true);
         _animatingToTab = null;
-        final current = (_pageController.hasClients
-                ? (_pageController.page ?? _lastObservedTab.toDouble())
-                : _lastObservedTab.toDouble())
-            .round()
-            .clamp(0, 3);
-        _pageDragAnchor = current;
+        _pageDragAnchor = _currentPageRound();
         _pageDragStartSeq.value++;
       } else if (!_navDragging) {
+        _fingerDraggingPage = false;
         _pageDragAnchor = null;
       }
     } else if (notification is ScrollUpdateNotification) {
-      if (notification.dragDetails != null && !_navDragging) {
-        _setPageDragging(true);
-        _animatingToTab = null;
-        if (_pageDragAnchor == null) {
-          final current = (_pageController.hasClients
-                  ? (_pageController.page ?? _lastObservedTab.toDouble())
-                  : _lastObservedTab.toDouble())
-              .round()
-              .clamp(0, 3);
-          _pageDragAnchor = current;
+      if (!_navDragging) {
+        if (notification.dragDetails != null) {
+          if (!_fingerDraggingPage) {
+            _fingerDraggingPage = true;
+            _pageDragAnchor = _currentPageRound();
+            _pageDragStartSeq.value++;
+          }
+          _setPageDragging(true);
+          _animatingToTab = null;
+        } else {
+          _fingerDraggingPage = false;
         }
       }
     } else if (notification is ScrollEndNotification) {
-      _setPageDragging(false);
+      _fingerDraggingPage = false;
       _pageDragAnchor = null;
       if (_pageController.hasClients && _pageController.position.haveDimensions) {
         final settled = (_pageController.page ?? _lastObservedTab.toDouble()).round().clamp(0, 3);
@@ -228,6 +235,7 @@ class _HomeShellState extends State<HomeShell> {
           _commitTab(AppScope.read(context), settled);
         }
       }
+      _setPageDragging(false);
     }
     return false;
   }
@@ -456,6 +464,7 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
   bool _longPressActive = false;
   int _lastNavTarget = -1;
   int? _pendingNavTarget;
+  double? _lastPagePos;
 
   bool get _isNavDragging => _longPressActive;
 
@@ -612,15 +621,25 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
           builder: (context, _) {
             final hasDimensions = widget.pageController.hasClients &&
                 widget.pageController.position.haveDimensions;
-            final pagePos = (hasDimensions
-                    ? (widget.pageController.page ?? widget.activeIndex.toDouble())
-                    : widget.activeIndex.toDouble())
+            final rawPage = hasDimensions ? widget.pageController.page : null;
+            if (rawPage != null) {
+              _lastPagePos = rawPage.clamp(0.0, 3.0);
+            } else if (!widget.isPageDragging) {
+              _lastPagePos = null;
+            }
+            final pagePos = (rawPage ??
+                    (widget.isPageDragging ? _lastPagePos : null) ??
+                    widget.activeIndex.toDouble())
                 .clamp(0.0, 3.0);
             final pillPos = (_navDragPos.value ?? pagePos).clamp(0.0, 3.0);
             final showSlidingPill =
-                _isNavDragging || _dragSettleCtrl.isAnimating || widget.isPageDragging;
-            final activeTab =
-                showSlidingPill ? pillPos.round().clamp(0, 3) : widget.activeIndex;
+                _isNavDragging || _dragSettleCtrl.isAnimating;
+            final isPageGesture = !showSlidingPill && widget.isPageDragging;
+            final activeTab = showSlidingPill
+                ? pillPos.round().clamp(0, 3)
+                : (isPageGesture
+                    ? pagePos.round().clamp(0, 3)
+                    : widget.activeIndex);
 
             final frac = (pillPos - pillPos.round()).abs();
             final stretch = frac * 8.0;
@@ -655,6 +674,9 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
                         bgPrimary: nova.bgPrimary,
                         selectedPillColor: selectedPillColor,
                         skipDrawSelector: showSlidingPill,
+                        gestureSelectedOverride: isPageGesture
+                            ? (1.0 - (i - pagePos).abs()).clamp(0.0, 1.0)
+                            : null,
                         hasUnseenSettings: widget.hasUnseenSettings,
                         deletionBadge: widget.deletionBadge,
                         hasUser: widget.hasUser,
@@ -684,14 +706,26 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
           duration: widget.visualEffects ? const Duration(milliseconds: 220) : Duration.zero,
           curve: Curves.easeOutCubic,
           scale: _isNavDragging ? 1.035 : 1.0,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(31),
-            child: nova.blurEffect
-                ? BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                    child: barContent,
-                  )
-                : barContent,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(31),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: nova.isDark ? 0.22 : 0.12),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(31),
+              child: nova.blurEffect
+                  ? BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                      child: barContent,
+                    )
+                  : barContent,
+            ),
           ),
         ),
       ),
@@ -709,6 +743,7 @@ class _NavTabItem extends StatefulWidget {
   final Color bgPrimary;
   final Color selectedPillColor;
   final bool skipDrawSelector;
+  final double? gestureSelectedOverride;
   final bool hasUnseenSettings;
   final String? deletionBadge;
   final bool hasUser;
@@ -726,6 +761,7 @@ class _NavTabItem extends StatefulWidget {
     required this.bgPrimary,
     required this.selectedPillColor,
     required this.skipDrawSelector,
+    this.gestureSelectedOverride,
     required this.hasUnseenSettings,
     required this.deletionBadge,
     required this.hasUser,
@@ -755,7 +791,13 @@ class _NavTabItemState extends State<_NavTabItem>
   @override
   void didUpdateWidget(covariant _NavTabItem oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.isActive != oldWidget.isActive) {
+    if (oldWidget.gestureSelectedOverride != null &&
+        widget.gestureSelectedOverride == null) {
+      _ctrl.value = oldWidget.gestureSelectedOverride!.clamp(0.0, 1.0);
+    }
+    if (widget.isActive != oldWidget.isActive ||
+        (oldWidget.gestureSelectedOverride != null &&
+            widget.gestureSelectedOverride == null)) {
       if (!widget.visualEffects) {
         _ctrl.value = widget.isActive ? 1.0 : 0.0;
       } else {
@@ -870,13 +912,14 @@ class _NavTabItemState extends State<_NavTabItem>
                     );
           }
 
-          final selectorAlpha = Curves.decelerate.transform(progress);
-          final selectorScale = lerpDouble(0.6, 1.0, progress)!;
+          final pillProgress = widget.gestureSelectedOverride ?? progress;
+          final selectorAlpha = Curves.decelerate.transform(pillProgress);
+          final selectorScale = lerpDouble(0.6, 1.0, pillProgress)!;
 
           return Stack(
             alignment: Alignment.center,
             children: [
-              if (!widget.skipDrawSelector && progress > 0.001)
+              if (!widget.skipDrawSelector && pillProgress > 0.001)
                 Positioned.fill(
                   child: Transform.scale(
                     scale: selectorScale,
@@ -994,18 +1037,26 @@ class _SinglePageScrollPhysics extends PageScrollPhysics {
         return null;
       }
       final tolerance = toleranceFor(position);
-      var page = position is PageMetrics
+      final currentPage = position is PageMetrics
           ? (position.page ?? position.pixels / position.viewportDimension)
           : position.pixels / position.viewportDimension;
-      if (velocity < -300.0) {
-        page -= 0.5;
-      } else if (velocity > 300.0) {
-        page += 0.5;
+      final delta = currentPage - anchor;
+      var targetPage = anchor;
+      if (velocity.abs() >= 220.0) {
+        if (velocity > 0 && delta >= -0.05) {
+          targetPage = anchor + 1;
+        } else if (velocity < 0 && delta <= 0.05) {
+          targetPage = anchor - 1;
+        }
+      } else if (delta >= 0.33) {
+        targetPage = anchor + 1;
+      } else if (delta <= -0.33) {
+        targetPage = anchor - 1;
       }
-      final targetPage = page.round().clamp(
-            math.max(0, anchor - 1),
-            math.min(3, anchor + 1),
-          );
+      targetPage = targetPage.clamp(
+        math.max(0, anchor - 1),
+        math.min(3, anchor + 1),
+      );
       final target = targetPage * position.viewportDimension;
       if ((target - position.pixels).abs() > 0.001) {
         return ScrollSpringSimulation(

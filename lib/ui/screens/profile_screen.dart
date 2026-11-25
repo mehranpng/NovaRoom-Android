@@ -184,77 +184,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _openAvatarViewer() async {
-    final state = AppScope.read(context);
-    final user = state.currentUser;
-    if (user == null || user.avatar.isEmpty) return;
-    final bytes = await state.files.fetchAndDecryptAvatar(user.avatar);
-    if (!mounted || bytes == null) return;
-    await _openAvatarViewerWithBytes(bytes, user.name);
-  }
-
-  void _showAvatarOptionsSheet(bool hasAvatar) {
-    if (!hasAvatar) {
-      _pickAndUploadAvatar();
-      return;
-    }
-    final nova = AppPalette.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: nova.bgSecondary,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                leading: Icon(Icons.photo_camera_outlined, color: nova.accent),
-                title: Text(
-                  'انتخاب تصویر جدید',
-                  style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w600),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _pickAndUploadAvatar();
-                },
-              ),
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                leading: Icon(Icons.visibility_outlined, color: nova.textPrimary),
-                title: Text(
-                  'مشاهده تصویر',
-                  style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w600),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _openAvatarViewer();
-                },
-              ),
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
-                title: Text(
-                  'حذف تصویر',
-                  style: TextStyle(
-                    color: AppPalette.danger(context),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  _removeAvatar();
-                },
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _openMoreMenu(AppState state, AppUser user) async {
     final nova = AppPalette.of(context);
     final dangerColor = AppPalette.danger(context);
@@ -357,7 +286,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         updatingAvatar: _updatingAvatar,
         extraTopOffset: hasMusic ? 56.0 : 0.0,
         bottomPadding: 108.0,
-        onEmptyAvatarTap: _pickAndUploadAvatar,
         onOpenFullScreenAvatar: (bytes) => _openAvatarViewerWithBytes(bytes, user.name),
         trailingActions: [
           Container(
@@ -374,7 +302,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             iconBuilder: (color, filled) =>
                 TgProfilePhotoIcon(size: 22, color: color, filled: filled),
             label: 'تغییر تصویر',
-            onTap: () => _showAvatarOptionsSheet(user.avatar.isNotEmpty),
+            onTap: _pickAndUploadAvatar,
           ),
           TelegramProfileActionItem(
             iconBuilder: (color, filled) =>

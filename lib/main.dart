@@ -31,6 +31,13 @@ class NovaRoomBootstrap extends StatefulWidget {
 
 class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindingObserver {
   final AppState _state = AppState();
+  ThemeData? _cachedLightTheme;
+  ThemeData? _cachedDarkTheme;
+  String? _cachedAccentId;
+  AccentIntensity? _cachedAccentIntensity;
+  bool? _cachedUltraDark;
+  bool? _cachedBlurEffect;
+  bool? _cachedVisualEffects;
 
   @override
   void initState() {
@@ -78,31 +85,43 @@ class _NovaRoomBootstrapState extends State<NovaRoomBootstrap> with WidgetsBindi
             AppThemeMode.system => ThemeMode.system,
           };
 
-          final lightTheme = AppPalette.buildThemeData(
-            isDark: false,
-            accentId: _state.accentId,
-            accentIntensity: _state.accentIntensity,
-            ultraDark: _state.ultraDarkMode,
-            blurEffect: _state.blurEffect,
-            visualEffects: _state.visualEffects,
-          );
-
-          final darkTheme = AppPalette.buildThemeData(
-            isDark: true,
-            accentId: _state.accentId,
-            accentIntensity: _state.accentIntensity,
-            ultraDark: _state.ultraDarkMode,
-            blurEffect: _state.blurEffect,
-            visualEffects: _state.visualEffects,
-          );
+          if (_cachedLightTheme == null ||
+              _cachedDarkTheme == null ||
+              _cachedAccentId != _state.accentId ||
+              _cachedAccentIntensity != _state.accentIntensity ||
+              _cachedUltraDark != _state.ultraDarkMode ||
+              _cachedBlurEffect != _state.blurEffect ||
+              _cachedVisualEffects != _state.visualEffects) {
+            _cachedAccentId = _state.accentId;
+            _cachedAccentIntensity = _state.accentIntensity;
+            _cachedUltraDark = _state.ultraDarkMode;
+            _cachedBlurEffect = _state.blurEffect;
+            _cachedVisualEffects = _state.visualEffects;
+            _cachedLightTheme = AppPalette.buildThemeData(
+              isDark: false,
+              accentId: _state.accentId,
+              accentIntensity: _state.accentIntensity,
+              ultraDark: _state.ultraDarkMode,
+              blurEffect: _state.blurEffect,
+              visualEffects: _state.visualEffects,
+            );
+            _cachedDarkTheme = AppPalette.buildThemeData(
+              isDark: true,
+              accentId: _state.accentId,
+              accentIntensity: _state.accentIntensity,
+              ultraDark: _state.ultraDarkMode,
+              blurEffect: _state.blurEffect,
+              visualEffects: _state.visualEffects,
+            );
+          }
 
           return MaterialApp(
             title: 'NovaRoom',
             debugShowCheckedModeBanner: false,
             scrollBehavior: const _NovaScrollBehavior(),
             themeMode: materialThemeMode,
-            theme: lightTheme,
-            darkTheme: darkTheme,
+            theme: _cachedLightTheme,
+            darkTheme: _cachedDarkTheme,
             locale: const Locale('fa', 'IR'),
             supportedLocales: const [
               Locale('fa', 'IR'),

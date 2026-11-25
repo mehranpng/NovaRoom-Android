@@ -309,19 +309,19 @@ class _NewChatScreenState extends State<NewChatScreen> {
       fillColor: nova.inputBg,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(9999),
         borderSide: BorderSide(color: nova.borderSecondary, width: 0.7),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(9999),
         borderSide: BorderSide(color: nova.borderPrimary, width: 0.7),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(9999),
         borderSide: BorderSide(color: nova.accent, width: 1.4),
       ),
       disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(9999),
         borderSide: BorderSide(
           color: nova.borderPrimary.withValues(alpha: 0.5),
           width: 0.7,
@@ -379,28 +379,46 @@ class _NewChatScreenState extends State<NewChatScreen> {
             children: [
               _buildModeSwitcher(nova, animate),
               const SizedBox(height: 12),
-              AnimatedSwitcher(
-                duration: animate
-                    ? const Duration(milliseconds: 220)
-                    : Duration.zero,
-                switchInCurve: MotionCurves.standard,
-                switchOutCurve: MotionCurves.standard,
-                layoutBuilder: (currentChild, previousChildren) => Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    ...previousChildren,
-                    ?currentChild,
-                  ],
-                ),
-                child: _mode == 'chat'
-                    ? _buildDirectSearch(context, state, nova, animate)
-                    : _buildGroupTab(
-                        context,
-                        state,
-                        nova,
-                        groupLimit,
-                        animate,
+              ClipRect(
+                child: AnimatedSwitcher(
+                  duration: animate
+                      ? const Duration(milliseconds: 280)
+                      : Duration.zero,
+                  switchInCurve: MotionCurves.easeOutQuint,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, animation) {
+                    final isGroupWidget = child.key == const ValueKey('group');
+                    final beginOffset = isGroupWidget
+                        ? const Offset(-1.0, 0.0)
+                        : const Offset(1.0, 0.0);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: beginOffset,
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
                       ),
+                    );
+                  },
+                  layoutBuilder: (currentChild, previousChildren) => Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      ...previousChildren,
+                      ?currentChild,
+                    ],
+                  ),
+                  child: _mode == 'chat'
+                      ? _buildDirectSearch(context, state, nova, animate)
+                      : _buildGroupTab(
+                          context,
+                          state,
+                          nova,
+                          groupLimit,
+                          animate,
+                        ),
+                ),
               ),
             ],
           ),
@@ -436,15 +454,6 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 decoration: BoxDecoration(
                   color: nova.accent,
                   borderRadius: BorderRadius.circular(9999),
-                  boxShadow: [
-                    BoxShadow(
-                      color: nova.accent.withValues(
-                        alpha: nova.isDark ? 0.34 : 0.24,
-                      ),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
                 ),
               ),
             ),
@@ -855,7 +864,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   ? null
                   : _handlePreviewAndJoin,
               color: nova.accentSoft,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(9999),
               padding: const EdgeInsets.symmetric(vertical: 13),
               child: Center(
                 child: _joiningGroup
@@ -994,7 +1003,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   ? null
                   : _handleCreateGroup,
               color: limitReached ? nova.bgTertiary : nova.accent,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(9999),
               padding: const EdgeInsets.symmetric(vertical: 13),
               child: Center(
                 child: _creatingGroup
@@ -1216,7 +1225,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 color: isCopied
                     ? AppPalette.success(context).withValues(alpha: 0.14)
                     : nova.accentSoft,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(9999),
                 child: AnimatedSwitcher(
                   duration: animate ? MotionCurves.fast : Duration.zero,
                   child: isCopied
@@ -1514,7 +1523,7 @@ class _GroupJoinBottomSheetState extends State<_GroupJoinBottomSheet> {
                         onPressed:
                             _joining ? null : () => Navigator.of(context).pop(),
                         color: nova.bgTertiary,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(9999),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         child: Center(
                           child: Text(
@@ -1533,7 +1542,7 @@ class _GroupJoinBottomSheetState extends State<_GroupJoinBottomSheet> {
                       child: NovaTapButton(
                         onPressed: _joining ? null : _confirmJoin,
                         color: nova.accent,
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(9999),
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         child: Center(
                           child: _joining

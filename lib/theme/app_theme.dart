@@ -188,6 +188,58 @@ class NovaColors extends ThemeExtension<NovaColors> {
       glassBorder: Color.lerp(glassBorder, other.glassBorder, t) ?? glassBorder,
     );
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is NovaColors &&
+        other.isDark == isDark &&
+        other.ultraDark == ultraDark &&
+        other.blurEffect == blurEffect &&
+        other.visualEffects == visualEffects &&
+        other.accentIntensity == accentIntensity &&
+        other.accent == accent &&
+        other.accentSoft == accentSoft &&
+        other.accentBorder == accentBorder &&
+        other.bgPrimary == bgPrimary &&
+        other.bgSecondary == bgSecondary &&
+        other.bgTertiary == bgTertiary &&
+        other.borderPrimary == borderPrimary &&
+        other.borderSecondary == borderSecondary &&
+        other.textPrimary == textPrimary &&
+        other.textSecondary == textSecondary &&
+        other.textTertiary == textTertiary &&
+        other.incomingBubble == incomingBubble &&
+        other.inputBg == inputBg &&
+        other.glassSurface == glassSurface &&
+        other.glassElevated == glassElevated &&
+        other.glassBorder == glassBorder;
+  }
+
+  @override
+  int get hashCode => Object.hashAll([
+        isDark,
+        ultraDark,
+        blurEffect,
+        visualEffects,
+        accentIntensity,
+        accent,
+        accentSoft,
+        accentBorder,
+        bgPrimary,
+        bgSecondary,
+        bgTertiary,
+        borderPrimary,
+        borderSecondary,
+        textPrimary,
+        textSecondary,
+        textTertiary,
+        incomingBubble,
+        inputBg,
+        glassSurface,
+        glassElevated,
+        glassBorder,
+      ]);
 }
 
 class AppPalette {
