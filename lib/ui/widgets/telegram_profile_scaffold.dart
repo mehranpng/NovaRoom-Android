@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import 'chess_champion_3d.dart';
 import 'edge_blur.dart';
 import 'encrypted_avatar.dart';
 import 'nova_icons.dart';
@@ -1050,18 +1051,18 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                             expandProgress,
                           )!,
                           top: textTop,
-                          child: IgnorePointer(
-                            child: Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Align(
-                                    alignment: Alignment(textAlignX, 0.0),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Align(
+                                  alignment: Alignment(textAlignX, 0.0),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: IgnorePointer(
                                           child: Text(
                                             widget.name,
                                             maxLines: 1,
@@ -1092,19 +1093,32 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                             ),
                                           ),
                                         ),
-                                        if (widget.verified) ...[
-                                          const SizedBox(width: 6),
-                                          const VerifiedBadge(size: 19),
-                                        ],
-                                        if (widget.isChessChampion) ...[
-                                          const SizedBox(width: 5),
-                                          const ChessChampionBadge(size: 18),
-                                        ],
+                                      ),
+                                      if (widget.verified) ...[
+                                        const SizedBox(width: 6),
+                                        const IgnorePointer(
+                                          child: VerifiedBadge(size: 19),
+                                        ),
                                       ],
-                                    ),
+                                      if (widget.isChessChampion) ...[
+                                        const SizedBox(width: 6),
+                                        ChessChampionProfileBadge(
+                                          size: 22,
+                                          showEntranceHint: true,
+                                          onTap: () => showChessChampionSheet(
+                                            context,
+                                            ownerName: widget.name,
+                                            ownerAvatar: widget.avatar,
+                                            ownerVerified: widget.verified,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
                                   ),
-                                  const SizedBox(height: 3),
-                                  Align(
+                                ),
+                                const SizedBox(height: 3),
+                                IgnorePointer(
+                                  child: Align(
                                     alignment: Alignment(textAlignX, 0.0),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -1160,8 +1174,8 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                       ],
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
