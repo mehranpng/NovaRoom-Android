@@ -532,23 +532,55 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                         state.setChatNotifyMode(chat.id, isMuted ? 'all' : 'muted');
                                       },
                                     ),
-                                  if (!chat.isSavedMessages && !chat.isOfficialChannel)
-                                    ListTile(
-                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                                      leading: TgAssetIcon(
-                                        TgAssets.msgDelete,
-                                        size: 22,
-                                        color: AppPalette.danger(context),
+                                  if (!chat.isSavedMessages && !chat.isOfficialChannel) ...[
+                                    if (chat.isGroup) ...[
+                                      ListTile(
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                        leading: TgProfileLeaveIcon(
+                                          size: 22,
+                                          color: nova.textPrimary,
+                                        ),
+                                        title: const Text('خروج از گروه'),
+                                        onTap: () {
+                                          Navigator.of(ctx).pop();
+                                          _confirmLeaveGroup(chat);
+                                        },
                                       ),
-                                      title: Text(
-                                        chat.isGroup && !isOwner ? 'خروج از گروه' : (chat.isGroup ? 'حذف گروه' : 'حذف گفتگو'),
-                                        style: TextStyle(color: AppPalette.danger(context)),
+                                      if (isOwner || (state.currentUser?.adminLevel ?? '').isNotEmpty)
+                                        ListTile(
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                          leading: TgAssetIcon(
+                                            TgAssets.msgDelete,
+                                            size: 22,
+                                            color: AppPalette.danger(context),
+                                          ),
+                                          title: Text(
+                                            'حذف گروه',
+                                            style: TextStyle(color: AppPalette.danger(context)),
+                                          ),
+                                          onTap: () {
+                                            Navigator.of(ctx).pop();
+                                            _confirmDeleteChat(chat);
+                                          },
+                                        ),
+                                    ] else
+                                      ListTile(
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                        leading: TgAssetIcon(
+                                          TgAssets.msgDelete,
+                                          size: 22,
+                                          color: AppPalette.danger(context),
+                                        ),
+                                        title: Text(
+                                          'حذف گفتگو',
+                                          style: TextStyle(color: AppPalette.danger(context)),
+                                        ),
+                                        onTap: () {
+                                          Navigator.of(ctx).pop();
+                                          _confirmDeleteChat(chat);
+                                        },
                                       ),
-                                      onTap: () {
-                                        Navigator.of(ctx).pop();
-                                        _confirmDeleteChat(chat, isOwner: isOwner);
-                                      },
-                                    ),
+                                  ],
                                 ],
                               ),
                       ),
@@ -563,16 +595,40 @@ class _ChatListScreenState extends State<ChatListScreen> {
     );
   }
 
-  void _confirmDeleteChat(ChatThread chat, {required bool isOwner}) {
+  void _confirmLeaveGroup(ChatThread chat) {
     final state = AppScope.read(context);
-    final actionLabel = chat.isGroup && !isOwner ? 'خروج' : 'حذف';
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(chat.isGroup && !isOwner ? 'خروج از گروه' : 'حذف گفتگو'),
+        title: const Text('خروج از گروه'),
+        content: Text('آیا از خروج از گروه «${chat.otherUser.name}» مطمئن هستید؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppPalette.danger(context)),
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              state.leaveGroup(chat.id);
+            },
+            child: const Text('خروج'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmDeleteChat(ChatThread chat) {
+    final state = AppScope.read(context);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(chat.isGroup ? 'حذف گروه' : 'حذف گفتگو'),
         content: Text(
-          chat.isGroup && !isOwner
-              ? 'آیا از خروج از گروه «${chat.otherUser.name}» مطمئن هستید؟'
+          chat.isGroup
+              ? 'آیا از حذف کامل گروه «${chat.otherUser.name}» مطمئن هستید؟ این کار قابل بازگشت نیست.'
               : 'آیا از حذف گفتگوی «${chat.otherUser.name}» مطمئن هستید؟ این کار قابل بازگشت نیست.',
         ),
         actions: [
@@ -586,7 +642,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
               Navigator.of(ctx).pop();
               state.deleteChat(chat.id);
             },
-            child: Text(actionLabel),
+            child: const Text('حذف'),
           ),
         ],
       ),
@@ -1030,30 +1086,36 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       },
                       splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
                       highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
-                        child: Row(
-                          children: [
-                            EncryptedAvatar(
-                              avatar: chat.otherUser.avatar,
-                              name: chat.otherUser.name,
-                              size: 54,
-                              online: chat.otherUser.online && !chat.isGroup && !chat.isSavedMessages,
-                              showOnlineDot: !chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel,
-                              isGroup: chat.isGroup,
-                              isSavedMessages: chat.isSavedMessages,
-                              isOfficialChannel: chat.isOfficialChannel,
-                              isChessChampion: chat.otherUser.isChessChampion,
-                              onlineBorderColor: rowBg,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Row(
-                                    children: [
+                      child: SizedBox(
+                        height: 72,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              EncryptedAvatar(
+                                avatar: chat.otherUser.avatar,
+                                name: chat.otherUser.name,
+                                size: 54,
+                                online: chat.otherUser.online && !chat.isGroup && !chat.isSavedMessages,
+                                showOnlineDot: !chat.isGroup && !chat.isSavedMessages && !chat.isOfficialChannel,
+                                isGroup: chat.isGroup,
+                                isSavedMessages: chat.isSavedMessages,
+                                isOfficialChannel: chat.isOfficialChannel,
+                                isChessChampion: chat.otherUser.isChessChampion,
+                                onlineBorderColor: rowBg,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      height: 22,
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
                                       Expanded(
                                         child: Row(
                                           children: [
@@ -1189,11 +1251,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                             ],
                                           ),
                                         ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 3.5),
-                                  Row(
-                                    children: [
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3.5),
+                                    SizedBox(
+                                      height: 24,
+                                      child: Row(
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
                                       Expanded(child: _buildSubtitle(chat, state, nova)),
                                       if (hasTrailingBadge) const SizedBox(width: 8),
                                       if (chat.unreadReactionIds.isNotEmpty)
@@ -1249,12 +1315,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                             ),
                                           ),
                                         ),
-                                    ],
-                                  ),
-                                ],
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

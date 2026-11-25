@@ -881,19 +881,46 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                                 state.toggleBlockUser(chat.otherUser);
                               },
                             ),
-                          ListTile(
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
-                            title: Text(
-                              chat.isGroup ? 'خروج / حذف گروه' : 'حذف گفتگو',
-                              style: TextStyle(color: AppPalette.danger(context)),
+                          if (chat.isGroup && !chat.isOfficialChannel) ...[
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              leading: Icon(Icons.logout_rounded, color: nova.textPrimary),
+                              title: const Text('خروج از گروه'),
+                              onTap: () async {
+                                Navigator.of(ctx).pop();
+                                await state.leaveGroup(widget.chatId);
+                                if (mounted) Navigator.of(context).pop();
+                              },
                             ),
-                            onTap: () {
-                              Navigator.of(ctx).pop();
-                              state.deleteChat(widget.chatId);
-                              Navigator.of(context).pop();
-                            },
-                          ),
+                            if (chat.otherUser.createdBy == state.currentUser?.chatId ||
+                                (state.currentUser?.adminLevel ?? '').isNotEmpty)
+                              ListTile(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                                leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
+                                title: Text(
+                                  'حذف گروه',
+                                  style: TextStyle(color: AppPalette.danger(context)),
+                                ),
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  state.deleteChat(widget.chatId);
+                                  Navigator.of(context).pop();
+                                },
+                              ),
+                          ] else if (!chat.isSavedMessages && !chat.isOfficialChannel)
+                            ListTile(
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              leading: Icon(Icons.delete_outline_rounded, color: AppPalette.danger(context)),
+                              title: Text(
+                                'حذف گفتگو',
+                                style: TextStyle(color: AppPalette.danger(context)),
+                              ),
+                              onTap: () {
+                                Navigator.of(ctx).pop();
+                                state.deleteChat(widget.chatId);
+                                Navigator.of(context).pop();
+                              },
+                            ),
                         ],
                       ),
               ),
@@ -946,10 +973,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     final chat = state.chats.firstWhere(
       (c) => c.id == widget.chatId,
-      orElse: () => ChatThread(
-        id: widget.chatId,
-        otherUser: AppUser(chatId: widget.chatId, username: '', name: 'گفتگو'),
-      ),
+      orElse: () =>
+          state.pendingDirectThreads[widget.chatId] ??
+          ChatThread(
+            id: widget.chatId,
+            otherUser: AppUser(chatId: widget.chatId, username: '', name: 'گفتگو'),
+          ),
     );
     final messages = state.messagesByChat[widget.chatId] ?? const <ChatMessage>[];
     final isBlocked = !chat.isGroup && state.isUserBlocked(chat.otherUser.chatId);

@@ -46,6 +46,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
   bool _canManageGroup = false;
   bool _editingGroup = false;
   bool _savingGroup = false;
+  bool _openingDirectChat = false;
   bool _membershipClosed = false;
   final _groupNameCtrl = TextEditingController();
   String _groupAvatar = '';
@@ -486,14 +487,11 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
             ),
             onPressed: () async {
               Navigator.of(ctx).pop();
-              try {
-                await state.api.post('/groups/${Uri.encodeComponent(cid)}/leave');
-                await state.loadChats();
-                if (mounted) {
-                  Navigator.of(context).pop();
-                  widget.onLeftGroup?.call();
-                }
-              } catch (_) {}
+              final left = await state.leaveGroup(cid);
+              if (left && mounted) {
+                Navigator.of(context).pop();
+                widget.onLeftGroup?.call();
+              }
             },
             child: const Text('خروج'),
           ),
@@ -502,20 +500,68 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     );
   }
 
+  Future<void> _deleteGroup() async {
+    final state = AppScope.read(context);
+    final cid = widget.chatId ?? _user.chatId;
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('حذف گروه'),
+        content: const Text('آیا از حذف کامل این گروه مطمئن هستید؟ این کار قابل بازگشت نیست.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppPalette.danger(context),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.of(ctx).pop();
+              await state.deleteChat(cid);
+              if (mounted) {
+                Navigator.of(context).pop();
+                widget.onLeftGroup?.call();
+              }
+            },
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openDirectChat(AppState state) async {
+    if (_openingDirectChat) return;
+    final existing = _findExistingThread(state);
+    if (!_isGroup &&
+        existing != null &&
+        widget.chatId != null &&
+        widget.chatId == existing.id) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _openingDirectChat = true;
     final nav = Navigator.of(context);
-    final cid = await state.openDirectChatWithUser(_user);
-    if (!mounted || cid == null || cid.isEmpty) return;
-    if (widget.onOpenChat != null) {
-      nav.pop();
-      widget.onOpenChat!(cid);
-    } else {
+    try {
+      String? cid;
+      if (existing != null && !existing.isGroup && existing.id.isNotEmpty) {
+        cid = existing.id;
+        unawaited(state.openChat(cid));
+      } else {
+        cid = await state.openDirectChatWithUser(_user);
+      }
+      if (!mounted || cid == null || cid.isEmpty) return;
       await nav.pushReplacement(
         novaPageRoute(
           visualEffects: state.visualEffects,
-          builder: (_) => ChatRoomScreen(chatId: cid),
+          builder: (_) => ChatRoomScreen(chatId: cid!),
         ),
       );
+    } finally {
+      if (mounted) _openingDirectChat = false;
     }
   }
 
@@ -938,6 +984,17 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
         isDanger: true,
         onTap: _leaveGroup,
       ),
+      if (canManage)
+        TelegramProfileActionItem(
+          iconBuilder: (color, _) => TgAssetIcon(
+            TgAssets.msgDelete,
+            size: 22,
+            color: color,
+          ),
+          label: 'حذف گروه',
+          isDanger: true,
+          onTap: _deleteGroup,
+        ),
     ];
 
     return TelegramProfileScaffold(

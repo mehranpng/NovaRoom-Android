@@ -72,6 +72,7 @@ class AppState extends ChangeNotifier {
   bool autoDownloadFiles = false;
 
   List<ChatThread> chats = [];
+  final Map<String, ChatThread> pendingDirectThreads = {};
   List<String> pinnedChatIds = [];
   List<String> blockedChatIds = [];
   final Map<String, List<ChatMessage>> messagesByChat = {};
@@ -1137,6 +1138,9 @@ class AppState extends ChangeNotifier {
         parsed.add(ChatThread.fromJson(map));
       }
       chats = parsed;
+      pendingDirectThreads.removeWhere(
+        (cid, _) => chats.any((c) => c.id == cid),
+      );
       _sortChats();
       notifyListeners();
     } catch (_) {
@@ -1262,6 +1266,20 @@ class AppState extends ChangeNotifier {
       unawaited(notifications.cancelChatNotification(chatId));
       notifyListeners();
     } catch (_) {}
+  }
+
+  Future<bool> leaveGroup(String chatId) async {
+    try {
+      await api.post('/groups/${Uri.encodeComponent(chatId)}/leave');
+      chats.removeWhere((c) => c.id == chatId);
+      messagesByChat.remove(chatId);
+      if (activeChatId == chatId) activeChatId = null;
+      unawaited(notifications.cancelChatNotification(chatId));
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> loadBlockedUsers() async {
@@ -1597,13 +1615,36 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> openDirectChatWithUser(AppUser user) async {
-    try {
-      final res = await api.post('/chats', body: {'targetChatId': user.chatId});
-      final cid = (res['chatId'] ?? res['id'] ?? '').toString();
-      await loadChats();
-      if (cid.isNotEmpty) {
-        await openChat(cid);
+    final targetId = user.chatId.trim();
+    if (targetId.isEmpty) return null;
+    for (final c in chats) {
+      if (!c.isGroup && c.otherUser.chatId == targetId && c.id.isNotEmpty) {
+        unawaited(openChat(c.id));
+        return c.id;
       }
+    }
+    try {
+      final res = await api.post('/chats', body: {'targetChatId': targetId});
+      final cid = (res is Map ? (res['chatId'] ?? res['id'] ?? '') : '')
+          .toString()
+          .trim();
+      if (cid.isEmpty) return null;
+      if (chats.every((c) => c.id != cid)) {
+        pendingDirectThreads[cid] = ChatThread(
+          id: cid,
+          otherUser: user,
+          participantIds: [
+            if (currentUser != null) currentUser!.chatId,
+            targetId,
+          ],
+          updatedAt: DateTime.now().millisecondsSinceEpoch,
+        );
+        notifyListeners();
+      }
+      try {
+        await loadChats();
+      } catch (_) {}
+      unawaited(openChat(cid));
       return cid;
     } on ApiException catch (_) {
       return null;

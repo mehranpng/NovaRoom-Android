@@ -116,21 +116,49 @@ String formatLastSeenText({
   if (hideOnline) return 'آخرین بازدید به تازگی';
   if (online) return 'آنلاین';
   if (lastSeenCategory == 'recently') return 'آخرین بازدید به تازگی';
-  if (lastSeenCategory == 'within_week') return 'آخرین بازدید اخیراً در این هفته';
-  if (lastSeenCategory == 'within_month') return 'آخرین بازدید اخیراً در این ماه';
+  if (lastSeenCategory == 'within_week') return 'آخرین بازدید در این هفته';
+  if (lastSeenCategory == 'within_month') return 'آخرین بازدید در این ماه';
   if (lastSeenCategory == 'long_time_ago') return 'آخرین بازدید خیلی وقت پیش';
   if (lastSeen == null || lastSeen <= 0) return 'آفلاین';
 
-  final diffSec = ((DateTime.now().millisecondsSinceEpoch - lastSeen) / 1000).floor();
-  if (diffSec < 60) return 'آخرین بازدید لحظاتی پیش';
-  final diffMin = diffSec ~/ 60;
-  if (diffMin < 60) return 'آخرین بازدید ${toPersianDigits(diffMin)} دقیقه پیش';
-  final diffHour = diffMin ~/ 60;
-  if (diffHour < 24) return 'آخرین بازدید ${toPersianDigits(diffHour)} ساعت پیش';
-  final diffDays = diffHour ~/ 24;
-  if (diffDays == 1) return 'آخرین بازدید دیروز ساعت ${formatTimeHm(lastSeen)}';
-  if (diffDays < 7) return 'آخرین بازدید ${toPersianDigits(diffDays)} روز پیش';
-  return 'آخرین بازدید ${formatJalaliDate(lastSeen)}';
+  final nowDt = toTehranTime(DateTime.now().millisecondsSinceEpoch);
+  final seenDt = toTehranTime(lastSeen);
+  final todayDay = DateTime.utc(nowDt.year, nowDt.month, nowDt.day);
+  final seenDay = DateTime.utc(seenDt.year, seenDt.month, seenDt.day);
+  final dayDiff = todayDay.difference(seenDay).inDays;
+  final timeStr = formatTimeHm(lastSeen);
+
+  if (dayDiff <= 0) {
+    return 'آخرین بازدید امروز ساعت $timeStr';
+  }
+  if (dayDiff == 1) {
+    return 'آخرین بازدید دیروز ساعت $timeStr';
+  }
+
+  final jNow = gregorianToJalali(nowDt.year, nowDt.month, nowDt.day);
+  final jSeen = gregorianToJalali(seenDt.year, seenDt.month, seenDt.day);
+  if (jSeen.year == jNow.year) {
+    const months = [
+      '',
+      'فروردین',
+      'اردیبهشت',
+      'خرداد',
+      'تیر',
+      'مرداد',
+      'شهریور',
+      'مهر',
+      'آبان',
+      'آذر',
+      'دی',
+      'بهمن',
+      'اسفند',
+    ];
+    final monthName =
+        (jSeen.month >= 1 && jSeen.month <= 12) ? months[jSeen.month] : '${jSeen.month}';
+    return 'آخرین بازدید ${toPersianDigits(jSeen.day)} $monthName ساعت $timeStr';
+  }
+
+  return 'آخرین بازدید ${formatJalaliDate(lastSeen)} ساعت $timeStr';
 }
 
 String formatFileSize(int bytes) {

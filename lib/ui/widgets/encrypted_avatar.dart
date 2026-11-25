@@ -3,9 +3,32 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
-import 'nova_icons.dart';
 import 'screen_transition.dart';
 import 'telegram_icons.dart';
+
+const List<List<Color>> webAvatarGradients = [
+  [Color(0xFF8B5CF6), Color(0xFF9333EA)],
+  [Color(0xFF2563EB), Color(0xFF0891B2)],
+  [Color(0xFF10B981), Color(0xFF0D9488)],
+  [Color(0xFFF97316), Color(0xFFDC2626)],
+  [Color(0xFFEC4899), Color(0xFFE11D48)],
+  [Color(0xFF6366F1), Color(0xFF3B82F6)],
+  [Color(0xFFF59E0B), Color(0xFFCA8A04)],
+  [Color(0xFF14B8A6), Color(0xFF16A34A)],
+];
+
+int avatarColorIndexForName(String name) {
+  var hash = 0;
+  for (var i = 0; i < name.length; i++) {
+    final shifted = (hash << 5).toSigned(32);
+    hash = name.codeUnitAt(i) + (shifted - hash);
+  }
+  return hash.abs() % webAvatarGradients.length;
+}
+
+List<Color> avatarGradientForName(String name) {
+  return webAvatarGradients[avatarColorIndexForName(name)];
+}
 
 class EncryptedAvatar extends StatefulWidget {
   final String? avatar;
@@ -84,14 +107,6 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
     setState(() => _bytes = data);
   }
 
-  static const List<List<Color>> _gradients = [
-    [Color(0xFF2563EB), Color(0xFF7C3AED)],
-    [Color(0xFF16A34A), Color(0xFF0F766E)],
-    [Color(0xFFEA580C), Color(0xFFDC2626)],
-    [Color(0xFFC026D3), Color(0xFFDB2777)],
-    [Color(0xFF0891B2), Color(0xFF2563EB)],
-  ];
-
   String _initials(String name) {
     final clean = name.trim();
     if (clean.isEmpty) return '?';
@@ -109,7 +124,7 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
   @override
   Widget build(BuildContext context) {
     final nova = AppPalette.of(context);
-    final grad = _gradients[widget.name.hashCode.abs() % _gradients.length];
+    final grad = avatarGradientForName(widget.name);
     final radius = BorderRadius.circular(widget.size / 2);
 
     Widget circle;
@@ -119,21 +134,23 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
         height: widget.size,
         decoration: BoxDecoration(
           borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              AppPalette.lighten(nova.accent, 0.08),
-              AppPalette.darken(nova.accent, 0.14),
-            ],
-          ),
+          color: nova.accent,
         ),
         child: Center(
-          child: TgAssetIcon(
-            TgAssets.chatsSaved,
-            size: widget.size * 0.54,
+          child: TgSavedMessagesFilledIcon(
+            size: widget.size * 0.50,
             color: Colors.white,
           ),
+        ),
+      );
+    } else if (widget.isOfficialChannel) {
+      circle = ClipRRect(
+        borderRadius: radius,
+        child: Image.asset(
+          'assets/images/ch.png',
+          width: widget.size,
+          height: widget.size,
+          fit: BoxFit.cover,
         ),
       );
     } else if (_bytes != null) {
@@ -145,22 +162,6 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
           height: widget.size,
           fit: BoxFit.cover,
           gaplessPlayback: true,
-        ),
-      );
-    } else if (widget.isOfficialChannel) {
-      circle = Container(
-        width: widget.size,
-        height: widget.size,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [nova.accent, const Color(0xFF7C3AED)],
-          ),
-        ),
-        child: Center(
-          child: NovaLogoIcon(size: widget.size * 0.56, color: Colors.white),
         ),
       );
     } else {
@@ -176,18 +177,16 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
           ),
         ),
         child: Center(
-          child: widget.isGroup
-              ? TgGroupBadgeIcon(size: widget.size * 0.50, color: Colors.white)
-              : Text(
-                  _initials(widget.name),
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: widget.size * 0.36,
-                    fontFamily: _hasPersianOrArabic(widget.name) ? 'Vazir' : 'Nunito',
-                    fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
-                  ),
-                ),
+          child: Text(
+            _initials(widget.name),
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: widget.size * 0.36,
+              fontFamily: _hasPersianOrArabic(widget.name) ? 'Vazir' : 'Nunito',
+              fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
+            ),
+          ),
         ),
       );
     }
@@ -202,28 +201,35 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
       return core;
     }
 
-    final dotSize = (widget.size * 0.25).clamp(9.0, 14.0);
+    final dotSize = (widget.size * 0.26).clamp(11.0, 15.0);
+    final ringWidth = (dotSize * 0.145).clamp(1.8, 2.2);
     return Stack(
       clipBehavior: Clip.none,
       children: [
         core,
-        if (widget.online)
-          Positioned(
-            right: 0,
-            bottom: 0,
+        Positioned(
+          right: 0,
+          bottom: 1,
+          child: AnimatedScale(
+            scale: widget.online ? 1.0 : 0.0,
+            duration: nova.visualEffects
+                ? const Duration(milliseconds: 150)
+                : Duration.zero,
+            curve: Curves.easeOutCubic,
             child: Container(
               width: dotSize,
               height: dotSize,
               decoration: BoxDecoration(
-                color: const Color(0xFF4CD964),
+                color: nova.accent,
                 shape: BoxShape.circle,
                 border: Border.all(
                   color: widget.onlineBorderColor ?? nova.bgPrimary,
-                  width: 2.2,
+                  width: ringWidth,
                 ),
               ),
             ),
           ),
+        ),
       ],
     );
   }

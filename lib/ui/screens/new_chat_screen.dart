@@ -14,6 +14,7 @@ import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
 import '../widgets/shimmer_skeleton.dart';
 import '../widgets/telegram_icons.dart';
+import 'contact_group_info_screen.dart';
 
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key});
@@ -32,7 +33,6 @@ class _NewChatScreenState extends State<NewChatScreen> {
   int _searchSeq = 0;
   List<AppUser> _searchResults = [];
   bool _searchingUsers = false;
-  String? _openingUserId;
   String _directError = '';
 
   List<Map<String, dynamic>> _ownedGroups = [];
@@ -131,24 +131,14 @@ class _NewChatScreenState extends State<NewChatScreen> {
     });
   }
 
-  Future<void> _handleSelectUser(AppUser user) async {
-    if (_openingUserId != null) return;
-    setState(() {
-      _openingUserId = user.chatId;
-      _directError = '';
-    });
+  void _handleSelectUser(AppUser user) {
     final state = AppScope.read(context);
-    final nav = Navigator.of(context);
-    final cid = await state.openDirectChatWithUser(user);
-    if (!mounted) return;
-    if (cid != null && cid.isNotEmpty) {
-      nav.pop(cid);
-      return;
-    }
-    setState(() {
-      _openingUserId = null;
-      _directError = 'امکان شروع گفتگو با این کاربر وجود ندارد';
-    });
+    Navigator.of(context).push(
+      novaPageRoute(
+        visualEffects: state.visualEffects,
+        builder: (_) => ContactGroupInfoScreen(user: user),
+      ),
+    );
   }
 
   String _extractInviteCode(String rawValue) {
@@ -500,7 +490,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        TgGroupsOutlineIcon(
+                        TgGroupBadgeIcon(
                           size: 19,
                           color: !isChat ? Colors.white : nova.textSecondary,
                         ),
@@ -713,9 +703,8 @@ class _NewChatScreenState extends State<NewChatScreen> {
   }
 
   Widget _buildUserRow(AppUser user, NovaColors nova) {
-    final isOpening = _openingUserId == user.chatId;
     return InkWell(
-      onTap: _openingUserId == null ? () => _handleSelectUser(user) : null,
+      onTap: () => _handleSelectUser(user),
       splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
       highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
       enableFeedback: false,
@@ -765,15 +754,6 @@ class _NewChatScreenState extends State<NewChatScreen> {
                 ],
               ),
             ),
-            if (isOpening)
-              SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: nova.accent,
-                ),
-              ),
           ],
         ),
       ),
@@ -1381,9 +1361,7 @@ class _GroupJoinBottomSheetState extends State<_GroupJoinBottomSheet> {
     final nova = AppPalette.of(context);
     final preview = widget.preview;
     final animate = state.visualEffects;
-    final membersLabel = preview.onlineMembers > 0
-        ? '${toPersianDigits(preview.onlineMembers)} آنلاین • ${toPersianDigits(preview.totalMembers)} عضو'
-        : '${toPersianDigits(preview.totalMembers)} عضو';
+    final membersLabel = '${toPersianDigits(preview.totalMembers)} عضو';
 
     return PopScope(
       canPop: !_joining,
@@ -1516,68 +1494,45 @@ class _GroupJoinBottomSheetState extends State<_GroupJoinBottomSheet> {
                   ),
                 )
               else
-                Row(
-                  children: [
-                    Expanded(
-                      child: NovaTapButton(
-                        onPressed:
-                            _joining ? null : () => Navigator.of(context).pop(),
-                        color: nova.bgTertiary,
-                        borderRadius: BorderRadius.circular(9999),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        child: Center(
-                          child: Text(
-                            'انصراف',
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      flex: 2,
-                      child: NovaTapButton(
-                        onPressed: _joining ? null : _confirmJoin,
-                        color: nova.accent,
-                        borderRadius: BorderRadius.circular(9999),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        child: Center(
-                          child: _joining
-                              ? const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    SizedBox(
-                                      width: 17,
-                                      height: 17,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'در حال عضویت...',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : const Text(
-                                  'عضویت در گروه',
+                SizedBox(
+                  width: double.infinity,
+                  child: NovaTapButton(
+                    onPressed: _joining ? null : _confirmJoin,
+                    color: nova.accent,
+                    borderRadius: BorderRadius.circular(9999),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    child: Center(
+                      child: _joining
+                          ? const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  width: 17,
+                                  height: 17,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'در حال عضویت...',
                                   style: TextStyle(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                        ),
-                      ),
+                              ],
+                            )
+                          : const Text(
+                              'عضویت در گروه',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                     ),
-                  ],
+                  ),
                 ),
             ],
           ),

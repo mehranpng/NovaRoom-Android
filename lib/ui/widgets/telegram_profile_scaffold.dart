@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import 'edge_blur.dart';
+import 'encrypted_avatar.dart';
 import 'nova_icons.dart';
 import 'nova_tap_button.dart';
 import 'screen_transition.dart';
@@ -452,14 +453,6 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   Uint8List? _avatarBytes;
   String? _loadedAvatarKey;
 
-  static const List<List<Color>> _gradients = [
-    [Color(0xFF2563EB), Color(0xFF7C3AED)],
-    [Color(0xFF16A34A), Color(0xFF0F766E)],
-    [Color(0xFFEA580C), Color(0xFFDC2626)],
-    [Color(0xFFC026D3), Color(0xFFDB2777)],
-    [Color(0xFF0891B2), Color(0xFF2563EB)],
-  ];
-
   static final ImageFilter _badgeBlur = ImageFilter.blur(
     sigmaX: 14,
     sigmaY: 14,
@@ -743,7 +736,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 1.5);
     final nameLineHeight = (25.0 * 1.42 * textScale).ceilToDouble();
-    final subtitleLineHeight = (14.5 * 1.42 * textScale).ceilToDouble();
+    final subtitleLineHeight = (13.0 * 1.42 * textScale).ceilToDouble();
     final textBlockHeight = nameLineHeight + 4.0 + subtitleLineHeight;
 
     final circleTopBase = topPad + 54.0;
@@ -753,7 +746,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
         ? (defaultActionsTopBase + 58.0 + 12.0)
         : (defaultTextTopBase + textBlockHeight + 14.0);
 
-    final grad = _gradients[widget.name.hashCode.abs() % _gradients.length];
+    final grad = avatarGradientForName(widget.name);
     final nameIsRtl = _hasPersianOrArabic(widget.name) || !isLtrText(widget.name);
     final subtitleIsRtl = _hasPersianOrArabic(widget.subtitle);
 
@@ -908,30 +901,21 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                     ),
                   ),
                   child: Center(
-                    child: widget.isGroup
-                        ? TgGroupBadgeIcon(
-                            size: lerpDouble(
-                              circleSize * 0.5,
-                              112.0,
-                              expandProgress,
-                            )!,
-                            color: Colors.white,
-                          )
-                        : Text(
-                            _initials(widget.name),
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: lerpDouble(
-                                circleSize * 0.36,
-                                82.0,
-                                expandProgress,
-                              )!,
-                              fontFamily:
-                                  _hasPersianOrArabic(widget.name) ? 'Vazir' : 'Nunito',
-                              fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
-                            ),
-                          ),
+                    child: Text(
+                      _initials(widget.name),
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: lerpDouble(
+                          circleSize * 0.36,
+                          82.0,
+                          expandProgress,
+                        )!,
+                        fontFamily:
+                            _hasPersianOrArabic(widget.name) ? 'Vazir' : 'Nunito',
+                        fontFamilyFallback: const ['Vazir', 'Nunito', 'sans-serif'],
+                      ),
+                    ),
                   ),
                 );
               }
@@ -1135,8 +1119,8 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                                 : TextDirection.ltr,
                                             style: TextStyle(
                                               fontSize:
-                                                  lerpDouble(13.5, 14.0, expandProgress)!,
-                                              fontWeight: FontWeight.w600,
+                                                  lerpDouble(12.2, 12.6, expandProgress)!,
+                                              fontWeight: FontWeight.w500,
                                               color: subtitleColor,
                                               shadows: expandProgress > 0.01
                                                   ? [
@@ -1155,7 +1139,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                           Text(
                                             ' • ',
                                             style: TextStyle(
-                                              fontSize: 13,
+                                              fontSize: 12.2,
                                               color: subtitleColor.withValues(alpha: 0.7),
                                             ),
                                           ),
@@ -1163,7 +1147,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                             widget.secondarySubtitle!,
                                             textDirection: TextDirection.ltr,
                                             style: TextStyle(
-                                              fontSize: 13,
+                                              fontSize: 12.2,
                                               fontFamily: 'Nunito',
                                               color: Color.lerp(
                                                 nova.textSecondary,

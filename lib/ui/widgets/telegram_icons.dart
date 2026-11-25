@@ -3060,3 +3060,89 @@ class _TgCheckPainter extends CustomPainter {
   bool shouldRepaint(covariant _TgCheckPainter oldDelegate) =>
       oldDelegate.color != color;
 }
+
+class TgSavedMessagesFilledIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSavedMessagesFilledIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..fillType = PathFillType.nonZero
+    ..moveTo(5.333, 13.07)
+    ..cubicTo(5.333, 10.083, 5.333, 8.59, 5.915, 7.45)
+    ..arcToPoint(
+      const Offset(8.245, 5.118),
+      radius: const Radius.circular(5.33),
+      clockwise: true,
+    )
+    ..cubicTo(9.386, 4.538, 10.88, 4.538, 13.867, 4.538)
+    ..lineTo(18.133, 4.538)
+    ..cubicTo(21.12, 4.538, 22.613, 4.538, 23.755, 5.118)
+    ..arcToPoint(
+      const Offset(26.085, 7.449),
+      radius: const Radius.circular(5.33),
+      clockwise: true,
+    )
+    ..cubicTo(26.667, 8.59, 26.667, 10.083, 26.667, 13.07)
+    ..lineTo(26.667, 22.818)
+    ..cubicTo(26.667, 25.058, 26.667, 26.178, 26.213, 26.731)
+    ..arcToPoint(
+      const Offset(24.603, 27.461),
+      radius: const Radius.circular(2.0),
+      clockwise: true,
+    )
+    ..cubicTo(23.888, 27.439, 23.045, 26.701, 21.359, 25.227)
+    ..lineTo(18.107, 22.381)
+    ..cubicTo(17.361, 21.728, 16.987, 21.401, 16.567, 21.277)
+    ..arcToPoint(
+      const Offset(15.433, 21.277),
+      radius: const Radius.circular(2.0),
+      clockwise: false,
+    )
+    ..cubicTo(15.013, 21.401, 14.639, 21.727, 13.893, 22.381)
+    ..lineTo(10.641, 25.227)
+    ..cubicTo(8.955, 26.701, 8.112, 27.439, 7.397, 27.462)
+    ..arcToPoint(
+      const Offset(5.787, 26.731),
+      radius: const Radius.circular(2.0),
+      clockwise: true,
+    )
+    ..cubicTo(5.333, 26.178, 5.333, 25.058, 5.333, 22.818)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgSavedMessagesFilledPainter(_path, c),
+      ),
+    );
+  }
+}
+
+class _TgSavedMessagesFilledPainter extends CustomPainter {
+  final Path path;
+  final Color color;
+
+  const _TgSavedMessagesFilledPainter(this.path, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 32.0, size.height / 32.0);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
+    canvas.drawPath(path, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TgSavedMessagesFilledPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.path != path;
+}
