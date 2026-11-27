@@ -56,3 +56,8 @@ telegram/
 
 # Local Linux desktop preview
 /linux/
+
+# Android release signing
+*.jks
+*.keystore
+android/key.properties

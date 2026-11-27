@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
@@ -4129,44 +4131,72 @@ class TgAttachFileMorphIcon extends StatelessWidget {
     required this.fillProgress,
   });
 
-  static final Path _outlinePath = Path()
-    ..moveTo(24.7, 15.5)
-    ..lineTo(39.779, 15.5)
-    ..cubicTo(40.7, 15.5, 41.58, 15.86, 42.24, 16.51)
-    ..lineTo(52.45, 26.58)
-    ..cubicTo(53.12, 27.22, 53.5, 28.11, 53.5, 29.04)
-    ..lineTo(53.5, 50.38)
-    ..cubicTo(53.5, 52.66, 51.62, 54.5, 49.3, 54.5)
-    ..lineTo(24.68, 54.5)
-    ..cubicTo(22.36, 54.5, 20.5, 52.66, 20.5, 50.38)
-    ..lineTo(20.5, 19.62)
-    ..cubicTo(20.5, 17.34, 22.38, 15.5, 24.7, 15.5)
-    ..close()
-    ..moveTo(39.5, 15.5)
-    ..lineTo(39.5, 26.5)
-    ..cubicTo(39.5, 28.1, 40.8, 29.4, 42.4, 29.4)
-    ..lineTo(53.5, 29.4);
+  static Path _normalizePath(Path raw) {
+    const scale = 1.20;
+    return raw.transform(
+      Float64List.fromList([
+        scale,
+        0,
+        0,
+        0,
+        0,
+        scale,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        36.0 - 37.0 * scale,
+        36.0 - 35.0 * scale,
+        0,
+        1,
+      ]),
+    );
+  }
 
-  static final Path _filledPath = Path()
-    ..fillType = PathFillType.evenOdd
-    ..moveTo(43.15125, 14.3808511)
-    ..cubicTo(42.24875, 13.4914894, 41.0375, 13, 39.77875, 13)
-    ..lineTo(24.7, 13)
-    ..cubicTo(21.1375, 13, 18, 16.106383, 18, 19.6170213)
-    ..lineTo(18, 50.3829787)
-    ..cubicTo(18, 53.893617, 21.11375, 57, 24.67625, 57)
-    ..lineTo(49.3, 57)
-    ..cubicTo(52.8625, 57, 56, 53.893617, 56, 50.3829787)
-    ..lineTo(56, 28.9851064)
-    ..cubicTo(56, 27.7446809, 55.50125, 26.5510638, 54.59875, 25.6851064)
-    ..lineTo(43.15125, 14.3808511)
-    ..close()
-    ..moveTo(39.375, 27.0425532)
-    ..lineTo(39.375, 16.5106383)
-    ..lineTo(52.4375, 29.3829787)
-    ..lineTo(41.75, 29.3829787)
-    ..cubicTo(40.44375, 29.3829787, 39.375, 28.3297872, 39.375, 27.0425532)
-    ..close();
+  static final Path _outlinePath = _normalizePath(
+    Path()
+      ..moveTo(24.7, 15.5)
+      ..lineTo(39.779, 15.5)
+      ..cubicTo(40.7, 15.5, 41.58, 15.86, 42.24, 16.51)
+      ..lineTo(52.45, 26.58)
+      ..cubicTo(53.12, 27.22, 53.5, 28.11, 53.5, 29.04)
+      ..lineTo(53.5, 50.38)
+      ..cubicTo(53.5, 52.66, 51.62, 54.5, 49.3, 54.5)
+      ..lineTo(24.68, 54.5)
+      ..cubicTo(22.36, 54.5, 20.5, 52.66, 20.5, 50.38)
+      ..lineTo(20.5, 19.62)
+      ..cubicTo(20.5, 17.34, 22.38, 15.5, 24.7, 15.5)
+      ..close()
+      ..moveTo(39.5, 15.5)
+      ..lineTo(39.5, 26.5)
+      ..cubicTo(39.5, 28.1, 40.8, 29.4, 42.4, 29.4)
+      ..lineTo(53.5, 29.4),
+  );
+
+  static final Path _filledPath = _normalizePath(
+    Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(43.15125, 14.3808511)
+      ..cubicTo(42.24875, 13.4914894, 41.0375, 13, 39.77875, 13)
+      ..lineTo(24.7, 13)
+      ..cubicTo(21.1375, 13, 18, 16.106383, 18, 19.6170213)
+      ..lineTo(18, 50.3829787)
+      ..cubicTo(18, 53.893617, 21.11375, 57, 24.67625, 57)
+      ..lineTo(49.3, 57)
+      ..cubicTo(52.8625, 57, 56, 53.893617, 56, 50.3829787)
+      ..lineTo(56, 28.9851064)
+      ..cubicTo(56, 27.7446809, 55.50125, 26.5510638, 54.59875, 25.6851064)
+      ..lineTo(43.15125, 14.3808511)
+      ..close()
+      ..moveTo(39.375, 27.0425532)
+      ..lineTo(39.375, 16.5106383)
+      ..lineTo(52.4375, 29.3829787)
+      ..lineTo(41.75, 29.3829787)
+      ..cubicTo(40.44375, 29.3829787, 39.375, 28.3297872, 39.375, 27.0425532)
+      ..close(),
+  );
 
   @override
   Widget build(BuildContext context) => _TgMorphIcon(
@@ -4175,7 +4205,7 @@ class TgAttachFileMorphIcon extends StatelessWidget {
         fillProgress: fillProgress,
         size: size,
         color: color,
-        outlineStrokeWidth: 5.0,
+        outlineStrokeWidth: 5.4,
       );
 }
 

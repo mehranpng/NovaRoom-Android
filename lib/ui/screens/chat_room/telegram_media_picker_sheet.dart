@@ -76,6 +76,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   final _audioScrollCtrl = ScrollController();
 
   int _tabIndex = 0;
+  int? _animatingToTab;
   bool _hasPermission = false;
   bool _checkingPermission = true;
   bool _loadingMedia = false;
@@ -396,6 +397,9 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
         controller: _pageCtrl,
         physics: const ClampingScrollPhysics(),
         onPageChanged: (page) {
+          if (_animatingToTab != null && page != _animatingToTab) {
+            return;
+          }
           if (_tabIndex != page) {
             setState(() => _tabIndex = page);
           }
@@ -1068,15 +1072,26 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
               );
               return;
             }
+            if (tab == _tabIndex) return;
             setState(() => _tabIndex = tab);
             if (_pageCtrl.hasClients) {
-              _pageCtrl.animateToPage(
-                tab,
-                duration: widget.state.visualEffects
-                    ? const Duration(milliseconds: 280)
-                    : Duration.zero,
-                curve: Curves.easeOutCubic,
-              );
+              if (!widget.state.visualEffects) {
+                _animatingToTab = null;
+                _pageCtrl.jumpToPage(tab);
+              } else {
+                _animatingToTab = tab;
+                _pageCtrl
+                    .animateToPage(
+                      tab,
+                      duration: const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                    )
+                    .whenComplete(() {
+                  if (_animatingToTab == tab) {
+                    _animatingToTab = null;
+                  }
+                });
+              }
             }
             if (tab == 2 && _audioItems.isEmpty) {
               unawaited(_loadAudioList());
