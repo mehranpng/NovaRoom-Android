@@ -255,7 +255,7 @@ class _HomeShellState extends State<HomeShell> {
         if (!mounted) return;
         final nav = Navigator.of(context, rootNavigator: true);
         _selectTab(state, 0);
-        await state.openChat(pendingChatId);
+        unawaited(state.openChat(pendingChatId));
         if (!mounted) return;
         await nav.push(
           novaPageRoute(

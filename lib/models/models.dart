@@ -281,12 +281,14 @@ class FileMetadata {
 class MessageReply {
   final String id;
   final String senderId;
+  final String? senderName;
   final String text;
   final bool isQuote;
 
   const MessageReply({
     required this.id,
     required this.senderId,
+    this.senderName,
     required this.text,
     this.isQuote = false,
   });
@@ -295,10 +297,45 @@ class MessageReply {
     return MessageReply(
       id: (json['id'] ?? '').toString(),
       senderId: (json['senderId'] ?? '').toString(),
+      senderName: json['senderName']?.toString(),
       text: (json['text'] ?? '').toString(),
       isQuote: json['isQuote'] == true,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'senderId': senderId,
+        if (senderName != null) 'senderName': senderName,
+        'text': text,
+        'isQuote': isQuote,
+      };
+
+  MessageReply copyWith({
+    String? id,
+    String? senderId,
+    String? senderName,
+    String? text,
+    bool? isQuote,
+  }) {
+    return MessageReply(
+      id: id ?? this.id,
+      senderId: senderId ?? this.senderId,
+      senderName: senderName ?? this.senderName,
+      text: text ?? this.text,
+      isQuote: isQuote ?? this.isQuote,
+    );
+  }
+}
+
+class PendingForwardDraft {
+  final String sourceChatId;
+  final List<ChatMessage> messages;
+
+  const PendingForwardDraft({
+    required this.sourceChatId,
+    required this.messages,
+  });
 }
 
 class MessageReaction {

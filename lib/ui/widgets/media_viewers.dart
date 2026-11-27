@@ -10,8 +10,9 @@ import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import 'nova_tap_button.dart';
 import 'screen_transition.dart';
+import 'telegram_icons.dart';
 
-class ImageMediaViewerScreen extends StatelessWidget {
+class ImageMediaViewerScreen extends StatefulWidget {
   final Uint8List bytes;
   final String title;
   final String? heroTag;
@@ -24,11 +25,77 @@ class ImageMediaViewerScreen extends StatelessWidget {
   });
 
   @override
+  State<ImageMediaViewerScreen> createState() => _ImageMediaViewerScreenState();
+}
+
+class _ImageMediaViewerScreenState extends State<ImageMediaViewerScreen>
+    with SingleTickerProviderStateMixin {
+  final _transformCtrl = TransformationController();
+  late final AnimationController _zoomAnimCtrl;
+  Animation<Matrix4>? _zoomAnim;
+  bool _showControls = true;
+  bool _saving = false;
+  bool _saved = false;
+  TapDownDetails? _doubleTapDetails;
+
+  @override
+  void initState() {
+    super.initState();
+    _zoomAnimCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    )..addListener(() {
+        if (_zoomAnim != null) {
+          _transformCtrl.value = _zoomAnim!.value;
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _zoomAnimCtrl.dispose();
+    _transformCtrl.dispose();
+    super.dispose();
+  }
+
+  void _handleDoubleTap() {
+    final currentScale = _transformCtrl.value.getMaxScaleOnAxis();
+    final Matrix4 target;
+    if (currentScale > 1.2) {
+      target = Matrix4.identity();
+    } else {
+      final pos = _doubleTapDetails?.localPosition ?? Offset.zero;
+      const scale = 2.5;
+      target = Matrix4.identity()
+        ..translateByDouble(-pos.dx * (scale - 1), -pos.dy * (scale - 1), 0, 1)
+        ..scaleByDouble(scale, scale, 1, 1);
+    }
+    _zoomAnim = Matrix4Tween(begin: _transformCtrl.value, end: target).animate(
+      CurvedAnimation(parent: _zoomAnimCtrl, curve: MotionCurves.easeOutQuint),
+    );
+    _zoomAnimCtrl.forward(from: 0);
+  }
+
+  Future<void> _saveImage() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final ok = await AppScope.read(context).files.saveImageToGallery(
+          widget.bytes,
+          fileName: widget.title,
+        );
+    if (!mounted) return;
+    setState(() {
+      _saving = false;
+      _saved = ok;
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final topPad = MediaQuery.paddingOf(context).top;
-    Widget img = Image.memory(bytes, fit: BoxFit.contain);
-    if (heroTag != null && heroTag!.isNotEmpty) {
-      img = Hero(tag: heroTag!, child: img);
+    Widget img = Image.memory(widget.bytes, fit: BoxFit.contain);
+    if (widget.heroTag != null && widget.heroTag!.isNotEmpty) {
+      img = Hero(tag: widget.heroTag!, child: img);
     }
 
     return Scaffold(
@@ -36,12 +103,18 @@ class ImageMediaViewerScreen extends StatelessWidget {
       body: Stack(
         children: [
           Positioned.fill(
-            child: SafeArea(
-              child: Center(
-                child: InteractiveViewer(
-                  minScale: 0.5,
-                  maxScale: 5.0,
-                  child: img,
+            child: GestureDetector(
+              onTap: () => setState(() => _showControls = !_showControls),
+              onDoubleTapDown: (d) => _doubleTapDetails = d,
+              onDoubleTap: _handleDoubleTap,
+              child: SafeArea(
+                child: Center(
+                  child: InteractiveViewer(
+                    transformationController: _transformCtrl,
+                    minScale: 0.8,
+                    maxScale: 5.0,
+                    child: img,
+                  ),
                 ),
               ),
             ),
@@ -50,36 +123,58 @@ class ImageMediaViewerScreen extends StatelessWidget {
             top: 0,
             left: 0,
             right: 0,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
-              child: SizedBox(
-                height: 46,
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Row(
-                    children: [
-                      const SizedBox(width: 44),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w700,
+            child: IgnorePointer(
+              ignoring: !_showControls,
+              child: AnimatedOpacity(
+                opacity: _showControls ? 1.0 : 0.0,
+                duration: MotionCurves.fast,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
+                  child: SizedBox(
+                    height: 46,
+                    child: Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Row(
+                        children: [
+                          NovaHeaderIconButton(
+                            color: const Color(0x88141417),
+                            onPressed: _saveImage,
+                            child: _saving
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : (_saved
+                                    ? const TgCheckIcon(size: 20, color: Color(0xFF4ADE80))
+                                    : const TgDownloadIcon(size: 20, color: Colors.white)),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              widget.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          NovaHeaderIconButton(
+                            color: const Color(0x88141417),
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const TgCloseIcon(size: 30, color: Colors.white),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      NovaHeaderIconButton(
-                        color: const Color(0x88141417),
-                        onPressed: () => Navigator.of(context).pop(),
-                        child: const Icon(Icons.close_rounded, color: Colors.white, size: 21),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -109,6 +204,10 @@ class _VideoMediaViewerScreenState extends State<VideoMediaViewerScreen> {
   late final VideoPlayerController _controller;
   bool _ready = false;
   bool _failed = false;
+  bool _showControls = true;
+  String? _seekBadge;
+  bool _saving = false;
+  bool _saved = false;
 
   @override
   void initState() {
@@ -127,6 +226,44 @@ class _VideoMediaViewerScreenState extends State<VideoMediaViewerScreen> {
 
   void _onTick() {
     if (mounted) setState(() {});
+  }
+
+  Future<void> _seekBySeconds(int delta) async {
+    if (!_ready) return;
+    final current = _controller.value.position;
+    final total = _controller.value.duration;
+    var next = current + Duration(seconds: delta);
+    if (next < Duration.zero) next = Duration.zero;
+    if (next > total) next = total;
+    await _controller.seekTo(next);
+    if (!mounted) return;
+    setState(() {
+      _seekBadge = delta < 0 ? '-۵ ثانیه' : '+۵ ثانیه';
+    });
+    Future.delayed(const Duration(milliseconds: 700), () {
+      if (mounted) setState(() => _seekBadge = null);
+    });
+  }
+
+  Future<void> _saveVideo() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final bytes = await widget.file.readAsBytes();
+      if (!mounted) return;
+      final savedPath = await AppScope.read(context).files.saveFileToDevice(
+            bytes,
+            fileName: widget.title,
+            mimeType: 'video/mp4',
+          );
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _saved = savedPath != null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -165,75 +302,97 @@ class _VideoMediaViewerScreenState extends State<VideoMediaViewerScreen> {
                             Expanded(
                               child: Center(
                                 child: GestureDetector(
-                                  onTap: () {
-                                    if (_controller.value.isPlaying) {
-                                      _controller.pause();
-                                    } else {
-                                      _controller.play();
-                                    }
+                                  onTap: () => setState(() => _showControls = !_showControls),
+                                  onDoubleTapDown: (d) {
+                                    final w = MediaQuery.sizeOf(context).width;
+                                    _seekBySeconds(d.globalPosition.dx < w / 2 ? -5 : 5);
                                   },
-                                  child: AspectRatio(
-                                    aspectRatio: _controller.value.aspectRatio > 0
-                                        ? _controller.value.aspectRatio
-                                        : 16 / 9,
-                                    child: VideoPlayer(_controller),
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      AspectRatio(
+                                        aspectRatio: _controller.value.aspectRatio > 0
+                                            ? _controller.value.aspectRatio
+                                            : 16 / 9,
+                                        child: VideoPlayer(_controller),
+                                      ),
+                                      if (_seekBadge != null)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xAA000000),
+                                            borderRadius: BorderRadius.circular(20),
+                                          ),
+                                          child: Text(
+                                            _seekBadge!,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                              color: const Color(0xCC111113),
-                              child: Row(
-                                children: [
-                                  NovaTapButton(
-                                    onPressed: () {
-                                      if (_controller.value.isPlaying) {
-                                        _controller.pause();
-                                      } else {
-                                        _controller.play();
-                                      }
-                                    },
-                                    padding: const EdgeInsets.all(8),
-                                    color: Colors.white.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: Icon(
-                                      _controller.value.isPlaying
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                      color: Colors.white,
-                                      size: 22,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: SliderTheme(
-                                      data: SliderTheme.of(context).copyWith(
-                                        activeTrackColor: nova.accent,
-                                        inactiveTrackColor: Colors.white24,
-                                        thumbColor: Colors.white,
-                                        trackHeight: 3,
-                                      ),
-                                      child: Slider(
-                                        value: pos.clamp(0.0, dur),
-                                        min: 0.0,
-                                        max: dur,
-                                        onChanged: (val) {
-                                          _controller.seekTo(Duration(seconds: val.round()));
+                            AnimatedOpacity(
+                              opacity: _showControls ? 1.0 : 0.0,
+                              duration: MotionCurves.fast,
+                              child: IgnorePointer(
+                                ignoring: !_showControls,
+                                child: Container(
+                                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                                  color: const Color(0xCC111113),
+                                  child: Row(
+                                    children: [
+                                      NovaTapButton(
+                                        onPressed: () {
+                                          if (_controller.value.isPlaying) {
+                                            _controller.pause();
+                                          } else {
+                                            _controller.play();
+                                          }
                                         },
+                                        padding: const EdgeInsets.all(8),
+                                        color: Colors.white.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(20),
+                                        child: _controller.value.isPlaying
+                                            ? const TgPauseFilledIcon(size: 20, color: Colors.white)
+                                            : const TgPlayFilledIcon(size: 20, color: Colors.white),
                                       ),
-                                    ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: SliderTheme(
+                                          data: SliderTheme.of(context).copyWith(
+                                            activeTrackColor: nova.accent,
+                                            inactiveTrackColor: Colors.white24,
+                                            thumbColor: Colors.white,
+                                            trackHeight: 3,
+                                          ),
+                                          child: Slider(
+                                            value: pos.clamp(0.0, dur),
+                                            min: 0.0,
+                                            max: dur,
+                                            onChanged: (val) {
+                                              _controller.seekTo(Duration(seconds: val.round()));
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '${formatDurationSec(pos)} / ${formatDurationSec(dur)}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontFamily: 'Nunito',
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    '${formatDurationSec(pos)} / ${formatDurationSec(dur)}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12,
-                                      fontFamily: 'Nunito',
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ],
@@ -252,7 +411,22 @@ class _VideoMediaViewerScreenState extends State<VideoMediaViewerScreen> {
                   textDirection: TextDirection.rtl,
                   child: Row(
                     children: [
-                      const SizedBox(width: 44),
+                      NovaHeaderIconButton(
+                        color: const Color(0x88141417),
+                        onPressed: _saveVideo,
+                        child: _saving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : (_saved
+                                ? const TgCheckIcon(size: 20, color: Color(0xFF4ADE80))
+                                : const TgDownloadIcon(size: 20, color: Colors.white)),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(

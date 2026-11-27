@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -76,12 +77,25 @@ class AppState extends ChangeNotifier {
   List<String> pinnedChatIds = [];
   List<String> blockedChatIds = [];
   final Map<String, List<ChatMessage>> messagesByChat = {};
+  final Map<String, bool> loadingInitialByChat = {};
   final Map<String, bool> hasOlderByChat = {};
   final Map<String, bool> loadingOlderByChat = {};
+  final Map<String, bool> hasNewerByChat = {};
+  final Map<String, bool> loadingNewerByChat = {};
+  final Map<String, String> firstUnreadIdByChat = {};
+  final Map<String, List<AppUser>> groupMembersByChat = {};
+  final Map<String, ({int total, int online, bool membershipClosed})> chatStatsByChat = {};
+  final Map<String, PendingForwardDraft> pendingForwardByChat = {};
   final Map<String, Set<String>> typingUsersByChat = {};
   final Map<String, Set<String>> uploadingUsersByChat = {};
   final Map<String, String> chatDrafts = {};
+  final Map<String, MessageReply?> chatReplyDrafts = {};
   final Map<String, Timer> _typingClearTimers = {};
+  final Map<String, Timer> _uploadClearTimers = {};
+  final Map<String, bool> _cancelledUploads = {};
+  final Set<String> _loadingMessagesInFlight = {};
+  String? _playingTempFilePath;
+  bool _audioCompleted = false;
 
   List<AIChatSummary> aiChats = [];
   String? activeAiChatId;
@@ -198,9 +212,24 @@ class AppState extends ChangeNotifier {
     });
     audioPlayer.onPlayerComplete.listen((_) {
       audioIsPlaying = false;
+      _audioCompleted = true;
       audioPosition = Duration.zero;
       notifyListeners();
     });
+  }
+
+  @override
+  void dispose() {
+    for (final t in _typingClearTimers.values) {
+      t.cancel();
+    }
+    _typingClearTimers.clear();
+    for (final t in _uploadClearTimers.values) {
+      t.cancel();
+    }
+    _uploadClearTimers.clear();
+    unawaited(audioPlayer.dispose());
+    super.dispose();
   }
 
   void handleAppLifecycleState(AppLifecycleState state) {
@@ -247,6 +276,14 @@ class AppState extends ChangeNotifier {
           unawaited(loadChats());
           unawaited(loadPins());
           unawaited(loadLoginEvents());
+          if (activeChatId != null && selectedTabIndex == 0) {
+            final active = activeChatId!;
+            if (hasNewerByChat[active] == true) {
+              unawaited(loadNewerMessages(active));
+            } else {
+              unawaited(loadChatMessages(active));
+            }
+          }
         }
       }
       notifyListeners();
@@ -260,27 +297,47 @@ class AppState extends ChangeNotifier {
       if (clientId != null && clientId.isNotEmpty) {
         list.removeWhere((m) => m.id == clientId || m.clientId == clientId);
       }
-      if (!list.any((m) => m.id == msg.id)) {
-        list.add(msg);
+      if (hasNewerByChat[chatId] != true) {
+        if (!list.any((m) => m.id == msg.id)) {
+          list.add(msg);
+        }
+        list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+        messagesByChat[chatId] = list;
       }
-      list.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      messagesByChat[chatId] = list;
 
       final idx = chats.indexWhere((c) => c.id == chatId);
-      final isMe = msg.senderId == currentUser?.chatId;
+      final myId = currentUser?.chatId ?? '';
+      final isMe = msg.senderId == myId;
       final isViewing = _appInForeground && activeChatId == chatId && selectedTabIndex == 0;
 
       if (idx != -1) {
         final old = chats[idx];
         final nextUnread = (isMe || isViewing) ? 0 : old.unreadCount + 1;
+        final nextMentions = List<String>.from(old.unreadMentionIds);
+        if (!isMe &&
+            !old.isOfficialChannel &&
+            !old.isSavedMessages &&
+            myId.isNotEmpty &&
+            msg.unreadMentionUserIds.contains(myId) &&
+            !nextMentions.contains(msg.id)) {
+          nextMentions.add(msg.id);
+        }
         chats[idx] = old.copyWith(
           lastMessage: msg,
           unreadCount: nextUnread,
+          unreadMentionIds: nextMentions,
           updatedAt: msg.timestamp,
         );
         _sortChats();
       } else {
         unawaited(loadChats());
+      }
+
+      if (msg.systemType == 'member_joined' ||
+          msg.systemType == 'member_left' ||
+          msg.systemType == 'member_removed') {
+        unawaited(loadGroupMembers(chatId));
+        unawaited(loadChatStats(chatId));
       }
 
       if (!isMe && isViewing) {
@@ -323,8 +380,23 @@ class AppState extends ChangeNotifier {
         }
       }
       final cIdx = chats.indexWhere((c) => c.id == chatId);
-      if (cIdx != -1 && chats[cIdx].lastMessage?.id == updated.id) {
-        chats[cIdx] = chats[cIdx].copyWith(lastMessage: updated);
+      if (cIdx != -1) {
+        final oldChat = chats[cIdx];
+        final updatedLast = oldChat.lastMessage?.id == updated.id ? updated : oldChat.lastMessage;
+        final updatedPin = oldChat.pinnedMessage?.id == updated.id
+            ? PinnedMessage(
+                id: updated.id,
+                senderId: updated.senderId,
+                senderName: updated.senderName ?? oldChat.pinnedMessage?.senderName,
+                text: updated.text,
+                timestamp: updated.timestamp,
+                file: updated.file ?? oldChat.pinnedMessage?.file,
+              )
+            : oldChat.pinnedMessage;
+        chats[cIdx] = oldChat.copyWith(
+          lastMessage: updatedLast,
+          pinnedMessage: updatedPin,
+        );
       }
       unawaited(
         notifications.onMessageEditedInChat(
@@ -349,10 +421,18 @@ class AppState extends ChangeNotifier {
       }
       final cIdx = chats.indexWhere((c) => c.id == chatId);
       if (cIdx != -1) {
+        final oldChat = chats[cIdx];
         final nextLast = lastMsgMap != null ? ChatMessage.fromJson(lastMsgMap) : null;
-        chats[cIdx] = chats[cIdx].copyWith(
-          lastMessage: nextLast,
-          clearLastMessage: nextLast == null,
+        final deletedLast = oldChat.lastMessage != null && idsToRemove.contains(oldChat.lastMessage!.id);
+        final deletedPin = oldChat.pinnedMessage != null && idsToRemove.contains(oldChat.pinnedMessage!.id);
+        final nextMentions = oldChat.unreadMentionIds.where((id) => !idsToRemove.contains(id)).toList();
+        final nextReactions = oldChat.unreadReactionIds.where((id) => !idsToRemove.contains(id)).toList();
+        chats[cIdx] = oldChat.copyWith(
+          lastMessage: nextLast ?? (deletedLast ? null : oldChat.lastMessage),
+          clearLastMessage: nextLast == null && deletedLast,
+          clearPinnedMessage: deletedPin,
+          unreadMentionIds: nextMentions,
+          unreadReactionIds: nextReactions,
         );
       }
       unawaited(notifications.onMessagesDeletedInChat(chatId, idsToRemove));
@@ -372,6 +452,28 @@ class AppState extends ChangeNotifier {
           changed = true;
         }
       }
+      groupMembersByChat.forEach((cid, members) {
+        var memberChanged = false;
+        for (var i = 0; i < members.length; i++) {
+          if (members[i].chatId == userId) {
+            members[i] = members[i].copyWith(
+              online: online,
+              lastSeen: lastSeen ?? members[i].lastSeen,
+            );
+            memberChanged = true;
+            changed = true;
+          }
+        }
+        if (memberChanged && chatStatsByChat.containsKey(cid)) {
+          final onlineCount = members.where((m) => m.online).length.clamp(1, members.length);
+          final prev = chatStatsByChat[cid]!;
+          chatStatsByChat[cid] = (
+            total: prev.total > 0 ? prev.total : members.length,
+            online: onlineCount,
+            membershipClosed: prev.membershipClosed,
+          );
+        }
+      });
       if (changed) notifyListeners();
     };
 
@@ -382,8 +484,6 @@ class AppState extends ChangeNotifier {
         if (cIdx != -1) {
           chats[cIdx] = chats[cIdx].copyWith(
             unreadCount: 0,
-            unreadMentionIds: const [],
-            unreadReactionIds: const [],
           );
         }
         unawaited(notifications.cancelChatNotification(chatId));
@@ -392,17 +492,27 @@ class AppState extends ChangeNotifier {
       }
       final list = messagesByChat[chatId];
       if (list != null) {
-        for (var i = 0; i < list.length; i++) {
-          if (list[i].senderId == myId && !list[i].seen) {
+        var maxIdx = list.length - 1;
+        if (maxMessageId != null && maxMessageId.isNotEmpty) {
+          final found = list.indexWhere((m) => m.id == maxMessageId);
+          if (found != -1) {
+            maxIdx = found;
+          }
+        }
+        for (var i = 0; i <= maxIdx && i < list.length; i++) {
+          if (list[i].senderId == myId && list[i].deliveryStatus != 'sending' && !list[i].seen) {
             list[i] = list[i].copyWith(seen: true);
           }
         }
       }
       final cIdx = chats.indexWhere((c) => c.id == chatId);
       if (cIdx != -1 && chats[cIdx].lastMessage != null) {
-        chats[cIdx] = chats[cIdx].copyWith(
-          lastMessage: chats[cIdx].lastMessage!.copyWith(seen: true),
-        );
+        final lm = chats[cIdx].lastMessage!;
+        if (lm.senderId == myId && lm.deliveryStatus != 'sending') {
+          chats[cIdx] = chats[cIdx].copyWith(
+            lastMessage: lm.copyWith(seen: true),
+          );
+        }
       }
       notifyListeners();
     };
@@ -420,9 +530,23 @@ class AppState extends ChangeNotifier {
             reactions: reactions,
             unreadReactionUserIds: unreadReactionUserIds ?? list[idx].unreadReactionUserIds,
           );
-          notifyListeners();
         }
       }
+      final myId = currentUser?.chatId ?? '';
+      final cIdx = chats.indexWhere((c) => c.id == chatId);
+      if (cIdx != -1 && myId.isNotEmpty && unreadReactionUserIds != null) {
+        final old = chats[cIdx];
+        if (!old.isOfficialChannel && !old.isSavedMessages) {
+          final nextIds = List<String>.from(old.unreadReactionIds);
+          if (unreadReactionUserIds.contains(myId)) {
+            if (!nextIds.contains(messageId)) nextIds.add(messageId);
+          } else {
+            nextIds.remove(messageId);
+          }
+          chats[cIdx] = old.copyWith(unreadReactionIds: nextIds);
+        }
+      }
+      notifyListeners();
     };
 
     ws.onTypingStatus = (chatId, userId, isTyping) {
@@ -445,8 +569,14 @@ class AppState extends ChangeNotifier {
     ws.onUploadStatus = (chatId, userId, isUploading) {
       if (userId == currentUser?.chatId) return;
       final set = uploadingUsersByChat.putIfAbsent(chatId, () => <String>{});
+      final timerKey = '$chatId|$userId';
+      _uploadClearTimers[timerKey]?.cancel();
       if (isUploading) {
         set.add(userId);
+        _uploadClearTimers[timerKey] = Timer(const Duration(seconds: 15), () {
+          uploadingUsersByChat[chatId]?.remove(userId);
+          notifyListeners();
+        });
       } else {
         set.remove(userId);
       }
@@ -481,6 +611,9 @@ class AppState extends ChangeNotifier {
 
     ws.onGroupE2eeUpdated = (chatId) {
       unawaited(loadChats());
+      if (activeChatId == chatId) {
+        unawaited(loadChatMessages(chatId));
+      }
     };
 
     ws.onChessChampionUpdated = (champMap) {
@@ -628,6 +761,26 @@ class AppState extends ChangeNotifier {
     wallpaperScale = (prefs.getDouble('novaroom_wallpaper_scale') ?? 60.0).clamp(50.0, 200.0);
     wallpaperTintId = AppPalette.wallpaperTintById(prefs.getString('novaroom_wallpaper_tint') ?? 'theme').id;
     wallpaperBlur = prefs.getBool('novaroom_wallpaper_blur') ?? false;
+    final rawDrafts = prefs.getString('novaroom_chat_drafts_v1');
+    if (rawDrafts != null && rawDrafts.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawDrafts);
+        if (decoded is Map) {
+          decoded.forEach((k, v) {
+            final cid = k.toString();
+            if (v is Map) {
+              final text = v['text']?.toString() ?? '';
+              if (text.isNotEmpty) chatDrafts[cid] = text;
+              if (v['replyTo'] is Map) {
+                chatReplyDrafts[cid] = MessageReply.fromJson(Map<String, dynamic>.from(v['replyTo'] as Map));
+              }
+            } else if (v is String && v.isNotEmpty) {
+              chatDrafts[cid] = v;
+            }
+          });
+        }
+      } catch (_) {}
+    }
     messageFontSize = (prefs.getDouble('novaroom_message_font_size') ?? 16.0).clamp(12.0, 22.0);
     messageBubbleRadius = (prefs.getDouble('novaroom_bubble_radius') ?? 18.0).clamp(6.0, 22.0);
     chatListThreeLines = prefs.getBool('novaroom_chat_list_three_lines') ?? false;
@@ -1314,6 +1467,43 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> _persistDrafts() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final map = <String, dynamic>{};
+      final allKeys = <String>{...chatDrafts.keys, ...chatReplyDrafts.keys};
+      for (final cid in allKeys) {
+        final t = chatDrafts[cid] ?? '';
+        final r = chatReplyDrafts[cid];
+        if (t.isNotEmpty || r != null) {
+          map[cid] = {
+            if (t.isNotEmpty) 'text': t,
+            if (r != null) 'replyTo': r.toJson(),
+          };
+        }
+      }
+      await prefs.setString('novaroom_chat_drafts_v1', jsonEncode(map));
+    } catch (_) {}
+  }
+
+  void setChatDraft(String chatId, String text) {
+    if (text.isEmpty) {
+      chatDrafts.remove(chatId);
+    } else {
+      chatDrafts[chatId] = text;
+    }
+    unawaited(_persistDrafts());
+  }
+
+  void setChatReplyDraft(String chatId, MessageReply? reply) {
+    if (reply == null) {
+      chatReplyDrafts.remove(chatId);
+    } else {
+      chatReplyDrafts[chatId] = reply;
+    }
+    unawaited(_persistDrafts());
+  }
+
   Future<void> openChat(String chatId) async {
     activeChatId = chatId;
     selectedTabIndex = 0;
@@ -1323,8 +1513,6 @@ class AppState extends ChangeNotifier {
     if (idx != -1) {
       chats[idx] = chats[idx].copyWith(
         unreadCount: 0,
-        unreadMentionIds: const [],
-        unreadReactionIds: const [],
       );
     }
     notifyListeners();
@@ -1337,16 +1525,107 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadChatMessages(String chatId) async {
+  Future<void> loadGroupMembers(String chatId) async {
+    if (chatId.isEmpty || chatId == 'official-channel' || chatId.startsWith('saved_messages_')) {
+      return;
+    }
     try {
-      final res = await api.get('/chats/${Uri.encodeComponent(chatId)}/messages?limit=50&direction=latest&include_meta=true');
+      final res = await api.get('/chats/${Uri.encodeComponent(chatId)}/members');
+      if (res is Map && res['members'] is List) {
+        final members = (res['members'] as List)
+            .whereType<Map>()
+            .map((e) => AppUser.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+        groupMembersByChat[chatId] = members;
+        final onlineCount = members.where((m) => m.online).length.clamp(1, members.length);
+        final prev = chatStatsByChat[chatId];
+        chatStatsByChat[chatId] = (
+          total: prev?.total ?? members.length,
+          online: onlineCount,
+          membershipClosed: prev?.membershipClosed ?? false,
+        );
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> loadChatStats(String chatId) async {
+    if (chatId.isEmpty || chatId.startsWith('saved_messages_') || chatId == 'pending') {
+      return;
+    }
+    try {
+      final endpoint = chatId == 'official-channel'
+          ? '/chats/official-channel/stats'
+          : '/chats/${Uri.encodeComponent(chatId)}/stats';
+      final res = await api.get(endpoint);
+      if (res is Map) {
+        final total = (res['totalMembers'] ?? res['total'] ?? res['memberCount'] ?? 0) is num
+            ? ((res['totalMembers'] ?? res['total'] ?? res['memberCount'] ?? 0) as num).toInt()
+            : 0;
+        final onlineRaw = (res['onlineMembers'] ?? res['online'] ?? 1) is num
+            ? ((res['onlineMembers'] ?? res['online'] ?? 1) as num).toInt()
+            : 1;
+        final online = total > 0 ? onlineRaw.clamp(1, total) : onlineRaw;
+        final closed = res['membershipClosed'] == true;
+        chatStatsByChat[chatId] = (
+          total: total,
+          online: online,
+          membershipClosed: closed,
+        );
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> ackMention(String chatId, String messageId) async {
+    final idx = chats.indexWhere((c) => c.id == chatId);
+    if (idx != -1) {
+      final next = List<String>.from(chats[idx].unreadMentionIds)..remove(messageId);
+      chats[idx] = chats[idx].copyWith(unreadMentionIds: next);
+      notifyListeners();
+    }
+    try {
+      await api.post('/chats/${Uri.encodeComponent(chatId)}/messages/${Uri.encodeComponent(messageId)}/ack-mention');
+    } catch (_) {}
+  }
+
+  Future<void> ackReaction(String chatId, String messageId) async {
+    final idx = chats.indexWhere((c) => c.id == chatId);
+    if (idx != -1) {
+      final next = List<String>.from(chats[idx].unreadReactionIds)..remove(messageId);
+      chats[idx] = chats[idx].copyWith(unreadReactionIds: next);
+      notifyListeners();
+    }
+    try {
+      await api.post('/chats/${Uri.encodeComponent(chatId)}/messages/${Uri.encodeComponent(messageId)}/ack-reaction');
+    } catch (_) {}
+  }
+
+  Future<void> loadChatMessages(String chatId) async {
+    if (chatId.isEmpty || chatId == 'pending' || _loadingMessagesInFlight.contains(chatId)) {
+      return;
+    }
+    _loadingMessagesInFlight.add(chatId);
+    final hadCached = (messagesByChat[chatId] ?? const []).isNotEmpty;
+    if (!hadCached) {
+      loadingInitialByChat[chatId] = true;
+      notifyListeners();
+    }
+    try {
+      final res = await api.get(
+        '/chats/${Uri.encodeComponent(chatId)}/messages?limit=50&direction=latest&include_meta=true',
+      );
       List<dynamic> rawList;
       bool hasMoreOlder = false;
+      String? firstUnread;
       if (res is Map) {
         rawList = (res['messages'] is List) ? res['messages'] as List : const [];
         hasMoreOlder = res['hasOlder'] == true || res['hasMore'] == true;
+        final fu = res['firstUnreadId']?.toString();
+        if (fu != null && fu.isNotEmpty) firstUnread = fu;
       } else if (res is List) {
         rawList = res;
+        hasMoreOlder = rawList.length >= 50;
       } else {
         rawList = const [];
       }
@@ -1358,21 +1637,32 @@ class AppState extends ChangeNotifier {
         final dec = await e2ee.decryptMessageMap(Map<String, dynamic>.from(item), token, chatId);
         parsed.add(ChatMessage.fromJson(dec));
       }
-      parsed.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      messagesByChat[chatId] = parsed;
-      hasOlderByChat[chatId] = hasMoreOlder || parsed.length >= 50;
-
-      if (parsed.isNotEmpty) {
-        final lastOther = parsed.lastWhere(
-          (m) => m.senderId != currentUser?.chatId,
-          orElse: () => parsed.last,
-        );
-        if (lastOther.id.isNotEmpty) {
-          ws.sendSeen(chatId, lastOther.id);
-        }
+      final existing = messagesByChat[chatId] ?? const [];
+      final optimistic = existing.where((m) =>
+          m.deliveryStatus == 'sending' ||
+          m.deliveryStatus == 'failed' ||
+          m.uploadPhase != null);
+      final parsedIds = parsed.map((e) => e.id).toSet();
+      final parsedClientIds = parsed.map((e) => e.clientId).whereType<String>().toSet();
+      final merged = [
+        ...parsed,
+        ...optimistic.where((m) =>
+            !parsedIds.contains(m.id) &&
+            (m.clientId == null || !parsedClientIds.contains(m.clientId))),
+      ];
+      merged.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      messagesByChat[chatId] = merged;
+      hasOlderByChat[chatId] = hasMoreOlder;
+      hasNewerByChat[chatId] = false;
+      if (firstUnread != null) {
+        firstUnreadIdByChat[chatId] = firstUnread;
       }
+    } catch (_) {
+    } finally {
+      _loadingMessagesInFlight.remove(chatId);
+      loadingInitialByChat[chatId] = false;
       notifyListeners();
-    } catch (_) {}
+    }
   }
 
   Future<void> loadOlderMessages(String chatId) async {
@@ -1393,6 +1683,7 @@ class AppState extends ChangeNotifier {
         hasMoreOlder = res['hasOlder'] == true || res['hasMore'] == true;
       } else if (res is List) {
         rawList = res;
+        hasMoreOlder = rawList.length >= 50;
       } else {
         rawList = const [];
       }
@@ -1412,6 +1703,92 @@ class AppState extends ChangeNotifier {
     } finally {
       loadingOlderByChat[chatId] = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> loadNewerMessages(String chatId) async {
+    if (loadingNewerByChat[chatId] == true || hasNewerByChat[chatId] == false) return;
+    final current = messagesByChat[chatId] ?? const [];
+    if (current.isEmpty) return;
+    final newest = current.lastWhere(
+      (m) => m.deliveryStatus != 'sending',
+      orElse: () => current.last,
+    );
+    loadingNewerByChat[chatId] = true;
+    notifyListeners();
+    try {
+      final res = await api.get(
+        '/chats/${Uri.encodeComponent(chatId)}/messages?limit=50&direction=newer&cursor_ts=${newest.timestamp}&cursor_id=${Uri.encodeComponent(newest.id)}&include_meta=true',
+      );
+      List<dynamic> rawList;
+      bool hasMoreNewer = false;
+      if (res is Map) {
+        rawList = (res['messages'] is List) ? res['messages'] as List : const [];
+        hasMoreNewer = res['hasNewer'] == true;
+      } else if (res is List) {
+        rawList = res;
+      } else {
+        rawList = const [];
+      }
+      final token = api.token ?? '';
+      final newer = <ChatMessage>[];
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final dec = await e2ee.decryptMessageMap(Map<String, dynamic>.from(item), token, chatId);
+        newer.add(ChatMessage.fromJson(dec));
+      }
+      final existingIds = current.map((e) => e.id).toSet();
+      final merged = [...current, ...newer.where((m) => !existingIds.contains(m.id))];
+      merged.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      messagesByChat[chatId] = merged;
+      hasNewerByChat[chatId] = hasMoreNewer && newer.isNotEmpty;
+    } catch (_) {
+    } finally {
+      loadingNewerByChat[chatId] = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> loadMessagesAround(String chatId, String messageId) async {
+    if (chatId.isEmpty || messageId.isEmpty) return false;
+    try {
+      final res = await api.get(
+        '/chats/${Uri.encodeComponent(chatId)}/messages?around_id=${Uri.encodeComponent(messageId)}&limit=50&include_meta=true',
+      );
+      List<dynamic> rawList;
+      bool hasMoreOlder = false;
+      bool hasMoreNewer = false;
+      if (res is Map) {
+        rawList = (res['messages'] is List) ? res['messages'] as List : const [];
+        hasMoreOlder = res['hasOlder'] == true;
+        hasMoreNewer = res['hasNewer'] == true;
+      } else if (res is List) {
+        rawList = res;
+      } else {
+        rawList = const [];
+      }
+      final token = api.token ?? '';
+      final parsed = <ChatMessage>[];
+      for (final item in rawList) {
+        if (item is! Map) continue;
+        final dec = await e2ee.decryptMessageMap(Map<String, dynamic>.from(item), token, chatId);
+        parsed.add(ChatMessage.fromJson(dec));
+      }
+      parsed.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      if (!hasMoreNewer) {
+        final existing = messagesByChat[chatId] ?? const [];
+        final optimistic = existing.where((m) => m.deliveryStatus == 'sending' || m.uploadPhase != null);
+        final ids = parsed.map((e) => e.id).toSet();
+        parsed.addAll(optimistic.where((m) => !ids.contains(m.id)));
+        parsed.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      }
+      messagesByChat[chatId] = parsed;
+      hasOlderByChat[chatId] = hasMoreOlder;
+      hasNewerByChat[chatId] = hasMoreNewer;
+      notifyListeners();
+      return parsed.any((m) => m.id == messageId);
+    } catch (_) {
+      return false;
     }
   }
 
@@ -1449,7 +1826,7 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> sendChatFileMessage({
+  Future<String?> sendChatFileMessage({
     required String chatId,
     required Uint8List bytes,
     required String fileName,
@@ -1458,12 +1835,13 @@ class AppState extends ChangeNotifier {
     MessageReply? replyTo,
     double? duration,
   }) async {
-    if (currentUser == null) return;
+    if (currentUser == null) return 'کاربر وارد نشده است';
     if (bytes.length > 20 * 1024 * 1024) {
-      return;
+      return 'حداکثر حجم مجاز فایل ۲۰ مگابایت است';
     }
 
     final clientId = 'tmp_${const Uuid().v4()}';
+    _cancelledUploads.remove(clientId);
     final now = DateTime.now().millisecondsSinceEpoch;
     final optimistic = ChatMessage(
       id: clientId,
@@ -1497,6 +1875,7 @@ class AppState extends ChangeNotifier {
         chatId: chatId,
         duration: duration,
         onPhase: (phase, progress) {
+          if (_cancelledUploads[clientId] == true) return;
           final list = messagesByChat[chatId];
           if (list == null) return;
           final idx = list.indexWhere((m) => m.id == clientId);
@@ -1506,6 +1885,11 @@ class AppState extends ChangeNotifier {
           }
         },
       );
+
+      if (_cancelledUploads.remove(clientId) == true) {
+        unawaited(files.deleteUploadedFileQuietly(uploaded.fileId));
+        return null;
+      }
 
       final list = messagesByChat[chatId];
       if (list != null) {
@@ -1525,12 +1909,22 @@ class AppState extends ChangeNotifier {
         file: uploaded.toJson(),
         clientId: clientId,
       );
+      return null;
     } catch (_) {
+      final wasCancelled = _cancelledUploads.remove(clientId) == true;
       messagesByChat[chatId]?.removeWhere((m) => m.id == clientId);
       notifyListeners();
+      return wasCancelled ? null : 'خطا در آپلود فایل';
     } finally {
       ws.sendUploadStatus(chatId, false);
     }
+  }
+
+  void cancelFileUpload(String chatId, String clientId) {
+    _cancelledUploads[clientId] = true;
+    messagesByChat[chatId]?.removeWhere((m) => m.id == clientId);
+    ws.sendUploadStatus(chatId, false);
+    notifyListeners();
   }
 
   Future<void> editChatMessage(String chatId, String messageId, String newText) async {
@@ -1545,7 +1939,23 @@ class AppState extends ChangeNotifier {
       await api.post('/chats/${Uri.encodeComponent(chatId)}/messages/batch-delete', body: {
         'messageIds': messageIds,
       });
-      messagesByChat[chatId]?.removeWhere((m) => messageIds.contains(m.id));
+      final idSet = messageIds.toSet();
+      final list = messagesByChat[chatId];
+      if (list != null) {
+        list.removeWhere((m) => idSet.contains(m.id));
+      }
+      final cIdx = chats.indexWhere((c) => c.id == chatId);
+      if (cIdx != -1) {
+        final old = chats[cIdx];
+        final deletedLast = old.lastMessage != null && idSet.contains(old.lastMessage!.id);
+        final deletedPin = old.pinnedMessage != null && idSet.contains(old.pinnedMessage!.id);
+        final nextLast = deletedLast && list != null && list.isNotEmpty ? list.last : old.lastMessage;
+        chats[cIdx] = old.copyWith(
+          lastMessage: nextLast,
+          clearLastMessage: deletedLast && (list == null || list.isEmpty),
+          clearPinnedMessage: deletedPin,
+        );
+      }
       notifyListeners();
     } catch (_) {
       for (final id in messageIds) {
@@ -1568,10 +1978,39 @@ class AppState extends ChangeNotifier {
 
   Future<void> toggleReaction(String chatId, String messageId, String emoji) async {
     final myId = currentUser?.chatId;
-    if (myId == null) return;
+    if (myId == null || myId.isEmpty) return;
     final list = messagesByChat[chatId];
-    final msg = list?.firstWhere((m) => m.id == messageId, orElse: () => ChatMessage(id: '', chatId: '', senderId: '', text: '', timestamp: 0));
-    final alreadyMine = msg?.reactions.any((r) => r.emoji == emoji && r.userIds.contains(myId)) == true;
+    if (list == null) return;
+    final msgIdx = list.indexWhere((m) => m.id == messageId);
+    if (msgIdx == -1) return;
+
+    final prevMsg = list[msgIdx];
+    final alreadyMine = prevMsg.reactions.any((r) => r.emoji == emoji && r.userIds.contains(myId));
+    final updatedReactions = <MessageReaction>[];
+    for (final r in prevMsg.reactions) {
+      final ids = List<String>.from(r.userIds)..remove(myId);
+      final removedCount = r.userIds.contains(myId) ? (r.count - 1) : r.count;
+      if (removedCount > 0) {
+        updatedReactions.add(MessageReaction(emoji: r.emoji, count: removedCount, userIds: ids));
+      }
+    }
+    if (!alreadyMine) {
+      final existingIdx = updatedReactions.indexWhere((r) => r.emoji == emoji);
+      if (existingIdx != -1) {
+        final existing = updatedReactions[existingIdx];
+        updatedReactions[existingIdx] = MessageReaction(
+          emoji: emoji,
+          count: existing.count + 1,
+          userIds: [...existing.userIds, myId],
+        );
+      } else {
+        updatedReactions.add(MessageReaction(emoji: emoji, count: 1, userIds: [myId]));
+      }
+    }
+    updatedReactions.sort((a, b) => b.count.compareTo(a.count));
+    list[msgIdx] = prevMsg.copyWith(reactions: updatedReactions);
+    notifyListeners();
+
     try {
       if (alreadyMine) {
         await api.delete('/chats/${Uri.encodeComponent(chatId)}/messages/${Uri.encodeComponent(messageId)}/react');
@@ -1580,7 +2019,13 @@ class AppState extends ChangeNotifier {
           'emoji': emoji,
         });
       }
-    } catch (_) {}
+    } catch (_) {
+      final rollbackIdx = list.indexWhere((m) => m.id == messageId);
+      if (rollbackIdx != -1) {
+        list[rollbackIdx] = prevMsg;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> forwardMessages({
@@ -1588,30 +2033,42 @@ class AppState extends ChangeNotifier {
     required List<ChatMessage> sourceMessages,
     required String targetChatId,
   }) async {
+    if (sourceMessages.isEmpty) return;
     final token = api.token ?? '';
+    final items = <Map<String, dynamic>>[];
     for (final msg in sourceMessages) {
-      try {
-        final encText = msg.text.isNotEmpty ? await e2ee.encryptChatTextClientSide(msg.text, token, targetChatId) : '';
-        final encReasoning = (msg.reasoningContent ?? '').isNotEmpty
-            ? await e2ee.encryptChatTextClientSide(msg.reasoningContent!, token, targetChatId)
-            : null;
-        String? encFileKey;
-        if (msg.file?.encryptedFileKey != null && msg.file!.encryptedFileKey!.isNotEmpty) {
-          final rawKey = await e2ee.decryptClientText(msg.file!.encryptedFileKey!, token, 'chat:$sourceChatId');
-          if (rawKey.isNotEmpty && !rawKey.startsWith('enc:')) {
-            encFileKey = await e2ee.encryptChatTextClientSide(rawKey, token, targetChatId);
-          }
+      final encText = msg.text.isNotEmpty
+          ? await e2ee.encryptChatTextClientSide(msg.text, token, targetChatId)
+          : '';
+      final encReasoning = (msg.reasoningContent ?? '').isNotEmpty
+          ? await e2ee.encryptChatTextClientSide(msg.reasoningContent!, token, targetChatId)
+          : null;
+      final encReply = (msg.replyTo != null && msg.replyTo!.text.isNotEmpty)
+          ? await e2ee.encryptChatTextClientSide(msg.replyTo!.text, token, targetChatId)
+          : null;
+      String? encFileKey;
+      if (msg.file?.encryptedFileKey != null && msg.file!.encryptedFileKey!.isNotEmpty) {
+        final rawKey = await e2ee.decryptClientText(msg.file!.encryptedFileKey!, token, 'chat:$sourceChatId');
+        if (rawKey.isNotEmpty && !rawKey.startsWith('enc:')) {
+          encFileKey = await e2ee.encryptChatTextClientSide(rawKey, token, targetChatId);
         }
-        await api.post('/messages/forward', body: {
-          'sourceChatId': sourceChatId,
-          'messageId': msg.id,
-          'targetChatId': targetChatId,
-          'encryptedText': encText,
-          'encryptedReasoningContent': ?encReasoning,
-          'encryptedFileKey': ?encFileKey,
-        });
-      } catch (_) {}
+      }
+      items.add({
+        'messageId': msg.id,
+        'encryptedText': encText,
+        'encryptedReasoningContent': ?encReasoning,
+        'encryptedReplyText': ?encReply,
+        if (msg.replyTo?.isQuote == true) 'replyIsQuote': true,
+        'encryptedFileKey': ?encFileKey,
+      });
     }
+    try {
+      await api.post('/messages/forward', body: {
+        'sourceChatId': sourceChatId,
+        'targetChatId': targetChatId,
+        'items': items,
+      });
+    } catch (_) {}
   }
 
   Future<String?> openDirectChatWithUser(AppUser user) async {
@@ -2082,6 +2539,9 @@ class AppState extends ChangeNotifier {
     if (playingAudioFile?.fileId == file.fileId) {
       if (audioIsPlaying) {
         await audioPlayer.pause();
+      } else if (_audioCompleted && _playingTempFilePath != null) {
+        _audioCompleted = false;
+        await audioPlayer.play(DeviceFileSource(_playingTempFilePath!));
       } else {
         await audioPlayer.resume();
       }
@@ -2089,6 +2549,7 @@ class AppState extends ChangeNotifier {
     }
 
     audioLoading = true;
+    _audioCompleted = false;
     playingAudioFile = file;
     playingAudioChatId = chatId;
     audioPosition = Duration.zero;
@@ -2099,11 +2560,13 @@ class AppState extends ChangeNotifier {
       final bytes = await files.fetchAndDecryptChatFile(chatId: chatId, file: file);
       if (bytes == null || bytes.isEmpty) {
         playingAudioFile = null;
+        _playingTempFilePath = null;
         audioLoading = false;
         notifyListeners();
         return;
       }
       final tempFile = await files.ensureLocalTempFile(file.fileName, bytes);
+      _playingTempFilePath = tempFile.path;
       await audioPlayer.stop();
       await audioPlayer.setReleaseMode(audioLoop ? ReleaseMode.loop : ReleaseMode.release);
       await audioPlayer.setPlaybackRate(audioSpeed);
@@ -2111,6 +2574,7 @@ class AppState extends ChangeNotifier {
       await audioPlayer.play(DeviceFileSource(tempFile.path));
     } catch (_) {
       playingAudioFile = null;
+      _playingTempFilePath = null;
     } finally {
       audioLoading = false;
       notifyListeners();
@@ -2121,6 +2585,9 @@ class AppState extends ChangeNotifier {
     if (playingAudioFile == null) return;
     if (audioIsPlaying) {
       await audioPlayer.pause();
+    } else if (_audioCompleted && _playingTempFilePath != null) {
+      _audioCompleted = false;
+      await audioPlayer.play(DeviceFileSource(_playingTempFilePath!));
     } else {
       await audioPlayer.resume();
     }

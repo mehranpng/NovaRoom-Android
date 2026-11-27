@@ -246,7 +246,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   Future<void> _openChat(String chatId) async {
     final state = AppScope.read(context);
-    await state.openChat(chatId);
+    unawaited(state.openChat(chatId));
     if (!mounted) return;
     await Navigator.of(context, rootNavigator: true).push(
       novaPageRoute(

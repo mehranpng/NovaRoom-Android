@@ -88,6 +88,28 @@ class FileService {
     } catch (_) {}
   }
 
+  bool isFileCachedSync(String chatId, FileMetadata file) {
+    final cacheKey = 'chat_${chatId}_file_${file.fileId}';
+    return _memoryFileCache.containsKey(cacheKey);
+  }
+
+  Uint8List? getCachedFileSync(String chatId, FileMetadata file) {
+    final cacheKey = 'chat_${chatId}_file_${file.fileId}';
+    return _memoryFileCache[cacheKey];
+  }
+
+  Future<bool> isFileCached(String chatId, FileMetadata file) async {
+    final cacheKey = 'chat_${chatId}_file_${file.fileId}';
+    if (_memoryFileCache.containsKey(cacheKey)) return true;
+    try {
+      final dir = await _cacheDir();
+      final f = File('${dir.path}/${_safeCacheKey(cacheKey)}');
+      return await f.exists();
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<int> getDiskCacheSizeBytes() async {
     try {
       final dir = await _cacheDir();
@@ -612,6 +634,41 @@ class FileService {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<String?> saveFileToDevice(
+    Uint8List bytes, {
+    required String fileName,
+    required String mimeType,
+  }) async {
+    if (bytes.isEmpty) return null;
+    if (mimeType.startsWith('image/')) {
+      final ok = await saveImageToGallery(bytes, fileName: fileName);
+      return ok ? 'Pictures/NovaRoom/$fileName' : null;
+    }
+    final cleanName = (fileName.trim().isNotEmpty ? fileName.trim() : 'novaroom_file')
+        .replaceAll(RegExp(r'[^a-zA-Z0-9._\-\u0600-\u06FF ]'), '_');
+    try {
+      Directory? targetDir;
+      if (Platform.isAndroid) {
+        final publicDownload = Directory('/storage/emulated/0/Download/NovaRoom');
+        try {
+          if (!await publicDownload.exists()) {
+            await publicDownload.create(recursive: true);
+          }
+          targetDir = publicDownload;
+        } catch (_) {
+          targetDir = (await getExternalStorageDirectory()) ?? await getApplicationDocumentsDirectory();
+        }
+      } else {
+        targetDir = (await getDownloadsDirectory()) ?? await getApplicationDocumentsDirectory();
+      }
+      final out = File('${targetDir.path}/$cleanName');
+      await out.writeAsBytes(bytes, flush: true);
+      return out.path;
+    } catch (_) {
+      return null;
     }
   }
 }

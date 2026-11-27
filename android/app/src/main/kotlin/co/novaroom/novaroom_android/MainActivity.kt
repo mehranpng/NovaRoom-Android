@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NovaNotificationBridge.attachActivity(this)
+        NovaMediaBridge.attachActivity(this)
         NovaNotificationBridge.dispatchPayload(
             intent?.getStringExtra(NovaNotificationBridge.EXTRA_PAYLOAD)
         )
@@ -23,6 +24,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onDestroy() {
         NovaNotificationBridge.detachActivity(this)
+        NovaMediaBridge.detachActivity(this)
         super.onDestroy()
     }
 
@@ -41,5 +43,6 @@ class MainActivity : FlutterActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         NovaNotificationBridge.onPermissionResult(requestCode)
+        NovaMediaBridge.onPermissionResult(requestCode)
     }
 }

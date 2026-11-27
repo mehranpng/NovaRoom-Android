@@ -1674,27 +1674,35 @@ class TgVideoGlyphIcon extends StatelessWidget {
   final Color color;
   const TgVideoGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
 
+  static final Path _path = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(16.313, 14)
+    ..lineTo(36.313, 14)
+    ..cubicTo(42.94, 14, 48.313, 19.373, 48.313, 26)
+    ..lineTo(48.313, 46)
+    ..cubicTo(48.313, 52.627, 42.94, 58, 36.313, 58)
+    ..lineTo(16.313, 58)
+    ..cubicTo(9.685, 58, 4.313, 52.627, 4.313, 46)
+    ..lineTo(4.313, 26)
+    ..cubicTo(4.313, 19.475, 9.521, 14.166, 16.008, 14.004)
+    ..lineTo(16.313, 14)
+    ..close()
+    ..moveTo(56.172, 24.388)
+    ..lineTo(62.879, 18.864)
+    ..cubicTo(64.735, 17.336, 67.479, 17.601, 69.007, 19.457)
+    ..cubicTo(69.649, 20.237, 70, 21.215, 70, 22.225)
+    ..lineTo(70, 49.775)
+    ..cubicTo(70, 52.18, 68.051, 54.129, 65.647, 54.129)
+    ..cubicTo(64.637, 54.129, 63.659, 53.778, 62.879, 53.136)
+    ..lineTo(56.172, 47.612)
+    ..cubicTo(54.163, 45.958, 53, 43.493, 53, 40.891)
+    ..lineTo(53, 31.109)
+    ..cubicTo(53, 28.507, 54.163, 26.042, 56.172, 24.388)
+    ..close();
+
   @override
-  Widget build(BuildContext context) {
-    return _TgGlyph24(
-      size: size,
-      color: color,
-      draw: (c) {
-        final f = Paint()
-          ..color = color
-          ..style = PaintingStyle.fill
-          ..isAntiAlias = true;
-        c.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(3.5, 6.5, 11.5, 11), const Radius.circular(3)), f);
-        final cam = Path()
-          ..moveTo(15.5, 10)
-          ..lineTo(20.5, 7.2)
-          ..lineTo(20.5, 16.8)
-          ..lineTo(15.5, 14)
-          ..close();
-        c.drawPath(cam, f);
-      },
-    );
-  }
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
 }
 
 class TgFileGlyphIcon extends StatelessWidget {
@@ -1702,36 +1710,30 @@ class TgFileGlyphIcon extends StatelessWidget {
   final Color color;
   const TgFileGlyphIcon({super.key, this.size = 18, this.color = Colors.white});
 
+  static final Path _path = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(43.15125, 14.3808511)
+    ..cubicTo(42.24875, 13.4914894, 41.0375, 13, 39.77875, 13)
+    ..lineTo(24.7, 13)
+    ..cubicTo(21.1375, 13, 18, 16.106383, 18, 19.6170213)
+    ..lineTo(18, 50.3829787)
+    ..cubicTo(18, 53.893617, 21.11375, 57, 24.67625, 57)
+    ..lineTo(49.3, 57)
+    ..cubicTo(52.8625, 57, 56, 53.893617, 56, 50.3829787)
+    ..lineTo(56, 28.9851064)
+    ..cubicTo(56, 27.7446809, 55.50125, 26.5510638, 54.59875, 25.6851064)
+    ..lineTo(43.15125, 14.3808511)
+    ..close()
+    ..moveTo(39.375, 27.0425532)
+    ..lineTo(39.375, 16.5106383)
+    ..lineTo(52.4375, 29.3829787)
+    ..lineTo(41.75, 29.3829787)
+    ..cubicTo(40.44375, 29.3829787, 39.375, 28.3297872, 39.375, 27.0425532)
+    ..close();
+
   @override
-  Widget build(BuildContext context) {
-    return _TgGlyph24(
-      size: size,
-      color: color,
-      draw: (c) {
-        final f = Paint()
-          ..color = color
-          ..style = PaintingStyle.fill
-          ..isAntiAlias = true;
-        final doc = Path()
-          ..fillType = PathFillType.evenOdd
-          ..moveTo(7.2, 3.2)
-          ..lineTo(13.6, 3.2)
-          ..cubicTo(14.1, 3.2, 14.6, 3.4, 14.95, 3.75)
-          ..lineTo(18.45, 7.25)
-          ..cubicTo(18.8, 7.6, 19.0, 8.1, 19.0, 8.6)
-          ..lineTo(19.0, 18.8)
-          ..cubicTo(19.0, 19.9, 18.1, 20.8, 17.0, 20.8)
-          ..lineTo(7.2, 20.8)
-          ..cubicTo(6.1, 20.8, 5.2, 19.9, 5.2, 18.8)
-          ..lineTo(5.2, 5.2)
-          ..cubicTo(5.2, 4.1, 6.1, 3.2, 7.2, 3.2)
-          ..close()
-          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8.2, 11.2, 7.6, 1.8), const Radius.circular(0.9)))
-          ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(8.2, 14.8, 5.4, 1.8), const Radius.circular(0.9)));
-        c.drawPath(doc, f);
-      },
-    );
-  }
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
 }
 
 class TgGlobeGlyphIcon extends StatelessWidget {
@@ -3145,4 +3147,1103 @@ class _TgSavedMessagesFilledPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TgSavedMessagesFilledPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.path != path;
+}
+
+class TgReplyIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgReplyIcon({super.key, this.size = 22, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(29.591, 46.409)
+    ..cubicTo(30.428, 47.246, 30.468, 48.578, 29.711, 49.462)
+    ..lineTo(29.591, 49.591)
+    ..cubicTo(28.712, 50.47, 27.288, 50.47, 26.409, 49.591)
+    ..lineTo(11.823, 35.005)
+    ..cubicTo(10.163, 33.345, 10.163, 30.655, 11.823, 28.995)
+    ..lineTo(26.409, 14.409)
+    ..cubicTo(27.288, 13.53, 28.712, 13.53, 29.591, 14.409)
+    ..cubicTo(30.47, 15.288, 30.47, 16.712, 29.591, 17.591)
+    ..lineTo(17.431, 29.75)
+    ..lineTo(48.5, 29.75)
+    ..cubicTo(55.818, 29.75, 61.75, 35.682, 61.75, 43)
+    ..lineTo(61.75, 55)
+    ..cubicTo(61.75, 56.243, 60.743, 57.25, 59.5, 57.25)
+    ..cubicTo(58.257, 57.25, 57.25, 56.243, 57.25, 55)
+    ..lineTo(57.25, 43)
+    ..cubicTo(57.25, 38.168, 53.332, 34.25, 48.5, 34.25)
+    ..lineTo(17.431, 34.25)
+    ..lineTo(29.591, 46.409)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgForwardIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgForwardIcon({super.key, this.size = 22, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Transform.scale(
+      scaleX: -1,
+      child: TgReplyIcon(size: size, color: color),
+    );
+  }
+}
+
+class TgSendPlaneIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSendPlaneIcon({super.key, this.size = 22, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(6.232, 35.046)
+    ..cubicTo(22.115, 28.147, 32.706, 23.599, 38.006, 21.401)
+    ..cubicTo(53.136, 15.126, 56.28, 14.036, 58.329, 14)
+    ..cubicTo(58.78, 13.992, 59.788, 14.104, 60.441, 14.632)
+    ..cubicTo(60.992, 15.078, 61.143, 15.68, 61.216, 16.103)
+    ..cubicTo(61.289, 16.526, 61.379, 17.489, 61.307, 18.241)
+    ..cubicTo(60.487, 26.831, 56.939, 47.675, 55.134, 57.295)
+    ..cubicTo(54.371, 61.366, 52.867, 62.731, 51.411, 62.865)
+    ..cubicTo(48.247, 63.155, 45.844, 60.78, 42.78, 58.777)
+    ..cubicTo(37.985, 55.643, 35.276, 53.692, 30.621, 50.634)
+    ..cubicTo(25.242, 47.1, 28.729, 45.157, 31.795, 41.983)
+    ..cubicTo(32.597, 41.152, 46.537, 28.51, 46.807, 27.363)
+    ..cubicTo(46.841, 27.22, 46.872, 26.685, 46.554, 26.403)
+    ..cubicTo(46.235, 26.12, 45.765, 26.217, 45.426, 26.294)
+    ..cubicTo(44.945, 26.402, 37.284, 31.451, 22.444, 41.438)
+    ..cubicTo(20.27, 42.927, 18.3, 43.652, 16.536, 43.614)
+    ..cubicTo(14.591, 43.572, 10.849, 42.518, 8.067, 41.616)
+    ..cubicTo(4.655, 40.51, 2.448, 39.938, 2.684, 38.06)
+    ..cubicTo(2.807, 37.082, 3.99, 36.077, 6.232, 35.046)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgAttachClipIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgAttachClipIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(15.239, 27.598)
+    ..lineTo(27.782, 15.055)
+    ..cubicTo(35.007, 7.83, 46.721, 7.83, 53.945, 15.055)
+    ..cubicTo(61.17, 22.279, 61.17, 33.993, 53.945, 41.218)
+    ..lineTo(37.365, 57.798)
+    ..cubicTo(32.268, 62.895, 24.004, 62.895, 18.907, 57.798)
+    ..cubicTo(13.904, 52.794, 13.904, 44.682, 18.907, 39.678)
+    ..cubicTo(18.963, 39.622, 19.019, 39.567, 19.076, 39.512)
+    ..lineTo(36.147, 23.058)
+    ..cubicTo(38.831, 20.472, 43.081, 20.476, 45.76, 23.067)
+    ..cubicTo(48.301, 25.525, 48.368, 29.578, 45.91, 32.119)
+    ..cubicTo(45.846, 32.184, 45.782, 32.248, 45.715, 32.311)
+    ..lineTo(28.37, 48.772);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 4.7),
+      ),
+    );
+  }
+}
+
+class _TgStrokePathPainter extends CustomPainter {
+  final Path path;
+  final Color color;
+  final double strokeWidth;
+
+  const _TgStrokePathPainter(this.path, this.color, this.strokeWidth);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 72.0, size.height / 72.0);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..isAntiAlias = true,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TgStrokePathPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth ||
+      oldDelegate.path != path;
+}
+
+class NovaWebSendIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const NovaWebSendIcon({super.key, this.size = 20, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(476.59, 227.05)
+    ..lineTo(476.43, 226.98)
+    ..lineTo(49.35, 49.84)
+    ..arcToPoint(
+      const Offset(27.14, 52.0),
+      radius: const Radius.circular(23.56),
+      clockwise: false,
+    )
+    ..arcToPoint(
+      const Offset(16.0, 72.59),
+      radius: const Radius.circular(24.65),
+      clockwise: false,
+    )
+    ..lineTo(16.0, 185.88)
+    ..arcToPoint(
+      const Offset(35.52, 209.45),
+      radius: const Radius.circular(24.0),
+      clockwise: false,
+    )
+    ..lineTo(268.45, 252.52)
+    ..arcToPoint(
+      const Offset(268.45, 260.38),
+      radius: const Radius.circular(4.0),
+      clockwise: true,
+    )
+    ..lineTo(35.53, 303.45)
+    ..arcToPoint(
+      const Offset(16.0, 327.0),
+      radius: const Radius.circular(24.0),
+      clockwise: false,
+    )
+    ..lineTo(16.0, 440.31)
+    ..arcToPoint(
+      const Offset(26.59, 460.0),
+      radius: const Radius.circular(23.57),
+      clockwise: false,
+    )
+    ..arcToPoint(
+      const Offset(39.81, 464.0),
+      radius: const Radius.circular(23.94),
+      clockwise: false,
+    )
+    ..arcToPoint(
+      const Offset(49.33, 462.07),
+      radius: const Radius.circular(24.55),
+      clockwise: false,
+    )
+    ..lineTo(476.4, 285.94)
+    ..lineTo(476.59, 285.85)
+    ..arcToPoint(
+      const Offset(476.59, 227.05),
+      radius: const Radius.circular(32.0),
+      clockwise: false,
+    )
+    ..close();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _NovaWebSendPainter(_path, c),
+      ),
+    );
+  }
+}
+
+class _NovaWebSendPainter extends CustomPainter {
+  final Path path;
+  final Color color;
+
+  const _NovaWebSendPainter(this.path, this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 512.0, size.height / 512.0);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _NovaWebSendPainter old) =>
+      old.color != color || old.path != path;
+}
+
+class TgPlayFilledIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgPlayFilledIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(28.75, 14.104)
+    ..lineTo(55.659, 31.824)
+    ..cubicTo(57.965, 33.343, 58.604, 36.444, 57.085, 38.75)
+    ..cubicTo(56.711, 39.317, 56.226, 39.802, 55.659, 40.176)
+    ..lineTo(28.75, 57.896)
+    ..cubicTo(26.444, 59.415, 23.343, 58.777, 21.824, 56.47)
+    ..cubicTo(21.287, 55.654, 21, 54.698, 21, 53.721)
+    ..lineTo(21, 18.279)
+    ..cubicTo(21, 15.518, 23.239, 13.279, 26, 13.279)
+    ..cubicTo(26.889, 13.279, 27.76, 13.516, 28.524, 13.963)
+    ..lineTo(28.75, 14.104)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgPauseFilledIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgPauseFilledIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(23.556, 17.333)
+    ..lineTo(28, 17.333)
+    ..cubicTo(29.964, 17.333, 31.556, 18.925, 31.556, 20.889)
+    ..lineTo(31.556, 51.111)
+    ..cubicTo(31.556, 53.075, 29.964, 54.667, 28, 54.667)
+    ..lineTo(23.556, 54.667)
+    ..cubicTo(21.592, 54.667, 20, 53.075, 20, 51.111)
+    ..lineTo(20, 20.889)
+    ..cubicTo(20, 18.925, 21.592, 17.333, 23.556, 17.333)
+    ..close()
+    ..moveTo(44, 17.333)
+    ..lineTo(48.444, 17.333)
+    ..cubicTo(50.408, 17.333, 52, 18.925, 52, 20.889)
+    ..lineTo(52, 51.111)
+    ..cubicTo(52, 53.075, 50.408, 54.667, 48.444, 54.667)
+    ..lineTo(44, 54.667)
+    ..cubicTo(42.036, 54.667, 40.444, 53.075, 40.444, 51.111)
+    ..lineTo(40.444, 20.889)
+    ..cubicTo(40.444, 18.925, 42.036, 17.333, 44, 17.333)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgArrowDownIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgArrowDownIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(19, 29)
+    ..lineTo(36, 46)
+    ..lineTo(53, 29);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 5.2),
+      ),
+    );
+  }
+}
+
+class TgMoreVertIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgMoreVertIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..addOval(const Rect.fromLTWH(31.5, 13.5, 9, 9))
+    ..addOval(const Rect.fromLTWH(31.5, 31.5, 9, 9))
+    ..addOval(const Rect.fromLTWH(31.5, 49.5, 9, 9));
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgSingleCheckIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSingleCheckIcon({super.key, this.size = 16, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(16, 38.5)
+    ..lineTo(29.5, 52)
+    ..lineTo(56, 22);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 5.6),
+      ),
+    );
+  }
+}
+
+class TgDoubleCheckIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgDoubleCheckIcon({super.key, this.size = 18, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(9, 38.5)
+    ..lineTo(22.5, 52)
+    ..lineTo(48, 22)
+    ..moveTo(26, 48.5)
+    ..lineTo(29.5, 52)
+    ..lineTo(62, 22);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 5.2),
+      ),
+    );
+  }
+}
+
+class TgDownloadIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgDownloadIcon({super.key, this.size = 22, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(36, 14)
+    ..lineTo(36, 47)
+    ..moveTo(23, 35)
+    ..lineTo(36, 48)
+    ..lineTo(49, 35)
+    ..moveTo(18, 56)
+    ..lineTo(54, 56);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 4.8),
+      ),
+    );
+  }
+}
+
+class TgSelectCircleIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgSelectCircleIcon({super.key, this.size = 22, this.color});
+
+  static final Path _path = Path()
+    ..addOval(const Rect.fromLTWH(10, 10, 52, 52))
+    ..moveTo(25, 37)
+    ..lineTo(33, 45)
+    ..lineTo(48, 28);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 4.6),
+      ),
+    );
+  }
+}
+
+class TgEyeIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgEyeIcon({super.key, this.size = 14, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(9, 36)
+    ..cubicTo(15, 22, 25, 16, 36, 16)
+    ..cubicTo(47, 16, 57, 22, 63, 36)
+    ..cubicTo(57, 50, 47, 56, 36, 56)
+    ..cubicTo(25, 56, 15, 50, 9, 36)
+    ..close()
+    ..addOval(const Rect.fromLTWH(27, 27, 18, 18));
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 4.8),
+      ),
+    );
+  }
+}
+
+class TgMentionAtIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgMentionAtIcon({super.key, this.size = 22, this.color});
+
+  static final Path _path = Path()
+    ..addOval(const Rect.fromLTWH(24, 24, 24, 24))
+    ..moveTo(48, 25)
+    ..lineTo(48, 43)
+    ..cubicTo(48, 49, 58, 49, 59, 37)
+    ..cubicTo(60, 21, 49, 12, 36, 12)
+    ..cubicTo(22, 12, 12, 22, 12, 36)
+    ..cubicTo(12, 50, 22, 60, 36, 60)
+    ..cubicTo(42, 60, 48, 58, 53, 54);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 4.8),
+      ),
+    );
+  }
+}
+
+class TgHeartIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgHeartIcon({super.key, this.size = 22, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(36, 59)
+    ..cubicTo(36, 59, 12, 44, 12, 26.5)
+    ..cubicTo(12, 18.5, 18, 13, 25, 13)
+    ..cubicTo(29.8, 13, 33.8, 15.6, 36, 19.5)
+    ..cubicTo(38.2, 15.6, 42.2, 13, 47, 13)
+    ..cubicTo(54, 13, 60, 18.5, 60, 26.5)
+    ..cubicTo(60, 44, 36, 59, 36, 59)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgQuoteIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgQuoteIcon({super.key, this.size = 18, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(16, 20)
+    ..lineTo(31, 20)
+    ..lineTo(31, 35)
+    ..lineTo(23, 35)
+    ..cubicTo(23, 42, 26, 46, 31, 48)
+    ..lineTo(27, 53)
+    ..cubicTo(19, 49, 16, 42, 16, 34)
+    ..close()
+    ..moveTo(41, 20)
+    ..lineTo(56, 20)
+    ..lineTo(56, 35)
+    ..lineTo(48, 35)
+    ..cubicTo(48, 42, 51, 46, 56, 48)
+    ..lineTo(52, 53)
+    ..cubicTo(44, 49, 41, 42, 41, 34)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgTicTacToeIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgTicTacToeIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(36, 11)
+    ..lineTo(36, 61)
+    ..moveTo(11, 36)
+    ..lineTo(61, 36)
+    ..moveTo(14.5, 14.5)
+    ..lineTo(26.5, 26.5)
+    ..moveTo(26.5, 14.5)
+    ..lineTo(14.5, 26.5)
+    ..addOval(Rect.fromCircle(center: const Offset(51.5, 20.5), radius: 6.2))
+    ..addOval(Rect.fromCircle(center: const Offset(20.5, 51.5), radius: 6.2))
+    ..moveTo(45.5, 45.5)
+    ..lineTo(57.5, 57.5)
+    ..moveTo(57.5, 45.5)
+    ..lineTo(45.5, 57.5);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 4.6),
+      ),
+    );
+  }
+}
+
+class TgGalleryPhotoIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgGalleryPhotoIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(48.9231, 9.5)
+    ..cubicTo(56.4214, 9.5, 62.5, 15.5786, 62.5, 23.0769)
+    ..lineTo(62.5, 48.9231)
+    ..cubicTo(62.5, 56.4214, 56.4214, 62.5, 48.9231, 62.5)
+    ..lineTo(23.0769, 62.5)
+    ..cubicTo(15.5786, 62.5, 9.5, 56.4214, 9.5, 48.9231)
+    ..lineTo(9.5, 23.0769)
+    ..cubicTo(9.5, 15.5786, 15.5786, 9.5, 23.0769, 9.5)
+    ..lineTo(48.9231, 9.5)
+    ..close()
+    ..moveTo(46.564, 36.6044)
+    ..lineTo(35.0578, 47.8901)
+    ..cubicTo(33.4499, 49.4673, 30.9034, 49.5547, 29.1911, 48.0915)
+    ..lineTo(24.7754, 44.3182)
+    ..cubicTo(24.6776, 44.2346, 24.5343, 44.2319, 24.4334, 44.3118)
+    ..lineTo(14.9884, 51.783)
+    ..cubicTo(16.1661, 55.1137, 19.3428, 57.5, 23.0769, 57.5)
+    ..lineTo(48.9231, 57.5)
+    ..cubicTo(53.66, 57.5, 57.5, 53.66, 57.5, 48.9231)
+    ..lineTo(57.5, 47.183)
+    ..lineTo(46.9431, 36.6064)
+    ..cubicTo(46.8387, 36.5018, 46.6695, 36.5009, 46.564, 36.6044)
+    ..close()
+    ..moveTo(23.0769, 14.5)
+    ..cubicTo(18.34, 14.5, 14.4998, 18.34, 14.4998, 23.0769)
+    ..lineTo(14.4998, 45.793)
+    ..lineTo(21.3309, 40.3908)
+    ..cubicTo(23.3054, 38.8284, 26.1094, 38.8813, 28.0236, 40.517)
+    ..lineTo(31.9841, 43.9013)
+    ..lineTo(43.0628, 33.0349)
+    ..cubicTo(45.1276, 31.0096, 48.439, 31.0272, 50.4821, 33.0744)
+    ..lineTo(57.5, 40.106)
+    ..lineTo(57.5, 23.0769)
+    ..cubicTo(57.5, 18.34, 53.66, 14.5, 48.9231, 14.5)
+    ..lineTo(23.0769, 14.5)
+    ..close()
+    ..moveTo(25.3846, 21.2308)
+    ..cubicTo(27.6787, 21.2308, 29.5385, 23.0905, 29.5385, 25.3846)
+    ..cubicTo(29.5385, 27.6787, 27.6787, 29.5385, 25.3846, 29.5385)
+    ..cubicTo(23.0905, 29.5385, 21.2308, 27.6787, 21.2308, 25.3846)
+    ..cubicTo(21.2308, 23.0905, 23.0905, 21.2308, 25.3846, 21.2308)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgGalleryPhotoFilledIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgGalleryPhotoFilledIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(48, 12)
+    ..cubicTo(54.627417, 12, 60, 17.372583, 60, 24)
+    ..lineTo(60, 48)
+    ..cubicTo(60, 54.627417, 54.627417, 60, 48, 60)
+    ..lineTo(24, 60)
+    ..cubicTo(17.372583, 60, 12, 54.627417, 12, 48)
+    ..lineTo(12, 24)
+    ..cubicTo(12, 17.372583, 17.372583, 12, 24, 12)
+    ..lineTo(48, 12)
+    ..close()
+    ..moveTo(44.3651844, 34.6306685)
+    ..cubicTo(43.8183724, 33.9010116, 42.7247485, 33.9010116, 42.1779366, 34.6036442)
+    ..lineTo(33.7023513, 45.3863509)
+    ..lineTo(27.9608258, 38.549196)
+    ..cubicTo(27.3866733, 37.8735878, 26.3477306, 37.9006121, 25.8282592, 38.6032446)
+    ..lineTo(19.9804504, 47.2510295)
+    ..cubicTo(19.2695949, 48.1428323, 19.8984286, 50.4, 21.0467337, 50.4)
+    ..lineTo(51.9081103, 50.4)
+    ..cubicTo(52.9904208, 50.4, 53.639443, 48.3210078, 53.0676996, 47.374937)
+    ..lineTo(44.3651844, 34.6306685)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgFileOutlineIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgFileOutlineIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(24.7, 13)
+    ..lineTo(39.779, 13)
+    ..cubicTo(41.038, 13, 42.249, 13.491, 43.151, 14.381)
+    ..lineTo(54.599, 25.685)
+    ..cubicTo(55.501, 26.551, 56, 27.745, 56, 28.985)
+    ..lineTo(56, 50.383)
+    ..cubicTo(56, 53.894, 52.863, 57, 49.3, 57)
+    ..lineTo(24.676, 57)
+    ..cubicTo(21.114, 57, 18, 53.894, 18, 50.383)
+    ..lineTo(18, 19.617)
+    ..cubicTo(18, 16.106, 21.138, 13, 24.7, 13)
+    ..close()
+    ..moveTo(39.5, 13.5)
+    ..lineTo(39.5, 26.5)
+    ..cubicTo(39.5, 28.1, 40.8, 29.4, 42.4, 29.4)
+    ..lineTo(55.5, 29.4);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppPalette.textPrimary(context);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgStrokePathPainter(_path, c, 5.0),
+      ),
+    );
+  }
+}
+
+class TgMusicOutlineIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgMusicOutlineIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(36, 6)
+    ..cubicTo(52.5685, 6, 66, 19.4315, 66, 36)
+    ..cubicTo(66, 52.5685, 52.5685, 66, 36, 66)
+    ..cubicTo(19.4315, 66, 6, 52.5685, 6, 36)
+    ..cubicTo(6, 19.4315, 19.4315, 6, 36, 6)
+    ..close()
+    ..moveTo(36, 11.1)
+    ..cubicTo(22.2481, 11.1, 11.1, 22.2481, 11.1, 36)
+    ..cubicTo(11.1, 49.7519, 22.2481, 60.9, 36, 60.9)
+    ..cubicTo(49.7519, 60.9, 60.9, 49.7519, 60.9, 36)
+    ..cubicTo(60.9, 22.2481, 49.7519, 11.1, 36, 11.1)
+    ..close()
+    ..moveTo(37.2475, 22.9798)
+    ..lineTo(47.7933, 31.4164)
+    ..cubicTo(50.7306, 33.7663, 50.7306, 38.2337, 47.7933, 40.5836)
+    ..lineTo(37.2475, 49.0202)
+    ..cubicTo(33.4042, 52.0949, 27.7108, 49.3585, 27.7108, 44.4366)
+    ..lineTo(27.7108, 27.5634)
+    ..cubicTo(27.7108, 22.6415, 33.4042, 19.9051, 37.2475, 22.9798)
+    ..close()
+    ..moveTo(32.6763, 27.5634)
+    ..lineTo(32.6763, 44.4366)
+    ..cubicTo(32.6763, 45.1949, 33.5535, 45.6165, 34.1456, 45.1428)
+    ..lineTo(44.6913, 36.7062)
+    ..cubicTo(45.1439, 36.3441, 45.1439, 35.6559, 44.6913, 35.2938)
+    ..lineTo(34.1456, 26.8572)
+    ..cubicTo(33.5535, 26.3835, 32.6763, 26.8051, 32.6763, 27.5634)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgMusicFilledIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgMusicFilledIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(36, 10)
+    ..cubicTo(50.352, 10, 62, 21.648, 62, 36)
+    ..cubicTo(62, 50.352, 50.352, 62, 36, 62)
+    ..cubicTo(21.648, 62, 10, 50.352, 10, 36)
+    ..cubicTo(10, 21.648, 21.648, 10, 36, 10)
+    ..close()
+    ..moveTo(33.1111111, 23.950754)
+    ..cubicTo(31.5156218, 23.950754, 30.2222222, 25.2441536, 30.2222222, 26.8396429)
+    ..lineTo(30.2222222, 45.6296296)
+    ..cubicTo(30.2222222, 46.2546991, 30.4249583, 46.8629074, 30.8, 47.362963)
+    ..cubicTo(31.7572936, 48.6393544, 33.568053, 48.8980343, 34.8444444, 47.9407407)
+    ..lineTo(46.5881862, 39.1329344)
+    ..cubicTo(46.7600033, 39.0040716, 46.9169145, 38.8564504, 47.0560109, 38.6928077)
+    ..cubicTo(48.089327, 37.4771416, 47.9415032, 35.6539814, 46.7258372, 34.6206653)
+    ..lineTo(34.9820954, 24.6384848)
+    ..cubicTo(34.4597827, 24.194519, 33.7966155, 23.950754, 33.1111111, 23.950754)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+class TgVideoOutlineIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgVideoOutlineIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(40, 13)
+    ..cubicTo(45.695, 13, 50.464, 16.967, 51.693, 22.289)
+    ..lineTo(57.602, 17.759)
+    ..cubicTo(61.13, 15.054, 66.184, 15.721, 68.889, 19.249)
+    ..cubicTo(69.966, 20.655, 70.55, 22.376, 70.55, 24.147)
+    ..lineTo(70.55, 47.853)
+    ..cubicTo(70.55, 52.299, 66.946, 55.903, 62.5, 55.903)
+    ..cubicTo(60.729, 55.903, 59.008, 55.319, 57.602, 54.241)
+    ..lineTo(51.693, 49.711)
+    ..cubicTo(50.464, 55.033, 45.695, 59, 40, 59)
+    ..lineTo(16, 59)
+    ..cubicTo(9.373, 59, 4, 53.627, 4, 47)
+    ..lineTo(4, 25)
+    ..cubicTo(4, 18.373, 9.373, 13, 16, 13)
+    ..lineTo(40, 13)
+    ..close()
+    ..moveTo(40, 18.1)
+    ..lineTo(16, 18.1)
+    ..lineTo(15.295, 18.136)
+    ..cubicTo(11.815, 18.489, 9.1, 21.427, 9.1, 25)
+    ..lineTo(9.1, 47)
+    ..cubicTo(9.1, 50.811, 12.189, 53.9, 16, 53.9)
+    ..lineTo(40, 53.9)
+    ..cubicTo(43.811, 53.9, 46.9, 50.811, 46.9, 47)
+    ..lineTo(46.9, 25)
+    ..cubicTo(46.9, 21.189, 43.811, 18.1, 40, 18.1)
+    ..close()
+    ..moveTo(60.705, 21.806)
+    ..lineTo(52.55, 28.058)
+    ..lineTo(52.55, 43.942)
+    ..lineTo(60.705, 50.194)
+    ..cubicTo(61.22, 50.589, 61.851, 50.803, 62.5, 50.803)
+    ..cubicTo(64.129, 50.803, 65.45, 49.482, 65.45, 47.853)
+    ..lineTo(65.45, 24.147)
+    ..cubicTo(65.45, 23.498, 65.236, 22.867, 64.841, 22.352)
+    ..cubicTo(63.85, 21.059, 61.998, 20.815, 60.705, 21.806)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+
+class TgFolderIcon extends StatelessWidget {
+  final double size;
+  final Color? color;
+
+  const TgFolderIcon({super.key, this.size = 24, this.color});
+
+  static final Path _path = Path()
+    ..moveTo(31.6529498, 15)
+    ..lineTo(18.094368, 15)
+    ..cubicTo(15.2924656, 15, 13.0254718, 17.30625, 13.0254718, 20.125)
+    ..lineTo(13, 47.3103859)
+    ..cubicTo(12.9969599, 51.47557, 16.3060979, 54.8697036, 20.4398986, 55.0016331)
+    ..lineTo(20.689612, 55.0056143)
+    ..lineTo(52.310388, 55)
+    ..cubicTo(56.5572434, 55, 60, 51.5572434, 60, 47.310388)
+    ..lineTo(60, 28.4105422)
+    ..cubicTo(60, 24.1636868, 56.5572434, 20.7209302, 52.310388, 20.7209302)
+    ..lineTo(40.6274923, 20.7209302)
+    ..cubicTo(39.2562019, 20.7209302, 37.9502179, 20.1351534, 37.0382728, 19.1110472)
+    ..lineTo(34.5243254, 16.2879065)
+    ..cubicTo(33.7947694, 15.4686214, 32.7499822, 15, 31.6529498, 15)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) =>
+      _TgVectorIcon(path: _path, size: size, color: color);
+}
+
+
+class TgAttachGalleryMorphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgAttachGalleryMorphIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    required this.fillProgress,
+  });
+
+  static final Path _outlinePath = Path()
+    ..moveTo(48.9231, 9.5)
+    ..cubicTo(56.4214, 9.5, 62.5, 15.5786, 62.5, 23.0769)
+    ..lineTo(62.5, 48.9231)
+    ..cubicTo(62.5, 56.4214, 56.4214, 62.5, 48.9231, 62.5)
+    ..lineTo(23.0769, 62.5)
+    ..cubicTo(15.5786, 62.5, 9.5, 56.4214, 9.5, 48.9231)
+    ..lineTo(9.5, 23.0769)
+    ..cubicTo(9.5, 15.5786, 15.5786, 9.5, 23.0769, 9.5)
+    ..lineTo(48.9231, 9.5)
+    ..close()
+    ..moveTo(46.564, 36.6044)
+    ..lineTo(35.0578, 47.8901)
+    ..cubicTo(33.4499, 49.4673, 30.9034, 49.5547, 29.1911, 48.0915)
+    ..lineTo(24.7754, 44.3182)
+    ..cubicTo(24.6776, 44.2346, 24.5343, 44.2319, 24.4334, 44.3118)
+    ..lineTo(14.9884, 51.783)
+    ..cubicTo(16.1661, 55.1137, 19.3428, 57.5, 23.0769, 57.5)
+    ..lineTo(48.9231, 57.5)
+    ..cubicTo(53.66, 57.5, 57.5, 53.66, 57.5, 48.9231)
+    ..lineTo(57.5, 47.183)
+    ..lineTo(46.9431, 36.6064)
+    ..cubicTo(46.8387, 36.5018, 46.6695, 36.5009, 46.564, 36.6044)
+    ..close()
+    ..moveTo(23.0769, 14.5)
+    ..cubicTo(18.34, 14.5, 14.4998, 18.34, 14.4998, 23.0769)
+    ..lineTo(14.4998, 45.793)
+    ..lineTo(21.3309, 40.3908)
+    ..cubicTo(23.3054, 38.8284, 26.1094, 38.8813, 28.0236, 40.517)
+    ..lineTo(31.9841, 43.9013)
+    ..lineTo(43.0628, 33.0349)
+    ..cubicTo(45.1276, 31.0096, 48.439, 31.0272, 50.4821, 33.0744)
+    ..lineTo(57.5, 40.106)
+    ..lineTo(57.5, 23.0769)
+    ..cubicTo(57.5, 18.34, 53.66, 14.5, 48.9231, 14.5)
+    ..lineTo(23.0769, 14.5)
+    ..close()
+    ..moveTo(25.3846, 21.2308)
+    ..cubicTo(27.6787, 21.2308, 29.5385, 23.0905, 29.5385, 25.3846)
+    ..cubicTo(29.5385, 27.6787, 27.6787, 29.5385, 25.3846, 29.5385)
+    ..cubicTo(23.0905, 29.5385, 21.2308, 27.6787, 21.2308, 25.3846)
+    ..cubicTo(21.2308, 23.0905, 23.0905, 21.2308, 25.3846, 21.2308)
+    ..close();
+
+  static final Path _filledPath = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(48.9231, 9.5)
+    ..cubicTo(56.4214, 9.5, 62.5, 15.5786, 62.5, 23.0769)
+    ..lineTo(62.5, 48.9231)
+    ..cubicTo(62.5, 56.4214, 56.4214, 62.5, 48.9231, 62.5)
+    ..lineTo(23.0769, 62.5)
+    ..cubicTo(15.5786, 62.5, 9.5, 56.4214, 9.5, 48.9231)
+    ..lineTo(9.5, 23.0769)
+    ..cubicTo(9.5, 15.5786, 15.5786, 9.5, 23.0769, 9.5)
+    ..lineTo(48.9231, 9.5)
+    ..close()
+    ..moveTo(46.564, 36.6044)
+    ..lineTo(35.0578, 47.8901)
+    ..cubicTo(33.4499, 49.4673, 30.9034, 49.5547, 29.1911, 48.0915)
+    ..lineTo(24.7754, 44.3182)
+    ..cubicTo(24.6776, 44.2346, 24.5343, 44.2319, 24.4334, 44.3118)
+    ..lineTo(14.9884, 51.783)
+    ..cubicTo(16.1661, 55.1137, 19.3428, 57.5, 23.0769, 57.5)
+    ..lineTo(48.9231, 57.5)
+    ..cubicTo(53.66, 57.5, 57.5, 53.66, 57.5, 48.9231)
+    ..lineTo(57.5, 47.183)
+    ..lineTo(46.9431, 36.6064)
+    ..cubicTo(46.8387, 36.5018, 46.6695, 36.5009, 46.564, 36.6044)
+    ..close()
+    ..moveTo(25.3846, 21.2308)
+    ..cubicTo(27.6787, 21.2308, 29.5385, 23.0905, 29.5385, 25.3846)
+    ..cubicTo(29.5385, 27.6787, 27.6787, 29.5385, 25.3846, 29.5385)
+    ..cubicTo(23.0905, 29.5385, 21.2308, 27.6787, 21.2308, 25.3846)
+    ..cubicTo(21.2308, 23.0905, 23.0905, 21.2308, 25.3846, 21.2308)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) => _TgMorphIcon(
+        outlinePath: _outlinePath,
+        filledPath: _filledPath,
+        fillProgress: fillProgress,
+        size: size,
+        color: color,
+      );
+}
+
+class TgAttachFileMorphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgAttachFileMorphIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    required this.fillProgress,
+  });
+
+  static final Path _outlinePath = Path()
+    ..moveTo(24.7, 15.5)
+    ..lineTo(39.779, 15.5)
+    ..cubicTo(40.7, 15.5, 41.58, 15.86, 42.24, 16.51)
+    ..lineTo(52.45, 26.58)
+    ..cubicTo(53.12, 27.22, 53.5, 28.11, 53.5, 29.04)
+    ..lineTo(53.5, 50.38)
+    ..cubicTo(53.5, 52.66, 51.62, 54.5, 49.3, 54.5)
+    ..lineTo(24.68, 54.5)
+    ..cubicTo(22.36, 54.5, 20.5, 52.66, 20.5, 50.38)
+    ..lineTo(20.5, 19.62)
+    ..cubicTo(20.5, 17.34, 22.38, 15.5, 24.7, 15.5)
+    ..close()
+    ..moveTo(39.5, 15.5)
+    ..lineTo(39.5, 26.5)
+    ..cubicTo(39.5, 28.1, 40.8, 29.4, 42.4, 29.4)
+    ..lineTo(53.5, 29.4);
+
+  static final Path _filledPath = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(43.15125, 14.3808511)
+    ..cubicTo(42.24875, 13.4914894, 41.0375, 13, 39.77875, 13)
+    ..lineTo(24.7, 13)
+    ..cubicTo(21.1375, 13, 18, 16.106383, 18, 19.6170213)
+    ..lineTo(18, 50.3829787)
+    ..cubicTo(18, 53.893617, 21.11375, 57, 24.67625, 57)
+    ..lineTo(49.3, 57)
+    ..cubicTo(52.8625, 57, 56, 53.893617, 56, 50.3829787)
+    ..lineTo(56, 28.9851064)
+    ..cubicTo(56, 27.7446809, 55.50125, 26.5510638, 54.59875, 25.6851064)
+    ..lineTo(43.15125, 14.3808511)
+    ..close()
+    ..moveTo(39.375, 27.0425532)
+    ..lineTo(39.375, 16.5106383)
+    ..lineTo(52.4375, 29.3829787)
+    ..lineTo(41.75, 29.3829787)
+    ..cubicTo(40.44375, 29.3829787, 39.375, 28.3297872, 39.375, 27.0425532)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) => _TgMorphIcon(
+        outlinePath: _outlinePath,
+        filledPath: _filledPath,
+        fillProgress: fillProgress,
+        size: size,
+        color: color,
+        outlineStrokeWidth: 5.0,
+      );
+}
+
+class TgAttachMusicMorphIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+  final double fillProgress;
+
+  const TgAttachMusicMorphIcon({
+    super.key,
+    this.size = 24,
+    required this.color,
+    required this.fillProgress,
+  });
+
+  static final Path _outlinePath = Path()
+    ..moveTo(36, 6)
+    ..cubicTo(52.5685, 6, 66, 19.4315, 66, 36)
+    ..cubicTo(66, 52.5685, 52.5685, 66, 36, 66)
+    ..cubicTo(19.4315, 66, 6, 52.5685, 6, 36)
+    ..cubicTo(6, 19.4315, 19.4315, 6, 36, 6)
+    ..close()
+    ..moveTo(36, 11.1)
+    ..cubicTo(22.2481, 11.1, 11.1, 22.2481, 11.1, 36)
+    ..cubicTo(11.1, 49.7519, 22.2481, 60.9, 36, 60.9)
+    ..cubicTo(49.7519, 60.9, 60.9, 49.7519, 60.9, 36)
+    ..cubicTo(60.9, 22.2481, 49.7519, 11.1, 36, 11.1)
+    ..close()
+    ..moveTo(37.2475, 22.9798)
+    ..lineTo(47.7933, 31.4164)
+    ..cubicTo(50.7306, 33.7663, 50.7306, 38.2337, 47.7933, 40.5836)
+    ..lineTo(37.2475, 49.0202)
+    ..cubicTo(33.4042, 52.0949, 27.7108, 49.3585, 27.7108, 44.4366)
+    ..lineTo(27.7108, 27.5634)
+    ..cubicTo(27.7108, 22.6415, 33.4042, 19.9051, 37.2475, 22.9798)
+    ..close()
+    ..moveTo(32.6763, 27.5634)
+    ..lineTo(32.6763, 44.4366)
+    ..cubicTo(32.6763, 45.1949, 33.5535, 45.6165, 34.1456, 45.1428)
+    ..lineTo(44.6913, 36.7062)
+    ..cubicTo(45.1439, 36.3441, 45.1439, 35.6559, 44.6913, 35.2938)
+    ..lineTo(34.1456, 26.8572)
+    ..cubicTo(33.5535, 26.3835, 32.6763, 26.8051, 32.6763, 27.5634)
+    ..close();
+
+  static final Path _filledPath = Path()
+    ..fillType = PathFillType.evenOdd
+    ..moveTo(36, 6)
+    ..cubicTo(52.5685, 6, 66, 19.4315, 66, 36)
+    ..cubicTo(66, 52.5685, 52.5685, 66, 36, 66)
+    ..cubicTo(19.4315, 66, 6, 52.5685, 6, 36)
+    ..cubicTo(6, 19.4315, 19.4315, 6, 36, 6)
+    ..close()
+    ..moveTo(37.2475, 22.9798)
+    ..lineTo(47.7933, 31.4164)
+    ..cubicTo(50.7306, 33.7663, 50.7306, 38.2337, 47.7933, 40.5836)
+    ..lineTo(37.2475, 49.0202)
+    ..cubicTo(33.4042, 52.0949, 27.7108, 49.3585, 27.7108, 44.4366)
+    ..lineTo(27.7108, 27.5634)
+    ..cubicTo(27.7108, 22.6415, 33.4042, 19.9051, 37.2475, 22.9798)
+    ..close();
+
+  @override
+  Widget build(BuildContext context) => _TgMorphIcon(
+        outlinePath: _outlinePath,
+        filledPath: _filledPath,
+        fillProgress: fillProgress,
+        size: size,
+        color: color,
+      );
 }
