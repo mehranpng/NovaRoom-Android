@@ -359,7 +359,7 @@ class _ChatComposerState extends State<ChatComposer> {
               Container(
                 decoration: BoxDecoration(
                   color: palette.composerBg,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(hasBanner ? 22 : 26),
                   border: Border.all(color: palette.composerBorder, width: 0.8),
                   boxShadow: const [
                     BoxShadow(
@@ -403,53 +403,72 @@ class _ChatComposerState extends State<ChatComposer> {
                         children: [
                           if (widget.editingMessage == null)
                             Padding(
-                              padding: const EdgeInsets.only(left: 4, bottom: 3),
+                              padding: const EdgeInsets.all(4),
                               child: NovaTapButton(
                                 onPressed: _openAttachMenu,
-                                padding: const EdgeInsets.all(9),
                                 borderRadius: BorderRadius.circular(999),
-                                child: TgAttachClipIcon(
-                                  size: 22,
-                                  color: nova.textSecondary,
+                                child: SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Center(
+                                    child: TgAttachClipIcon(
+                                      size: 22,
+                                      color: nova.textSecondary,
+                                    ),
+                                  ),
                                 ),
                               ),
                             )
                           else
                             const SizedBox(width: 12),
                           Expanded(
-                            child: ValueListenableBuilder<TextDirection>(
-                              valueListenable: _inputDirNotifier,
-                              builder: (context, dir, _) => TextField(
-                                controller: widget.controller,
-                                focusNode: widget.focusNode,
-                                minLines: 1,
-                                maxLines: 6,
-                                maxLength: 6000,
-                                textDirection: dir,
-                                textAlign: dir == TextDirection.ltr
-                                    ? TextAlign.left
-                                    : TextAlign.right,
-                                textInputAction: widget.state.sendByEnter
-                                    ? TextInputAction.send
-                                    : TextInputAction.newline,
-                                onSubmitted:
-                                    widget.state.sendByEnter ? (_) => widget.onSend() : null,
-                                style: TextStyle(
-                                  color: nova.textPrimary,
-                                  fontSize: 16,
-                                  height: 1.35,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: 'پیام...',
-                                  hintTextDirection: TextDirection.rtl,
-                                  hintStyle: TextStyle(
-                                    color: nova.textTertiary,
-                                    fontSize: 16,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Align(
+                                alignment: Alignment.center,
+                                child: ValueListenableBuilder<TextDirection>(
+                                  valueListenable: _inputDirNotifier,
+                                  builder: (context, dir, _) => TextField(
+                                    controller: widget.controller,
+                                    focusNode: widget.focusNode,
+                                    minLines: 1,
+                                    maxLines: 6,
+                                    maxLength: 6000,
+                                    textDirection: dir,
+                                    textAlign: dir == TextDirection.ltr
+                                        ? TextAlign.left
+                                        : TextAlign.right,
+                                    textAlignVertical: TextAlignVertical.center,
+                                    textInputAction: widget.state.sendByEnter
+                                        ? TextInputAction.send
+                                        : TextInputAction.newline,
+                                    onSubmitted: widget.state.sendByEnter
+                                        ? (_) => widget.onSend()
+                                        : null,
+                                    strutStyle: const StrutStyle(
+                                      fontSize: 15.5,
+                                      height: 1.3,
+                                      forceStrutHeight: true,
+                                    ),
+                                    style: TextStyle(
+                                      color: nova.textPrimary,
+                                      fontSize: 15.5,
+                                      height: 1.3,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: 'پیام...',
+                                      hintTextDirection: TextDirection.rtl,
+                                      hintStyle: TextStyle(
+                                        color: nova.textTertiary,
+                                        fontSize: 15.5,
+                                      ),
+                                      counterText: '',
+                                      border: InputBorder.none,
+                                      isDense: true,
+                                      contentPadding:
+                                          const EdgeInsets.fromLTRB(4, 10, 10, 10),
+                                    ),
                                   ),
-                                  counterText: '',
-                                  border: InputBorder.none,
-                                  isDense: true,
-                                  contentPadding: const EdgeInsets.fromLTRB(6, 12, 10, 12),
                                 ),
                               ),
                             ),

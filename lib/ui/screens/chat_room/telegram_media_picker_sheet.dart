@@ -38,6 +38,7 @@ Future<TelegramPickedMediaResult?> showTelegramMediaPickerSheet({
   required BuildContext context,
   required AppState state,
   required bool allowTicTacToe,
+  bool imagesOnly = false,
 }) {
   final nova = AppPalette.of(context);
   return showModalBottomSheet<TelegramPickedMediaResult>(
@@ -49,6 +50,7 @@ Future<TelegramPickedMediaResult?> showTelegramMediaPickerSheet({
       state: state,
       nova: nova,
       allowTicTacToe: allowTicTacToe,
+      imagesOnly: imagesOnly,
     ),
   );
 }
@@ -57,11 +59,13 @@ class _TelegramMediaPickerSheet extends StatefulWidget {
   final AppState state;
   final NovaColors nova;
   final bool allowTicTacToe;
+  final bool imagesOnly;
 
   const _TelegramMediaPickerSheet({
     required this.state,
     required this.nova,
     required this.allowTicTacToe,
+    this.imagesOnly = false,
   });
 
   @override
@@ -74,6 +78,8 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   final _audioSearchCtrl = TextEditingController();
   final _pageCtrl = PageController();
   final _audioScrollCtrl = ScrollController();
+  final _sheetCtrl = DraggableScrollableController();
+  final _sheetExtent = ValueNotifier<double>(0.64);
 
   int _tabIndex = 0;
   int? _animatingToTab;
@@ -98,12 +104,23 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   @override
   void initState() {
     super.initState();
+    _mediaFilter = widget.imagesOnly ? 'image' : 'all';
+    _sheetCtrl.addListener(_onSheetChanged);
     unawaited(_initGallery());
+  }
+
+  void _onSheetChanged() {
+    if (_sheetCtrl.isAttached) {
+      _sheetExtent.value = _sheetCtrl.size;
+    }
   }
 
   @override
   void dispose() {
     _audioDebounce?.cancel();
+    _sheetCtrl.removeListener(_onSheetChanged);
+    _sheetCtrl.dispose();
+    _sheetExtent.dispose();
     _captionCtrl.dispose();
     _audioSearchCtrl.dispose();
     _pageCtrl.dispose();
@@ -194,6 +211,78 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     );
   }
 
+  Future<void> _pickAvatarImage(DeviceMediaItem item) async {
+    if (_sending || item.isVideo) return;
+    if (item.size > 20 * 1024 * 1024) {
+      _showSizeError();
+      return;
+    }
+    setState(() => _sending = true);
+    final bytes = await _gallery.readUriBytes(item.uri, maxBytes: 20 * 1024 * 1024);
+    if (!mounted) return;
+    if (bytes == null) {
+      setState(() => _sending = false);
+      _showSizeError();
+      return;
+    }
+    Navigator.of(context).pop(
+      TelegramPickedMediaResult(
+        attachment: PendingAttachment(
+          bytes: bytes,
+          fileName: item.displayName,
+          mimeType: item.mimeType,
+          isImage: true,
+        ),
+        sendImmediately: false,
+      ),
+    );
+  }
+
+  Future<void> _openPhotoEditor(DeviceMediaItem item) async {
+    if (_sending || item.isVideo) return;
+    if (item.size > 20 * 1024 * 1024) {
+      _showSizeError();
+      return;
+    }
+    setState(() => _sending = true);
+    final bytes = await _gallery.readUriBytes(item.uri, maxBytes: 20 * 1024 * 1024);
+    if (!mounted) return;
+    if (bytes == null) {
+      setState(() => _sending = false);
+      _showSizeError();
+      return;
+    }
+    final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
+      novaPageRoute(
+        builder: (_) => DrawingCanvasScreen(initialImageBytes: bytes),
+        visualEffects: widget.state.visualEffects,
+      ),
+    );
+    if (!mounted) return;
+    if (edited == null) {
+      setState(() => _sending = false);
+      return;
+    }
+    Navigator.of(context).pop(
+      TelegramPickedMediaResult(
+        attachment: PendingAttachment(
+          bytes: edited,
+          fileName: item.displayName,
+          mimeType: item.mimeType,
+          isImage: true,
+        ),
+        caption: _captionCtrl.text.trim(),
+        sendImmediately: false,
+      ),
+    );
+  }
+
+  void _toggleSelectMedia(DeviceMediaItem item) {
+    setState(() {
+      _selectedMedia = _selectedMedia?.id == item.id ? null : item;
+    });
+  }
+
   Future<void> _sendSelectedMedia({required bool openEditor}) async {
     final item = _selectedMedia;
     if (item == null || _sending) return;
@@ -261,6 +350,20 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     }
     final bytes = await File(picked.path).readAsBytes();
     if (!mounted) return;
+    final mime = lookupMimeType(picked.name) ?? 'image/jpeg';
+    if (widget.imagesOnly) {
+      Navigator.of(context).pop(
+        TelegramPickedMediaResult(
+          attachment: PendingAttachment(
+            bytes: bytes,
+            fileName: picked.name,
+            mimeType: mime,
+            isImage: true,
+          ),
+        ),
+      );
+      return;
+    }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
       novaPageRoute(
         builder: (_) => DrawingCanvasScreen(initialImageBytes: bytes),
@@ -268,7 +371,6 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
       ),
     );
     if (!mounted || edited == null) return;
-    final mime = lookupMimeType(picked.name) ?? 'image/jpeg';
     Navigator.of(context).pop(
       TelegramPickedMediaResult(
         attachment: PendingAttachment(
@@ -348,35 +450,118 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
           ),
         ),
         DraggableScrollableSheet(
+          controller: _sheetCtrl,
           initialChildSize: 0.64,
           minChildSize: 0.42,
-          maxChildSize: 0.94,
+          maxChildSize: 1.0,
           snap: true,
-          snapSizes: const [0.64, 0.94],
+          snapSizes: const [0.64, 1.0],
           builder: (context, scrollCtrl) {
+            final topInset = MediaQuery.paddingOf(context).top;
+            final bottomPad = MediaQuery.paddingOf(context).bottom;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () {},
-              child: Container(
-                decoration: BoxDecoration(
-                  color: palette.composerBg,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                ),
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-                  child: Stack(
-                    children: [
-                      Positioned.fill(
-                        child: _buildTabBody(nova, palette, scrollCtrl),
+              onTap: () {
+                if (_albumMenuOpen) {
+                  setState(() => _albumMenuOpen = false);
+                }
+              },
+              child: ValueListenableBuilder<double>(
+                valueListenable: _sheetExtent,
+                builder: (context, extent, child) {
+                  final expandT = ((extent - 0.88) / 0.12).clamp(0.0, 1.0);
+                  final topRadius = lerpDouble(22.0, 0.0, expandT)!;
+                  final topPad = topInset * expandT;
+                  final showTopFade = extent >= 0.96;
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: palette.composerBg,
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(topRadius),
                       ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(topRadius),
+                      ),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: Padding(
+                              padding: EdgeInsets.only(top: topPad),
+                              child: child!,
+                            ),
+                          ),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: topInset + 52,
+                            child: IgnorePointer(
+                              child: AnimatedOpacity(
+                                opacity: showTopFade ? 1.0 : 0.0,
+                                duration: widget.state.visualEffects
+                                    ? const Duration(milliseconds: 220)
+                                    : Duration.zero,
+                                curve: Curves.easeOut,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      stops: const [0.0, 0.48, 1.0],
+                                      colors: [
+                                        palette.composerBg.withValues(alpha: 0.88),
+                                        palette.composerBg.withValues(alpha: 0.42),
+                                        palette.composerBg.withValues(alpha: 0.0),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: _buildTabBody(nova, palette, scrollCtrl),
+                    ),
+                    if (!widget.imagesOnly)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 82 + bottomPad,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.bottomCenter,
+                                end: Alignment.topCenter,
+                                stops: const [0.0, 0.48, 1.0],
+                                colors: [
+                                  palette.composerBg.withValues(alpha: 0.88),
+                                  palette.composerBg.withValues(alpha: 0.42),
+                                  palette.composerBg.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!widget.imagesOnly)
                       Positioned(
                         left: 0,
                         right: 0,
                         bottom: 0,
                         child: _buildBottomBar(nova, palette),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
             );
@@ -391,6 +576,12 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     ChatBubblePalette palette,
     ScrollController scrollCtrl,
   ) {
+    if (widget.imagesOnly) {
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: _buildGalleryTab(nova, palette, scrollCtrl),
+      );
+    }
     return Directionality(
       textDirection: TextDirection.rtl,
       child: PageView(
@@ -437,7 +628,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
                 TgGalleryPhotoIcon(size: 46, color: nova.textSecondary),
                 const SizedBox(height: 12),
                 Text(
-                  'انتخاب تصویر یا ویدیو',
+                  widget.imagesOnly ? 'انتخاب تصویر' : 'انتخاب تصویر یا ویدیو',
                   style: TextStyle(
                     color: nova.textPrimary,
                     fontSize: 16,
@@ -469,28 +660,30 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    NovaTapButton(
-                      onPressed: () => _pickFromSystemFile(FileType.video, 'video/mp4'),
-                      color: nova.bgTertiary,
-                      borderRadius: BorderRadius.circular(20),
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TgVideoOutlineIcon(size: 19, color: nova.textPrimary),
-                          const SizedBox(width: 8),
-                          Text(
-                            'انتخاب ویدیو',
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
+                    if (!widget.imagesOnly) ...[
+                      const SizedBox(width: 10),
+                      NovaTapButton(
+                        onPressed: () => _pickFromSystemFile(FileType.video, 'video/mp4'),
+                        color: nova.bgTertiary,
+                        borderRadius: BorderRadius.circular(20),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TgVideoOutlineIcon(size: 19, color: nova.textPrimary),
+                            const SizedBox(width: 8),
+                            Text(
+                              'انتخاب ویدیو',
+                              style: TextStyle(
+                                color: nova.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ],
@@ -558,181 +751,209 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
 
     return Stack(
       children: [
-        Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: Row(
-                  children: [
-                    NovaTapButton(
-                      onPressed: () => setState(() => _albumMenuOpen = !_albumMenuOpen),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      borderRadius: BorderRadius.circular(14),
-                      color: nova.bgTertiary,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _selectedAlbumName,
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            _albumMenuOpen
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: nova.textSecondary,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    for (final f in const [
-                      (id: 'all', label: 'همه'),
-                      (id: 'image', label: 'عکس'),
-                      (id: 'video', label: 'ویدیو'),
-                    ]) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(right: 4),
-                        child: NovaTapButton(
-                          onPressed: () {
-                            if (_mediaFilter == f.id) return;
-                            setState(() {
-                              _mediaFilter = f.id;
-                              _selectedMedia = null;
-                            });
-                            unawaited(_loadMediaPage(reset: true));
-                          },
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          borderRadius: BorderRadius.circular(12),
-                          color: _mediaFilter == f.id ? nova.accentSoft : Colors.transparent,
-                          child: Text(
-                            f.label,
-                            style: TextStyle(
-                              color: _mediaFilter == f.id ? nova.accent : nova.textSecondary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
+        NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && _albumMenuOpen) {
+              setState(() => _albumMenuOpen = false);
+            }
+            if (n.metrics.pixels >= n.metrics.maxScrollExtent - 320 &&
+                _hasMoreMedia &&
+                !_loadingMedia) {
+              unawaited(_loadMediaPage());
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            controller: scrollCtrl,
+            physics: const ClampingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                  child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Row(
+                      children: [
+                        NovaTapButton(
+                          onPressed: () =>
+                              setState(() => _albumMenuOpen = !_albumMenuOpen),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 7),
+                          borderRadius: BorderRadius.circular(999),
+                          color: nova.bgTertiary,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _selectedAlbumName,
+                                style: TextStyle(
+                                  color: nova.textPrimary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              AnimatedRotation(
+                                turns: _albumMenuOpen ? 0.5 : 0.0,
+                                duration: widget.state.visualEffects
+                                    ? MotionCurves.fast
+                                    : Duration.zero,
+                                curve: MotionCurves.standard,
+                                child: Icon(
+                                  Icons.keyboard_arrow_down_rounded,
+                                  size: 18,
+                                  color: nova.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
-                  ],
+                        const Spacer(),
+                        if (!widget.imagesOnly)
+                          _MediaFilterSegmentedControl(
+                            selectedFilter: _mediaFilter,
+                            visualEffects: widget.state.visualEffects,
+                            nova: nova,
+                            onSelect: (id) {
+                              if (_mediaFilter == id) return;
+                              setState(() {
+                                _mediaFilter = id;
+                                _selectedMedia = null;
+                              });
+                              unawaited(_loadMediaPage(reset: true));
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: NotificationListener<ScrollNotification>(
-                onNotification: (n) {
-                  if (n.metrics.pixels >= n.metrics.maxScrollExtent - 320 &&
-                      _hasMoreMedia &&
-                      !_loadingMedia) {
-                    unawaited(_loadMediaPage());
-                  }
-                  return false;
-                },
-                child: GridView.builder(
-                  controller: scrollCtrl,
-                  padding: EdgeInsets.fromLTRB(
-                    2,
-                    0,
-                    2,
-                    MediaQuery.paddingOf(context).bottom + 86,
-                  ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  2,
+                  0,
+                  2,
+                  MediaQuery.paddingOf(context).bottom +
+                      (widget.imagesOnly ? 12 : 86),
+                ),
+                sliver: SliverGrid(
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 3,
                     crossAxisSpacing: 2,
                     mainAxisSpacing: 2,
                   ),
-                  itemCount: _mediaItems.length,
-                  itemBuilder: (context, index) {
-                    final item = _mediaItems[index];
-                    final isSelected = _selectedMedia?.id == item.id;
-                    return _GalleryMediaTile(
-                      item: item,
-                      selected: isSelected,
-                      accent: nova.accent,
-                      gallery: _gallery,
-                      onTap: () {
-                        setState(() {
-                          _selectedMedia = isSelected ? null : item;
-                        });
-                      },
-                    );
-                  },
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final item = _mediaItems[index];
+                      final isSelected = _selectedMedia?.id == item.id;
+                      return _GalleryMediaTile(
+                        item: item,
+                        selected: isSelected,
+                        accent: nova.accent,
+                        bgColor: palette.composerBg,
+                        visualEffects: widget.state.visualEffects,
+                        showCheckmark: !widget.imagesOnly,
+                        gallery: _gallery,
+                        onTapPhoto: () => widget.imagesOnly
+                            ? _pickAvatarImage(item)
+                            : (item.isVideo
+                                ? _toggleSelectMedia(item)
+                                : _openPhotoEditor(item)),
+                        onTapCheck: () => _toggleSelectMedia(item),
+                      );
+                    },
+                    childCount: _mediaItems.length,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-        if (_albumMenuOpen)
-          Positioned(
-            top: 44,
-            right: 12,
-            left: 12,
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                constraints: const BoxConstraints(maxHeight: 280),
-                decoration: BoxDecoration(
-                  color: palette.menuBg,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x36000000),
-                      blurRadius: 18,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: ListView(
-                    shrinkWrap: true,
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    children: [
-                      _AlbumMenuRow(
-                        name: 'همه رسانه‌ها',
-                        count: null,
-                        selected: _selectedBucketId == null,
-                        nova: nova,
-                        onTap: () {
-                          setState(() {
-                            _selectedBucketId = null;
-                            _selectedAlbumName = 'همه رسانه‌ها';
-                            _albumMenuOpen = false;
-                          });
-                          unawaited(_loadMediaPage(reset: true));
-                        },
+        Positioned(
+          top: 52,
+          right: 12,
+          left: 12,
+          child: IgnorePointer(
+            ignoring: !_albumMenuOpen,
+            child: AnimatedOpacity(
+              opacity: _albumMenuOpen ? 1.0 : 0.0,
+              duration: widget.state.visualEffects
+                  ? const Duration(milliseconds: 180)
+                  : Duration.zero,
+              curve: Curves.easeOut,
+              child: AnimatedSlide(
+                offset: _albumMenuOpen ? Offset.zero : const Offset(0, -0.06),
+                duration: widget.state.visualEffects
+                    ? const Duration(milliseconds: 220)
+                    : Duration.zero,
+                curve: MotionCurves.standard,
+                child: AnimatedScale(
+                  scale: _albumMenuOpen ? 1.0 : 0.94,
+                  alignment: Alignment.topRight,
+                  duration: widget.state.visualEffects
+                      ? const Duration(milliseconds: 220)
+                      : Duration.zero,
+                  curve: MotionCurves.standard,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      constraints: const BoxConstraints(maxHeight: 280),
+                      decoration: BoxDecoration(
+                        color: palette.menuBg,
+                        borderRadius: BorderRadius.circular(18),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x36000000),
+                            blurRadius: 18,
+                            offset: Offset(0, 6),
+                          ),
+                        ],
                       ),
-                      for (final a in _albums)
-                        _AlbumMenuRow(
-                          name: a.name,
-                          count: a.count,
-                          selected: _selectedBucketId == a.id,
-                          nova: nova,
-                          onTap: () {
-                            setState(() {
-                              _selectedBucketId = a.id;
-                              _selectedAlbumName = a.name;
-                              _albumMenuOpen = false;
-                            });
-                            unawaited(_loadMediaPage(reset: true));
-                          },
+                      child: Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          children: [
+                            _AlbumMenuRow(
+                              name: 'همه رسانه‌ها',
+                              count: null,
+                              selected: _selectedBucketId == null,
+                              nova: nova,
+                              onTap: () {
+                                setState(() {
+                                  _selectedBucketId = null;
+                                  _selectedAlbumName = 'همه رسانه‌ها';
+                                  _albumMenuOpen = false;
+                                });
+                                unawaited(_loadMediaPage(reset: true));
+                              },
+                            ),
+                            for (final a in _albums)
+                              _AlbumMenuRow(
+                                name: a.name,
+                                count: a.count,
+                                selected: _selectedBucketId == a.id,
+                                nova: nova,
+                                onTap: () {
+                                  setState(() {
+                                    _selectedBucketId = a.id;
+                                    _selectedAlbumName = a.name;
+                                    _albumMenuOpen = false;
+                                  });
+                                  unawaited(_loadMediaPage(reset: true));
+                                },
+                              ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
+        ),
       ],
     );
   }
@@ -982,122 +1203,268 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     final bottomPad = MediaQuery.paddingOf(context).bottom;
     final hasSelection = _selectedMedia != null && _tabIndex == 0;
 
-    if (hasSelection) {
-      return Container(
-        padding: EdgeInsets.fromLTRB(12, 8, 12, bottomPad + 8),
-        decoration: BoxDecoration(
-          color: palette.composerBg,
-          border: Border(
-            top: BorderSide(color: palette.composerBorder, width: 0.6),
+    return AnimatedSwitcher(
+      duration: widget.state.visualEffects
+          ? const Duration(milliseconds: 280)
+          : Duration.zero,
+      reverseDuration: widget.state.visualEffects
+          ? const Duration(milliseconds: 280)
+          : Duration.zero,
+      transitionBuilder: (child, anim) {
+        final phased = CurvedAnimation(
+          parent: anim,
+          curve: const Interval(0.48, 1.0, curve: Curves.easeOutCubic),
+          reverseCurve: const Interval(0.48, 1.0, curve: Curves.easeInCubic),
+        );
+        return FadeTransition(
+          opacity: phased,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.35),
+              end: Offset.zero,
+            ).animate(phased),
+            child: child,
           ),
-        ),
-        child: Directionality(
-          key: const ValueKey('caption_bar'),
-          textDirection: TextDirection.ltr,
-          child: Row(
-            children: [
-              if (!_selectedMedia!.isVideo) ...[
-                NovaTapButton(
-                  onPressed: _sending ? null : () => _sendSelectedMedia(openEditor: true),
-                  color: nova.bgTertiary,
-                  borderRadius: BorderRadius.circular(999),
-                  padding: const EdgeInsets.all(10),
-                  child: TgProfileEditIcon(size: 20, color: nova.textPrimary),
+        );
+      },
+      child: hasSelection
+          ? Padding(
+              key: const ValueKey('caption_bar'),
+              padding: EdgeInsets.fromLTRB(10, 4, 10, bottomPad + 6),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: palette.composerBg,
+                  borderRadius: BorderRadius.circular(26),
+                  border: Border.all(color: palette.composerBorder, width: 0.8),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x20000000),
+                      blurRadius: 14,
+                      offset: Offset(0, 4),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 6),
-              ],
-              Expanded(
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: nova.bgTertiary,
-                    borderRadius: BorderRadius.circular(21),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Align(
+                            alignment: Alignment.center,
+                            child: TextField(
+                              controller: _captionCtrl,
+                              minLines: 1,
+                              maxLines: 4,
+                              textDirection: TextDirection.rtl,
+                              textAlign: TextAlign.right,
+                              textAlignVertical: TextAlignVertical.center,
+                              strutStyle: const StrutStyle(
+                                fontSize: 15,
+                                height: 1.3,
+                                forceStrutHeight: true,
+                              ),
+                              style: TextStyle(
+                                color: nova.textPrimary,
+                                fontSize: 15,
+                                height: 1.3,
+                              ),
+                              decoration: InputDecoration(
+                                hintText: 'افزودن کپشن...',
+                                hintTextDirection: TextDirection.rtl,
+                                hintStyle: TextStyle(
+                                  color: nova.textTertiary,
+                                  fontSize: 15,
+                                ),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding:
+                                    const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: NovaTapButton(
+                          onPressed: _sending
+                              ? null
+                              : () => _sendSelectedMedia(openEditor: false),
+                          minScale: 0.90,
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  nova.accent,
+                                  AppPalette.darken(nova.accent, 0.09),
+                                ],
+                              ),
+                            ),
+                            child: Center(
+                              child: _sending
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const NovaWebSendIcon(
+                                      size: 18,
+                                      color: Colors.white,
+                                    ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  child: TextField(
-                    controller: _captionCtrl,
-                    textDirection: TextDirection.rtl,
-                    textAlign: TextAlign.right,
-                    style: TextStyle(color: nova.textPrimary, fontSize: 14.5),
-                    decoration: InputDecoration(
-                      hintText: 'افزودن کپشن...',
-                      hintTextDirection: TextDirection.rtl,
-                      hintStyle: TextStyle(color: nova.textTertiary),
-                      border: InputBorder.none,
-                      isDense: true,
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 10),
+                ),
+              ),
+            )
+          : Padding(
+              key: const ValueKey('picker_nav_bar'),
+              padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPad + 6),
+              child: Center(
+                child: _PickerGlassNavBar(
+                  activeTab: _tabIndex,
+                  allowTicTacToe: widget.allowTicTacToe,
+                  visualEffects: widget.state.visualEffects,
+                  nova: nova,
+                  onSelectTab: (tab) {
+                    if (tab == 3) {
+                      Navigator.of(context).pop(
+                        const TelegramPickedMediaResult(startTicTacToe: true),
+                      );
+                      return;
+                    }
+                    if (tab == _tabIndex) return;
+                    setState(() => _tabIndex = tab);
+                    if (_pageCtrl.hasClients) {
+                      if (!widget.state.visualEffects) {
+                        _animatingToTab = null;
+                        _pageCtrl.jumpToPage(tab);
+                      } else {
+                        _animatingToTab = tab;
+                        _pageCtrl
+                            .animateToPage(
+                              tab,
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutCubic,
+                            )
+                            .whenComplete(() {
+                          if (_animatingToTab == tab) {
+                            _animatingToTab = null;
+                          }
+                        });
+                      }
+                    }
+                    if (tab == 2 && _audioItems.isEmpty) {
+                      unawaited(_loadAudioList());
+                    }
+                  },
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _MediaFilterSegmentedControl extends StatelessWidget {
+  final String selectedFilter;
+  final bool visualEffects;
+  final NovaColors nova;
+  final ValueChanged<String> onSelect;
+
+  const _MediaFilterSegmentedControl({
+    required this.selectedFilter,
+    required this.visualEffects,
+    required this.nova,
+    required this.onSelect,
+  });
+
+  static const _options = [
+    (id: 'all', label: 'همه'),
+    (id: 'image', label: 'عکس'),
+    (id: 'video', label: 'ویدیو'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final activeIdx = _options
+        .indexWhere((o) => o.id == selectedFilter)
+        .clamp(0, _options.length - 1);
+    final alignX = activeIdx == 0
+        ? -1.0
+        : activeIdx == 1
+            ? 0.0
+            : 1.0;
+
+    return Container(
+      width: 162,
+      height: 34,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: nova.bgTertiary,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            alignment: AlignmentDirectional(alignX, 0),
+            duration: visualEffects ? const Duration(milliseconds: 240) : Duration.zero,
+            curve: MotionCurves.standard,
+            child: FractionallySizedBox(
+              widthFactor: 1 / 3,
+              heightFactor: 1.0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: nova.accent.withValues(alpha: nova.isDark ? 0.22 : 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              for (final opt in _options)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelect(opt.id),
+                    child: Center(
+                      child: AnimatedDefaultTextStyle(
+                        duration: visualEffects
+                            ? const Duration(milliseconds: 200)
+                            : Duration.zero,
+                        style: TextStyle(
+                          fontFamily: 'Vazir',
+                          color: selectedFilter == opt.id
+                              ? nova.accent
+                              : nova.textSecondary,
+                          fontSize: 12,
+                          fontWeight: selectedFilter == opt.id
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                        child: Text(opt.label),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              NovaTapButton(
-                onPressed: _sending ? null : () => _sendSelectedMedia(openEditor: false),
-                color: nova.accent,
-                borderRadius: BorderRadius.circular(999),
-                child: SizedBox(
-                  width: 42,
-                  height: 42,
-                  child: Center(
-                    child: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const NovaWebSendIcon(size: 18, color: Colors.white),
-                  ),
-                ),
-              ),
             ],
           ),
-        ),
-      );
-    }
-
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, bottomPad + 12),
-      child: Center(
-        child: _PickerGlassNavBar(
-          activeTab: _tabIndex,
-          allowTicTacToe: widget.allowTicTacToe,
-          visualEffects: widget.state.visualEffects,
-          nova: nova,
-          onSelectTab: (tab) {
-            if (tab == 3) {
-              Navigator.of(context).pop(
-                const TelegramPickedMediaResult(startTicTacToe: true),
-              );
-              return;
-            }
-            if (tab == _tabIndex) return;
-            setState(() => _tabIndex = tab);
-            if (_pageCtrl.hasClients) {
-              if (!widget.state.visualEffects) {
-                _animatingToTab = null;
-                _pageCtrl.jumpToPage(tab);
-              } else {
-                _animatingToTab = tab;
-                _pageCtrl
-                    .animateToPage(
-                      tab,
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                    )
-                    .whenComplete(() {
-                  if (_animatingToTab == tab) {
-                    _animatingToTab = null;
-                  }
-                });
-              }
-            }
-            if (tab == 2 && _audioItems.isEmpty) {
-              unawaited(_loadAudioList());
-            }
-          },
-        ),
+        ],
       ),
     );
   }
@@ -1107,27 +1474,42 @@ class _GalleryMediaTile extends StatefulWidget {
   final DeviceMediaItem item;
   final bool selected;
   final Color accent;
+  final Color bgColor;
+  final bool visualEffects;
+  final bool showCheckmark;
   final MediaGalleryService gallery;
-  final VoidCallback onTap;
+  final VoidCallback onTapPhoto;
+  final VoidCallback onTapCheck;
 
   const _GalleryMediaTile({
     required this.item,
     required this.selected,
     required this.accent,
+    required this.bgColor,
+    required this.visualEffects,
+    this.showCheckmark = true,
     required this.gallery,
-    required this.onTap,
+    required this.onTapPhoto,
+    required this.onTapCheck,
   });
 
   @override
   State<_GalleryMediaTile> createState() => _GalleryMediaTileState();
 }
 
-class _GalleryMediaTileState extends State<_GalleryMediaTile> {
+class _GalleryMediaTileState extends State<_GalleryMediaTile>
+    with SingleTickerProviderStateMixin {
   Uint8List? _thumb;
+  late final AnimationController _selectCtrl;
 
   @override
   void initState() {
     super.initState();
+    _selectCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      value: widget.selected ? 1.0 : 0.0,
+    );
     _load();
   }
 
@@ -1138,6 +1520,21 @@ class _GalleryMediaTileState extends State<_GalleryMediaTile> {
       _thumb = null;
       _load();
     }
+    if (oldWidget.selected != widget.selected) {
+      if (!widget.visualEffects) {
+        _selectCtrl.value = widget.selected ? 1.0 : 0.0;
+      } else if (widget.selected) {
+        _selectCtrl.forward();
+      } else {
+        _selectCtrl.reverse();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _selectCtrl.dispose();
+    super.dispose();
   }
 
   void _load() {
@@ -1159,69 +1556,223 @@ class _GalleryMediaTileState extends State<_GalleryMediaTile> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: widget.selected ? 0.90 : 1.0,
-        duration: MotionCurves.fast,
-        curve: MotionCurves.standard,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (_thumb != null)
-              Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true)
-            else
-              Container(color: const Color(0xFF1E2026)),
-            if (widget.item.isVideo && widget.item.durationMs > 0)
-              Positioned(
-                left: 5,
-                bottom: 5,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: const Color(0x88000000),
-                    borderRadius: BorderRadius.circular(6),
+    return ColoredBox(
+      color: widget.bgColor,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTapPhoto,
+            child: AnimatedBuilder(
+              animation: _selectCtrl,
+              builder: (context, child) {
+                final t = Curves.easeOut.transform(_selectCtrl.value);
+                final scale = lerpDouble(1.0, 0.787, t)!;
+                final radius = lerpDouble(0.0, 6.0, t)!;
+                return Transform.scale(
+                  scale: scale,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    child: child,
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const TgPlayFilledIcon(size: 10, color: Colors.white),
-                      const SizedBox(width: 3),
-                      Text(
-                        formatDurationSec(widget.item.durationMs / 1000.0),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10.5,
-                          fontFamily: 'Nunito',
-                          fontWeight: FontWeight.w700,
+                );
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (_thumb != null)
+                    Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true)
+                  else
+                    Container(color: const Color(0xFF1E2026)),
+                  if (widget.item.isVideo && widget.item.durationMs > 0)
+                    Positioned(
+                      left: 5,
+                      bottom: 5,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: const Color(0x88000000),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const TgPlayFilledIcon(size: 10, color: Colors.white),
+                            const SizedBox(width: 3),
+                            Text(
+                              formatDurationSec(widget.item.durationMs / 1000.0),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontFamily: 'Nunito',
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+          if (widget.showCheckmark)
+            Positioned(
+              top: 0,
+              right: 0,
+              width: 38,
+              height: 38,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onTapCheck,
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 5, right: 5),
+                    child: AnimatedBuilder(
+                      animation: _selectCtrl,
+                      builder: (context, _) {
+                        final p = Curves.easeOut.transform(_selectCtrl.value);
+                        return SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CustomPaint(
+                            painter: _TelegramPhotoCheckPainter(
+                              progress: p,
+                              accent: widget.accent,
+                              sheetBg: widget.bgColor,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
-            Positioned(
-              top: 6,
-              right: 6,
-              child: AnimatedContainer(
-                duration: MotionCurves.fast,
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: widget.selected ? widget.accent : const Color(0x44000000),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 1.6),
-                ),
-                child: widget.selected
-                    ? const Center(child: TgCheckIcon(size: 12, color: Colors.white))
-                    : null,
-              ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
+}
+
+class _TelegramPhotoCheckPainter extends CustomPainter {
+  final double progress;
+  final Color accent;
+  final Color sheetBg;
+
+  const _TelegramPhotoCheckPainter({
+    required this.progress,
+    required this.accent,
+    required this.sheetBg,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = progress.clamp(0.0, 1.0);
+    final roundProgress = p >= 0.5 ? 1.0 : p / 0.5;
+    final checkProgress = p < 0.5 ? 0.0 : (p - 0.5) / 0.5;
+
+    final cx = size.width / 2.0;
+    final cy = size.height / 2.0;
+    final center = Offset(cx, cy);
+    final rad = size.width / 2.0 - 1.5;
+
+    canvas.drawCircle(
+      center,
+      rad - 0.5,
+      Paint()
+        ..color = const Color(0x38000000)
+        ..style = PaintingStyle.fill
+        ..isAntiAlias = true,
+    );
+
+    canvas.drawCircle(
+      center,
+      rad - 0.5,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..isAntiAlias = true,
+    );
+
+    if (roundProgress > 0.001) {
+      final fillRad = rad - 1.0;
+      canvas.saveLayer(
+        Rect.fromCircle(center: center, radius: size.width / 2.0),
+        Paint(),
+      );
+      canvas.drawCircle(
+        center,
+        fillRad,
+        Paint()
+          ..color = accent
+          ..style = PaintingStyle.fill
+          ..isAntiAlias = true,
+      );
+      final holeRad = fillRad * (1.0 - roundProgress);
+      if (holeRad > 0.01) {
+        canvas.drawCircle(
+          center,
+          holeRad,
+          Paint()
+            ..blendMode = BlendMode.clear
+            ..isAntiAlias = true,
+        );
+      }
+      canvas.restore();
+    }
+
+    if (p > 0.001) {
+      final arcRect = Rect.fromCircle(center: center, radius: rad - 0.3);
+      canvas.drawArc(
+        arcRect,
+        0,
+        -2.0 * math.pi * p,
+        false,
+        Paint()
+          ..color = sheetBg.withValues(alpha: p)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.1
+          ..strokeCap = StrokeCap.round
+          ..isAntiAlias = true,
+      );
+    }
+
+    if (checkProgress > 0.001) {
+      final checkSide = 8.5 * checkProgress;
+      final smallCheckSide = 4.0 * checkProgress;
+      final vx = cx - 1.2;
+      final vy = cy + 3.4;
+      final s1 = math.sqrt(smallCheckSide * smallCheckSide / 2.0);
+      final s2 = math.sqrt(checkSide * checkSide / 2.0);
+
+      final path = Path()
+        ..moveTo(vx - s1, vy - s1)
+        ..lineTo(vx, vy)
+        ..lineTo(vx + s2, vy - s2);
+
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.9
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..isAntiAlias = true,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TelegramPhotoCheckPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.accent != accent ||
+      oldDelegate.sheetBg != sheetBg;
 }
 
 class _AlbumMenuRow extends StatelessWidget {

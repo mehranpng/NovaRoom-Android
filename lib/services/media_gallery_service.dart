@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:mime/mime.dart';
 
 class DeviceMediaAlbum {
   final String id;
@@ -107,6 +109,18 @@ class DeviceAudioItem {
   }
 }
 
+class _LinuxFileEntry {
+  final File file;
+  final FileStat stat;
+  final bool isVideo;
+
+  const _LinuxFileEntry({
+    required this.file,
+    required this.stat,
+    required this.isVideo,
+  });
+}
+
 class MediaGalleryService {
   MediaGalleryService._();
 
@@ -114,11 +128,45 @@ class MediaGalleryService {
   static const MethodChannel _channel = MethodChannel('co.novaroom.novaroom_android/media');
   static const int _maxThumbCache = 180;
 
+  static const Set<String> _imageExts = {
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.gif',
+    '.bmp',
+  };
+  static const Set<String> _videoExts = {
+    '.mp4',
+    '.mov',
+    '.mkv',
+    '.webm',
+    '.m4v',
+    '.avi',
+    '.3gp',
+  };
+  static const Set<String> _audioExts = {
+    '.mp3',
+    '.m4a',
+    '.aac',
+    '.ogg',
+    '.opus',
+    '.wav',
+    '.flac',
+  };
+
   bool nativeBridgeUnavailable = false;
   final Map<String, Uint8List> _thumbCache = {};
   final Map<String, Future<Uint8List?>> _pendingThumbs = {};
+  final Map<String, int> _linuxDurationCache = {};
+
+  bool get _isLinux => Platform.isLinux;
 
   Future<bool> hasPermission() async {
+    if (_isLinux) {
+      nativeBridgeUnavailable = false;
+      return true;
+    }
     try {
       final res = await _channel.invokeMethod<bool>('hasMediaPermission');
       nativeBridgeUnavailable = false;
@@ -132,6 +180,10 @@ class MediaGalleryService {
   }
 
   Future<bool> requestPermissions() async {
+    if (_isLinux) {
+      nativeBridgeUnavailable = false;
+      return true;
+    }
     try {
       final res = await _channel.invokeMethod<bool>('requestMediaPermissions');
       nativeBridgeUnavailable = false;
@@ -145,6 +197,10 @@ class MediaGalleryService {
   }
 
   Future<List<DeviceMediaAlbum>> queryAlbums() async {
+    if (_isLinux) {
+      nativeBridgeUnavailable = false;
+      return _queryLinuxAlbums();
+    }
     try {
       final res = await _channel.invokeMethod<List<dynamic>>('queryGalleryAlbums');
       nativeBridgeUnavailable = false;
@@ -167,6 +223,15 @@ class MediaGalleryService {
     String filter = 'all',
     String? bucketId,
   }) async {
+    if (_isLinux) {
+      nativeBridgeUnavailable = false;
+      return _queryLinuxGalleryMedia(
+        limit: limit,
+        offset: offset,
+        filter: filter,
+        bucketId: bucketId,
+      );
+    }
     try {
       final res = await _channel.invokeMethod<List<dynamic>>(
         'queryGalleryMedia',
@@ -208,14 +273,16 @@ class MediaGalleryService {
 
     final future = () async {
       try {
-        final bytes = await _channel.invokeMethod<Uint8List>(
-          'getMediaThumbnail',
-          {
-            'uri': uri,
-            'isVideo': isVideo,
-            'size': size,
-          },
-        );
+        final bytes = _isLinux
+            ? await _loadLinuxThumbnail(uri, isVideo: isVideo, size: size)
+            : await _channel.invokeMethod<Uint8List>(
+                'getMediaThumbnail',
+                {
+                  'uri': uri,
+                  'isVideo': isVideo,
+                  'size': size,
+                },
+              );
         if (bytes != null && bytes.isNotEmpty) {
           if (_thumbCache.length >= _maxThumbCache) {
             _thumbCache.remove(_thumbCache.keys.first);
@@ -243,6 +310,10 @@ class MediaGalleryService {
     int offset = 0,
     String query = '',
   }) async {
+    if (_isLinux) {
+      nativeBridgeUnavailable = false;
+      return _queryLinuxAudioFiles(limit: limit, offset: offset, query: query);
+    }
     try {
       final res = await _channel.invokeMethod<List<dynamic>>(
         'queryAudioFiles',
@@ -270,6 +341,16 @@ class MediaGalleryService {
     String uri, {
     int maxBytes = 20 * 1024 * 1024,
   }) async {
+    if (_isLinux) {
+      try {
+        final file = File(uri);
+        if (!await file.exists()) return null;
+        if (await file.length() > maxBytes) return null;
+        return await file.readAsBytes();
+      } catch (_) {
+        return null;
+      }
+    }
     try {
       final bytes = await _channel.invokeMethod<Uint8List>(
         'readContentUriBytes',
@@ -285,5 +366,270 @@ class MediaGalleryService {
     } catch (_) {
       return null;
     }
+  }
+
+  List<Directory> _linuxRoots(List<String> subdirs) {
+    final roots = <Directory>[];
+    final seen = <String>{};
+    final customDir = Platform.environment['NOVAROOM_TEST_MEDIA_DIR'];
+    if (customDir != null && customDir.trim().isNotEmpty) {
+      final dir = Directory(customDir.trim());
+      if (seen.add(dir.path)) roots.add(dir);
+    }
+    final home = Platform.environment['HOME'];
+    if (home != null && home.isNotEmpty) {
+      for (final sub in subdirs) {
+        final path = '$home/$sub';
+        if (seen.add(path)) roots.add(Directory(path));
+      }
+    }
+    return roots;
+  }
+
+  String _basename(String path) {
+    final normalized = path.endsWith('/') && path.length > 1
+        ? path.substring(0, path.length - 1)
+        : path;
+    final idx = normalized.lastIndexOf('/');
+    return idx >= 0 ? normalized.substring(idx + 1) : normalized;
+  }
+
+  String _extension(String path) {
+    final name = _basename(path);
+    final dot = name.lastIndexOf('.');
+    return dot >= 0 ? name.substring(dot).toLowerCase() : '';
+  }
+
+  Future<void> _collectFiles(
+    Directory dir,
+    int depth,
+    void Function(File file, FileStat stat) onFile,
+  ) async {
+    if (depth < 0) return;
+    if (!await dir.exists()) return;
+    try {
+      await for (final entity in dir.list(followLinks: false)) {
+        final name = _basename(entity.path);
+        if (name.startsWith('.')) continue;
+        if (entity is Directory) {
+          await _collectFiles(entity, depth - 1, onFile);
+        } else if (entity is File) {
+          try {
+            final stat = await entity.stat();
+            if (stat.type == FileSystemEntityType.file && stat.size > 0) {
+              onFile(entity, stat);
+            }
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<List<_LinuxFileEntry>> _scanLinuxMedia() async {
+    final entries = <_LinuxFileEntry>[];
+    final seen = <String>{};
+    for (final root in _linuxRoots(const ['Pictures', 'Videos'])) {
+      await _collectFiles(root, 3, (file, stat) {
+        if (!seen.add(file.path)) return;
+        final ext = _extension(file.path);
+        final isImg = _imageExts.contains(ext);
+        final isVid = _videoExts.contains(ext);
+        if (!isImg && !isVid) return;
+        entries.add(_LinuxFileEntry(file: file, stat: stat, isVideo: isVid));
+      });
+    }
+    entries.sort((a, b) => b.stat.modified.compareTo(a.stat.modified));
+    return entries;
+  }
+
+  Future<List<DeviceMediaAlbum>> _queryLinuxAlbums() async {
+    final entries = await _scanLinuxMedia();
+    final grouped = <String, List<_LinuxFileEntry>>{};
+    for (final e in entries) {
+      grouped.putIfAbsent(e.file.parent.path, () => []).add(e);
+    }
+    final albums = <DeviceMediaAlbum>[];
+    grouped.forEach((bucketId, list) {
+      final newest = list.first;
+      albums.add(
+        DeviceMediaAlbum(
+          id: bucketId,
+          name: _basename(bucketId),
+          count: list.length,
+          coverUri: newest.file.path,
+          isVideo: newest.isVideo,
+        ),
+      );
+    });
+    return albums;
+  }
+
+  Future<int> _probeDurationMs(String path) async {
+    final cached = _linuxDurationCache[path];
+    if (cached != null) return cached;
+    try {
+      final res = await Process.run(
+        'ffprobe',
+        [
+          '-v',
+          'error',
+          '-show_entries',
+          'format=duration',
+          '-of',
+          'default=noprint_wrappers=1:nokey=1',
+          path,
+        ],
+      );
+      if (res.exitCode == 0) {
+        final sec = double.tryParse(res.stdout.toString().trim());
+        if (sec != null && sec.isFinite && sec > 0) {
+          final ms = (sec * 1000).round();
+          _linuxDurationCache[path] = ms;
+          return ms;
+        }
+      }
+    } catch (_) {}
+    _linuxDurationCache[path] = 0;
+    return 0;
+  }
+
+  Future<List<DeviceMediaItem>> _queryLinuxGalleryMedia({
+    required int limit,
+    required int offset,
+    required String filter,
+    String? bucketId,
+  }) async {
+    final entries = await _scanLinuxMedia();
+    final filtered = entries.where((e) {
+      if (filter == 'image' && e.isVideo) return false;
+      if (filter == 'video' && !e.isVideo) return false;
+      if (bucketId != null && bucketId.isNotEmpty && e.file.parent.path != bucketId) {
+        return false;
+      }
+      return true;
+    }).toList();
+
+    if (offset >= filtered.length) return const [];
+    final end = (offset + limit) > filtered.length ? filtered.length : (offset + limit);
+    final slice = filtered.sublist(offset, end);
+
+    final items = <DeviceMediaItem>[];
+    for (final e in slice) {
+      final path = e.file.path;
+      final name = _basename(path);
+      final mime = lookupMimeType(name) ?? (e.isVideo ? 'video/mp4' : 'image/jpeg');
+      final durationMs = e.isVideo ? await _probeDurationMs(path) : 0;
+      items.add(
+        DeviceMediaItem(
+          id: path,
+          uri: path,
+          displayName: name,
+          mimeType: mime,
+          size: e.stat.size,
+          durationMs: durationMs,
+          width: 0,
+          height: 0,
+          bucketId: e.file.parent.path,
+          bucketName: _basename(e.file.parent.path),
+          isVideo: e.isVideo,
+        ),
+      );
+    }
+    return items;
+  }
+
+  Future<Uint8List?> _loadLinuxThumbnail(
+    String uri, {
+    required bool isVideo,
+    required int size,
+  }) async {
+    final file = File(uri);
+    if (!await file.exists()) return null;
+    if (!isVideo) {
+      final len = await file.length();
+      if (len <= 0 || len > 15 * 1024 * 1024) return null;
+      return await file.readAsBytes();
+    }
+    for (final seek in const ['00:00:00.5', '00:00:00']) {
+      try {
+        final res = await Process.run(
+          'ffmpeg',
+          [
+            '-loglevel',
+            'error',
+            '-ss',
+            seek,
+            '-i',
+            uri,
+            '-vframes',
+            '1',
+            '-vf',
+            'scale=$size:-1',
+            '-f',
+            'image2pipe',
+            '-vcodec',
+            'mjpeg',
+            'pipe:1',
+          ],
+          stdoutEncoding: null,
+        );
+        if (res.exitCode == 0 && res.stdout is List<int>) {
+          final bytes = Uint8List.fromList(res.stdout as List<int>);
+          if (bytes.isNotEmpty) return bytes;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<List<DeviceAudioItem>> _queryLinuxAudioFiles({
+    required int limit,
+    required int offset,
+    required String query,
+  }) async {
+    final entries = <_LinuxFileEntry>[];
+    final seen = <String>{};
+    for (final root in _linuxRoots(const ['Music'])) {
+      await _collectFiles(root, 3, (file, stat) {
+        if (!seen.add(file.path)) return;
+        final ext = _extension(file.path);
+        if (!_audioExts.contains(ext)) return;
+        entries.add(_LinuxFileEntry(file: file, stat: stat, isVideo: false));
+      });
+    }
+    entries.sort((a, b) => b.stat.modified.compareTo(a.stat.modified));
+
+    final q = query.trim().toLowerCase();
+    final filtered = q.isEmpty
+        ? entries
+        : entries
+            .where((e) => _basename(e.file.path).toLowerCase().contains(q))
+            .toList();
+
+    if (offset >= filtered.length) return const [];
+    final end = (offset + limit) > filtered.length ? filtered.length : (offset + limit);
+    final slice = filtered.sublist(offset, end);
+
+    final items = <DeviceAudioItem>[];
+    for (final e in slice) {
+      final path = e.file.path;
+      final name = _basename(path);
+      final title = name.replaceFirst(RegExp(r'\.[^/.]+$'), '');
+      final mime = lookupMimeType(name) ?? 'audio/mpeg';
+      final durationMs = await _probeDurationMs(path);
+      items.add(
+        DeviceAudioItem(
+          id: path,
+          uri: path,
+          displayName: name,
+          title: title,
+          artist: '',
+          durationMs: durationMs,
+          size: e.stat.size,
+          mimeType: mime,
+        ),
+      );
+    }
+    return items;
   }
 }

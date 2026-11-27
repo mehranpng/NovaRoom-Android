@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/models.dart';
@@ -14,6 +13,7 @@ import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
 import '../widgets/telegram_icons.dart';
 import '../widgets/telegram_profile_scaffold.dart';
+import 'chat_room/telegram_media_picker_sheet.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<bool>? onEditingChanged;
@@ -100,16 +100,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _pickAndUploadAvatar() async {
     final state = AppScope.read(context);
-    final picker = ImagePicker();
-    final xfile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      imageQuality: 85,
+    final picked = await showTelegramMediaPickerSheet(
+      context: context,
+      state: state,
+      allowTicTacToe: false,
+      imagesOnly: true,
     );
-    if (xfile == null || !mounted) return;
-    final rawBytes = await xfile.readAsBytes();
-    if (!mounted) return;
-    if (_isGifBytes(rawBytes, xfile.name)) {
+    final att = picked?.attachment;
+    if (att == null || !mounted) return;
+    final rawBytes = att.bytes;
+    if (_isGifBytes(rawBytes, att.fileName)) {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
@@ -131,7 +131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final uploaded = await state.files.uploadAvatarBytes(
         plainBytes: edited,
-        fileName: xfile.name,
+        fileName: att.fileName,
       );
       uploadedFileId = uploaded.fileId;
       await state.updateProfile(avatar: uploaded.fileId);
@@ -535,16 +535,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _pickAndUploadAvatar() async {
     final state = AppScope.read(context);
-    final picker = ImagePicker();
-    final xfile = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 1024,
-      imageQuality: 85,
+    final picked = await showTelegramMediaPickerSheet(
+      context: context,
+      state: state,
+      allowTicTacToe: false,
+      imagesOnly: true,
     );
-    if (xfile == null || !mounted) return;
-    final rawBytes = await xfile.readAsBytes();
-    if (!mounted) return;
-    if (_isGifBytes(rawBytes, xfile.name)) {
+    final att = picked?.attachment;
+    if (att == null || !mounted) return;
+    final rawBytes = att.bytes;
+    if (_isGifBytes(rawBytes, att.fileName)) {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
@@ -566,7 +566,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       final uploaded = await state.files.uploadAvatarBytes(
         plainBytes: edited,
-        fileName: xfile.name,
+        fileName: att.fileName,
       );
       uploadedFileId = uploaded.fileId;
       await state.updateProfile(avatar: uploaded.fileId);
