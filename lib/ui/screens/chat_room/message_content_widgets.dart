@@ -1067,7 +1067,9 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
         width: box.width,
         height: box.height,
         child: GestureDetector(
-          onTap: isUploading ? null : _openVideo,
+          onTap: (isUploading || _loading)
+              ? null
+              : (_bytes == null ? _download : _openVideo),
           child: Stack(
             fit: StackFit.expand,
             children: [

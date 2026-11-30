@@ -46,7 +46,7 @@ enum TgBrushType { pen, arrow, marker, neon, eraser }
 
 enum _EditorMode { crop, paint }
 
-enum _CropGridType { none, major }
+enum TgCropGridType { none, major }
 
 enum _CropHandle {
   none,
@@ -113,7 +113,7 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
   double? _lockedAspect;
   int _selectedAspectIndex = 0;
 
-  _CropGridType _gridType = _CropGridType.none;
+  TgCropGridType _gridType = TgCropGridType.none;
   late final AnimationController _gridAnimCtrl;
   _CropHandle _activeHandle = _CropHandle.none;
   Rect _dragStartCropPx = Rect.zero;
@@ -198,15 +198,15 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
     );
   }
 
-  void _setGrid(_CropGridType type) {
+  void _setGrid(TgCropGridType type) {
     if (_gridType == type &&
-        (type != _CropGridType.none || _gridAnimCtrl.value == 0)) {
+        (type != TgCropGridType.none || _gridAnimCtrl.value == 0)) {
       return;
     }
     setState(() => _gridType = type);
-    if (type == _CropGridType.none) {
+    if (type == TgCropGridType.none) {
       Future.delayed(const Duration(milliseconds: 200), () {
-        if (mounted && _gridType == _CropGridType.none) {
+        if (mounted && _gridType == TgCropGridType.none) {
           _gridAnimCtrl.reverse();
         }
       });
@@ -284,7 +284,7 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
       if (_activeHandle != _CropHandle.none) {
         _dragStartCropPx = cropPx;
         _dragStartPoint = details.localFocalPoint;
-        _setGrid(_CropGridType.major);
+        _setGrid(TgCropGridType.major);
         return;
       }
     }
@@ -292,7 +292,7 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
     _pinchStartZoom = _cropZoom;
     _pinchStartPan = _cropPan;
     _pinchStartFocal = details.localFocalPoint;
-    _setGrid(_CropGridType.major);
+    _setGrid(TgCropGridType.major);
   }
 
   void _onCropScaleUpdate(ScaleUpdateDetails details) {
@@ -394,7 +394,7 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
 
   void _onCropScaleEnd(ScaleEndDetails details) {
     _activeHandle = _CropHandle.none;
-    _setGrid(_CropGridType.none);
+    _setGrid(TgCropGridType.none);
   }
 
   double get _activeStrokePx => 3.0 + _brushWeightNorm * 27.0;
@@ -626,7 +626,7 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                             animation: _gridAnimCtrl,
                             builder: (context, _) {
                               return CustomPaint(
-                                painter: _TgCropOverlayPainter(
+                                painter: TgCropOverlayPainter(
                                   cropRect: cropPx,
                                   squareCrop: widget.squareCrop,
                                   gridType: _gridType,
@@ -1002,7 +1002,7 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
   }
 }
 
-class _EditorDynamicTabItem extends StatefulWidget {
+class TgEditorDynamicTabItem extends StatefulWidget {
   final bool isActive;
   final bool visualEffects;
   final Color unselectedColor;
@@ -1010,7 +1010,8 @@ class _EditorDynamicTabItem extends StatefulWidget {
   final VoidCallback onTap;
   final Widget Function(Color color, double fillProgress) iconBuilder;
 
-  const _EditorDynamicTabItem({
+  const TgEditorDynamicTabItem({
+    super.key,
     required this.isActive,
     required this.visualEffects,
     required this.unselectedColor,
@@ -1020,10 +1021,10 @@ class _EditorDynamicTabItem extends StatefulWidget {
   });
 
   @override
-  State<_EditorDynamicTabItem> createState() => _EditorDynamicTabItemState();
+  State<TgEditorDynamicTabItem> createState() => TgEditorDynamicTabItemState();
 }
 
-class _EditorDynamicTabItemState extends State<_EditorDynamicTabItem>
+class TgEditorDynamicTabItemState extends State<TgEditorDynamicTabItem>
     with TickerProviderStateMixin {
   late final AnimationController _ctrl;
   late final AnimationController _tapCtrl;
@@ -1044,7 +1045,7 @@ class _EditorDynamicTabItemState extends State<_EditorDynamicTabItem>
   }
 
   @override
-  void didUpdateWidget(covariant _EditorDynamicTabItem oldWidget) {
+  void didUpdateWidget(covariant TgEditorDynamicTabItem oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive != oldWidget.isActive) {
       if (!widget.visualEffects) {
@@ -1145,7 +1146,7 @@ class _TgModeSwitchPill extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: _EditorDynamicTabItem(
+                    child: TgEditorDynamicTabItem(
                       isActive: mode == _EditorMode.crop,
                       visualEffects: visualEffects,
                       unselectedColor: unselectedColor,
@@ -1155,7 +1156,7 @@ class _TgModeSwitchPill extends StatelessWidget {
                         width: 22,
                         height: 22,
                         child: CustomPaint(
-                          painter: _TgCropIconPainter(
+                          painter: TgCropIconPainter(
                             color: color,
                             fillProgress: fillProgress,
                           ),
@@ -1164,7 +1165,7 @@ class _TgModeSwitchPill extends StatelessWidget {
                     ),
                   ),
                   Expanded(
-                    child: _EditorDynamicTabItem(
+                    child: TgEditorDynamicTabItem(
                       isActive: mode == _EditorMode.paint,
                       visualEffects: visualEffects,
                       unselectedColor: unselectedColor,
@@ -1269,7 +1270,7 @@ class _TgPaintToolsPill extends StatelessWidget {
                   Row(
                     children: _brushes.map((b) {
                       return Expanded(
-                        child: _EditorDynamicTabItem(
+                        child: TgEditorDynamicTabItem(
                           isActive: b == selectedBrush,
                           visualEffects: visualEffects,
                           unselectedColor: unselectedColor,
@@ -1360,11 +1361,11 @@ class _TgUndoPainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-class _TgCropIconPainter extends CustomPainter {
+class TgCropIconPainter extends CustomPainter {
   final Color color;
   final double fillProgress;
 
-  const _TgCropIconPainter({required this.color, required this.fillProgress});
+  const TgCropIconPainter({required this.color, required this.fillProgress});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1402,7 +1403,7 @@ class _TgCropIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _TgCropIconPainter oldDelegate) =>
+  bool shouldRepaint(covariant TgCropIconPainter oldDelegate) =>
       oldDelegate.color != color || oldDelegate.fillProgress != fillProgress;
 }
 
@@ -1906,13 +1907,13 @@ class _TgEditorCanvasPainter extends CustomPainter {
   bool shouldRepaint(covariant _TgEditorCanvasPainter oldDelegate) => true;
 }
 
-class _TgCropOverlayPainter extends CustomPainter {
+class TgCropOverlayPainter extends CustomPainter {
   final Rect cropRect;
   final bool squareCrop;
-  final _CropGridType gridType;
+  final TgCropGridType gridType;
   final double gridOpacity;
 
-  const _TgCropOverlayPainter({
+  const TgCropOverlayPainter({
     required this.cropRect,
     required this.squareCrop,
     required this.gridType,
@@ -1998,7 +1999,7 @@ class _TgCropOverlayPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _TgCropOverlayPainter oldDelegate) =>
+  bool shouldRepaint(covariant TgCropOverlayPainter oldDelegate) =>
       oldDelegate.cropRect != cropRect ||
       oldDelegate.squareCrop != squareCrop ||
       oldDelegate.gridType != gridType ||

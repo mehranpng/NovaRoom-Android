@@ -368,6 +368,94 @@ class MediaGalleryService {
     }
   }
 
+  Future<String?> copyContentUriToTempFile(String uri) async {
+    if (_isLinux) {
+      final file = File(uri);
+      return await file.exists() ? file.path : null;
+    }
+    try {
+      return await _channel.invokeMethod<String>(
+        'copyContentUriToTempFile',
+        {'uri': uri},
+      );
+    } on MissingPluginException {
+      nativeBridgeUnavailable = true;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<Uint8List>> getVideoTimelineFrames(
+    String uri, {
+    int count = 8,
+    int width = 72,
+    int height = 96,
+  }) async {
+    if (_isLinux) {
+      return _getLinuxVideoTimelineFrames(
+        uri,
+        count: count,
+        width: width,
+        height: height,
+      );
+    }
+    try {
+      final res = await _channel.invokeMethod<List<dynamic>>(
+        'getVideoTimelineFrames',
+        {
+          'uri': uri,
+          'count': count,
+          'width': width,
+          'height': height,
+        },
+      );
+      if (res == null) return const [];
+      return res.whereType<Uint8List>().toList();
+    } on MissingPluginException {
+      nativeBridgeUnavailable = true;
+      return const [];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<Map<String, dynamic>?> exportEditedVideo({
+    required String inputPath,
+    required int startMs,
+    required int endMs,
+    required double cropLeft,
+    required double cropTop,
+    required double cropRight,
+    required double cropBottom,
+  }) async {
+    if (_isLinux) {
+      return _exportLinuxEditedVideo(
+        inputPath: inputPath,
+        startMs: startMs,
+        endMs: endMs,
+        cropLeft: cropLeft,
+        cropTop: cropTop,
+        cropRight: cropRight,
+        cropBottom: cropBottom,
+      );
+    }
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'exportEditedVideo',
+      {
+        'inputPath': inputPath,
+        'startMs': startMs,
+        'endMs': endMs,
+        'cropLeft': cropLeft,
+        'cropTop': cropTop,
+        'cropRight': cropRight,
+        'cropBottom': cropBottom,
+      },
+    );
+    if (res == null) return null;
+    return res.map((k, v) => MapEntry(k.toString(), v));
+  }
+
   List<Directory> _linuxRoots(List<String> subdirs) {
     final roots = <Directory>[];
     final seen = <String>{};
@@ -580,6 +668,121 @@ class MediaGalleryService {
       } catch (_) {}
     }
     return null;
+  }
+
+  Future<List<Uint8List>> _getLinuxVideoTimelineFrames(
+    String path, {
+    required int count,
+    required int width,
+    required int height,
+  }) async {
+    final durationMs = await _probeDurationMs(path);
+    if (durationMs <= 0 || count <= 0) return const [];
+    final out = <Uint8List>[];
+    final stepMs = durationMs / count;
+    for (var i = 0; i < count; i++) {
+      final tSec = ((i * stepMs + stepMs / 2) / 1000.0)
+          .clamp(0.0, (durationMs - 50) / 1000.0);
+      try {
+        final res = await Process.run(
+          'ffmpeg',
+          [
+            '-loglevel',
+            'error',
+            '-ss',
+            tSec.toStringAsFixed(3),
+            '-i',
+            path,
+            '-vframes',
+            '1',
+            '-vf',
+            'scale=$width:$height:force_original_aspect_ratio=increase,crop=$width:$height',
+            '-f',
+            'image2pipe',
+            '-vcodec',
+            'mjpeg',
+            'pipe:1',
+          ],
+          stdoutEncoding: null,
+        );
+        if (res.exitCode == 0 && res.stdout is List<int>) {
+          final bytes = Uint8List.fromList(res.stdout as List<int>);
+          if (bytes.isNotEmpty) out.add(bytes);
+        }
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  Future<Map<String, dynamic>> _exportLinuxEditedVideo({
+    required String inputPath,
+    required int startMs,
+    required int endMs,
+    required double cropLeft,
+    required double cropTop,
+    required double cropRight,
+    required double cropBottom,
+  }) async {
+    final durationMs = await _probeDurationMs(inputPath);
+    final safeStartMs = startMs < 0 ? 0 : startMs;
+    final safeEndMs = durationMs > 0
+        ? endMs.clamp(safeStartMs + 200, durationMs)
+        : (endMs > safeStartMs + 200 ? endMs : safeStartMs + 200);
+    final isTrimmed =
+        safeStartMs > 60 || (durationMs > 0 && safeEndMs < durationMs - 60);
+    final isCropped = cropLeft > 0.005 ||
+        cropTop > 0.005 ||
+        cropRight < 0.995 ||
+        cropBottom < 0.995;
+
+    String outPath = inputPath;
+    if (isTrimmed || isCropped) {
+      final tmpDir = Directory.systemTemp;
+      final candidate =
+          '${tmpDir.path}/nova_vid_out_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final args = <String>[
+        '-y',
+        '-loglevel',
+        'error',
+        '-ss',
+        (safeStartMs / 1000.0).toStringAsFixed(3),
+        '-i',
+        inputPath,
+        '-t',
+        ((safeEndMs - safeStartMs) / 1000.0).toStringAsFixed(3),
+      ];
+      if (isCropped) {
+        final cw = (cropRight - cropLeft).clamp(0.05, 1.0);
+        final ch = (cropBottom - cropTop).clamp(0.05, 1.0);
+        args.addAll([
+          '-vf',
+          'crop=trunc(iw*${cw.toStringAsFixed(4)}/2)*2:trunc(ih*${ch.toStringAsFixed(4)}/2)*2:trunc(iw*${cropLeft.toStringAsFixed(4)}/2)*2:trunc(ih*${cropTop.toStringAsFixed(4)}/2)*2',
+          '-c:v',
+          'libx264',
+          '-preset',
+          'veryfast',
+          '-c:a',
+          'copy',
+        ]);
+      } else {
+        args.addAll(['-c', 'copy']);
+      }
+      args.add(candidate);
+      try {
+        final res = await Process.run('ffmpeg', args);
+        if (res.exitCode == 0 && await File(candidate).exists()) {
+          outPath = candidate;
+        }
+      } catch (_) {}
+    }
+
+    final thumb = await _loadLinuxThumbnail(outPath, isVideo: true, size: 320);
+    return {
+      'path': outPath,
+      'durationMs': (safeEndMs - safeStartMs).clamp(200, 1 << 30),
+      'thumbnail': thumb,
+      'wasEdited': isTrimmed || isCropped,
+    };
   }
 
   Future<List<DeviceAudioItem>> _queryLinuxAudioFiles({

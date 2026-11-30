@@ -16,6 +16,7 @@ import '../../../utils/persian_format.dart';
 import '../../widgets/media_viewers.dart';
 import '../../widgets/nova_tap_button.dart';
 import '../../widgets/telegram_icons.dart';
+import '../../widgets/telegram_video_editor.dart';
 import 'chat_composer.dart';
 import 'chat_theme.dart';
 
@@ -96,6 +97,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   final List<DeviceMediaItem> _mediaItems = [];
   DeviceMediaItem? _selectedMedia;
   final Map<String, Uint8List> _editedImages = {};
+  final Map<String, TelegramEditedVideoResult> _editedVideos = {};
 
   List<DeviceAudioItem> _audioItems = const [];
   bool _loadingAudio = false;
@@ -271,6 +273,26 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     });
   }
 
+  Future<void> _openVideoEditor(DeviceMediaItem item) async {
+    if (_sending || !item.isVideo) return;
+    final edited = await Navigator.of(context, rootNavigator: true)
+        .push<TelegramEditedVideoResult>(
+      telegramVideoEditorRoute(
+        builder: (_) => TelegramVideoEditorScreen(
+          sourceUri: item.uri,
+          initialDurationMs: item.durationMs,
+          gallery: _gallery,
+        ),
+        visualEffects: widget.state.visualEffects,
+      ),
+    );
+    if (!mounted || edited == null) return;
+    setState(() {
+      _editedVideos[item.id] = edited;
+      _selectedMedia = item;
+    });
+  }
+
   void _toggleSelectMedia(DeviceMediaItem item) {
     setState(() {
       _selectedMedia = _selectedMedia?.id == item.id ? null : item;
@@ -280,6 +302,32 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   Future<void> _sendSelectedMedia({required bool openEditor}) async {
     final item = _selectedMedia;
     if (item == null || _sending) return;
+    final editedVideo = item.isVideo ? _editedVideos[item.id] : null;
+    if (editedVideo != null) {
+      setState(() => _sending = true);
+      final fileSize = await editedVideo.file.length();
+      if (!mounted) return;
+      if (fileSize > 20 * 1024 * 1024) {
+        setState(() => _sending = false);
+        _showSizeError();
+        return;
+      }
+      final bytes = await editedVideo.file.readAsBytes();
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        TelegramPickedMediaResult(
+          attachment: PendingAttachment(
+            bytes: bytes,
+            fileName: item.displayName,
+            mimeType: 'video/mp4',
+            isImage: false,
+          ),
+          caption: _captionCtrl.text.trim(),
+          sendImmediately: true,
+        ),
+      );
+      return;
+    }
     if (item.size > 20 * 1024 * 1024) {
       _showSizeError();
       return;
@@ -843,7 +891,12 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
                       final isSelected = _selectedMedia?.id == item.id;
                       return _GalleryMediaTile(
                         item: item,
-                        editedBytes: _editedImages[item.id],
+                        editedBytes: item.isVideo
+                            ? _editedVideos[item.id]?.thumbnailBytes
+                            : _editedImages[item.id],
+                        overrideDurationMs: item.isVideo
+                            ? _editedVideos[item.id]?.durationMs
+                            : null,
                         selected: isSelected,
                         accent: nova.accent,
                         bgColor: palette.composerBg,
@@ -853,7 +906,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
                         onTapPhoto: () => widget.imagesOnly
                             ? _pickAvatarImage(item)
                             : (item.isVideo
-                                ? _toggleSelectMedia(item)
+                                ? _openVideoEditor(item)
                                 : _openPhotoEditor(item)),
                         onTapCheck: () => _toggleSelectMedia(item),
                       );
@@ -1469,6 +1522,7 @@ class _MediaFilterSegmentedControl extends StatelessWidget {
 class _GalleryMediaTile extends StatefulWidget {
   final DeviceMediaItem item;
   final Uint8List? editedBytes;
+  final int? overrideDurationMs;
   final bool selected;
   final Color accent;
   final Color bgColor;
@@ -1481,6 +1535,7 @@ class _GalleryMediaTile extends StatefulWidget {
   const _GalleryMediaTile({
     required this.item,
     this.editedBytes,
+    this.overrideDurationMs,
     required this.selected,
     required this.accent,
     required this.bgColor,
@@ -1589,7 +1644,8 @@ class _GalleryMediaTileState extends State<_GalleryMediaTile>
                     Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true)
                   else
                     Container(color: const Color(0xFF1E2026)),
-                  if (widget.item.isVideo && widget.item.durationMs > 0)
+                  if (widget.item.isVideo &&
+                      (widget.overrideDurationMs ?? widget.item.durationMs) > 0)
                     Positioned(
                       left: 5,
                       bottom: 5,
@@ -1606,7 +1662,11 @@ class _GalleryMediaTileState extends State<_GalleryMediaTile>
                             const TgPlayFilledIcon(size: 10, color: Colors.white),
                             const SizedBox(width: 3),
                             Text(
-                              formatDurationSec(widget.item.durationMs / 1000.0),
+                              formatDurationSec(
+                                (widget.overrideDurationMs ??
+                                        widget.item.durationMs) /
+                                    1000.0,
+                              ),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10.5,

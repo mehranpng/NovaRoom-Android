@@ -148,6 +148,63 @@ object NovaMediaBridge {
                         mainHandler.post { result.success(bytes) }
                     }
                 }
+                "copyContentUriToTempFile" -> {
+                    val uriStr = call.argument<String>("uri") ?: ""
+                    if (uriStr.isEmpty()) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    executor.execute {
+                        val path = NovaVideoProcessor.copyUriToTempFile(appCtx, uriStr)
+                        mainHandler.post { result.success(path) }
+                    }
+                }
+                "getVideoTimelineFrames" -> {
+                    val uriStr = call.argument<String>("uri") ?: ""
+                    val count = call.argument<Int>("count") ?: 8
+                    val width = call.argument<Int>("width") ?: 64
+                    val height = call.argument<Int>("height") ?: 84
+                    if (uriStr.isEmpty()) {
+                        result.success(emptyList<ByteArray>())
+                        return@setMethodCallHandler
+                    }
+                    executor.execute {
+                        val frames = NovaVideoProcessor.getVideoTimelineFrames(appCtx, uriStr, count, width, height)
+                        mainHandler.post { result.success(frames) }
+                    }
+                }
+                "exportEditedVideo" -> {
+                    val inputPath = call.argument<String>("inputPath") ?: ""
+                    val startMs = (call.argument<Number>("startMs") ?: 0L).toLong()
+                    val endMs = (call.argument<Number>("endMs") ?: 0L).toLong()
+                    val cropLeft = (call.argument<Number>("cropLeft") ?: 0.0).toFloat()
+                    val cropTop = (call.argument<Number>("cropTop") ?: 0.0).toFloat()
+                    val cropRight = (call.argument<Number>("cropRight") ?: 1.0).toFloat()
+                    val cropBottom = (call.argument<Number>("cropBottom") ?: 1.0).toFloat()
+                    if (inputPath.isEmpty()) {
+                        result.error("INVALID_ARGS", "inputPath is empty", null)
+                        return@setMethodCallHandler
+                    }
+                    executor.execute {
+                        try {
+                            val res = NovaVideoProcessor.exportEditedVideo(
+                                context = appCtx,
+                                inputPath = inputPath,
+                                startMs = startMs,
+                                endMs = endMs,
+                                cropLeft = cropLeft,
+                                cropTop = cropTop,
+                                cropRight = cropRight,
+                                cropBottom = cropBottom
+                            )
+                            mainHandler.post { result.success(res) }
+                        } catch (t: Throwable) {
+                            mainHandler.post {
+                                result.error("EXPORT_FAILED", t.message ?: "Video export failed", null)
+                            }
+                        }
+                    }
+                }
                 else -> result.notImplemented()
             }
         }
