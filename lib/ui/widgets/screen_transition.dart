@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import 'edge_blur.dart';
 import 'nova_tap_button.dart';
+import 'telegram_icons.dart';
 
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child})
@@ -454,6 +455,33 @@ class NovaHeaderIconButton extends StatelessWidget {
   }
 }
 
+class NovaHeaderBackButton extends StatelessWidget {
+  final VoidCallback? onPressed;
+  final Color? color;
+  final Color? iconColor;
+
+  const NovaHeaderBackButton({
+    super.key,
+    this.onPressed,
+    this.color,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final nova = AppPalette.of(context);
+    return NovaHeaderIconButton(
+      color: color,
+      onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
+      child: TgAssetIcon(
+        TgAssets.back,
+        size: 22,
+        color: iconColor ?? nova.textPrimary,
+      ),
+    );
+  }
+}
+
 class NovaHeaderPillButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Widget child;
@@ -598,14 +626,17 @@ class NovaSubpageHeader extends StatelessWidget {
         ),
         BackdropGroup(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(6, topPad + 5, 6, 5),
+            padding: EdgeInsets.fromLTRB(8, topPad + 5, 8, 5),
             child: SizedBox(
               height: 46,
               child: Directionality(
-                textDirection: TextDirection.rtl,
+                textDirection: TextDirection.ltr,
                 child: Row(
                   children: [
-                    trailing ?? const SizedBox(width: 44),
+                    if (showBack)
+                      NovaHeaderBackButton(onPressed: onBack)
+                    else
+                      const SizedBox(width: 44),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(
@@ -644,17 +675,7 @@ class NovaSubpageHeader extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    if (showBack)
-                      NovaHeaderIconButton(
-                        onPressed: onBack ?? () => Navigator.of(context).pop(),
-                        child: Icon(
-                          Icons.chevron_right_rounded,
-                          color: nova.textPrimary,
-                          size: 22,
-                        ),
-                      )
-                    else
-                      const SizedBox(width: 44),
+                    trailing ?? const SizedBox(width: 44),
                   ],
                 ),
               ),

@@ -1668,41 +1668,41 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
                     ),
                   );
                 },
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(12, pad.top + 8, 12, 8),
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: Row(
-                      children: [
-                        NovaHeaderIconButton(
-                          color: const Color(0x88141417),
-                          onPressed: () => Navigator.of(context).pop(),
-                          child: const Icon(
-                            Icons.chevron_left_rounded,
-                            color: Colors.white,
-                            size: 22,
-                          ),
+                child: BackdropGroup(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(8, pad.top + 5, 8, 5),
+                    child: SizedBox(
+                      height: 46,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: Row(
+                          children: [
+                            const NovaHeaderBackButton(
+                              color: Color(0x88141417),
+                              iconColor: Colors.white,
+                            ),
+                            const Spacer(),
+                            NovaHeaderIconButton(
+                              key: _moreButtonKey,
+                              color: const Color(0x88141417),
+                              onPressed: _openMoreMenu,
+                              child: _saving
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : const TgMoreVertIcon(
+                                      size: 22,
+                                      color: Colors.white,
+                                    ),
+                            ),
+                          ],
                         ),
-                        const Spacer(),
-                        NovaHeaderIconButton(
-                          key: _moreButtonKey,
-                          color: const Color(0x88141417),
-                          onPressed: _openMoreMenu,
-                          child: _saving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : const TgMoreVertIcon(
-                                  size: 22,
-                                  color: Colors.white,
-                                ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),

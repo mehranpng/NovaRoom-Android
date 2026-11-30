@@ -368,83 +368,96 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ],
             ),
             Positioned(
-              top: headerTop,
-              left: 12,
-              right: 12,
-              child: Row(
-                children: [
-                  GlassSurface(
-                    borderRadius: BorderRadius.circular(999),
-                    child: NovaTapButton(
-                      onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                      padding: const EdgeInsets.all(10),
-                      borderRadius: BorderRadius.circular(999),
-                      child: Icon(Icons.menu_rounded, size: 21, color: nova.textPrimary),
-                    ),
+              top: 0,
+              left: 0,
+              right: 0,
+              child: BackdropGroup(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    8,
+                    pad.top + (hasMusic ? 57.0 : 5.0),
+                    8,
+                    5,
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Center(
-                      child: GlassSurface(
-                        borderRadius: BorderRadius.circular(999),
-                        child: NovaTapButton(
-                          onPressed: () => _showModelPicker(state, nova),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                          borderRadius: BorderRadius.circular(999),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                state.aiSelectedModel == 'nova-pro'
-                                    ? Icons.auto_awesome_rounded
-                                    : Icons.bolt_rounded,
-                                size: 17,
-                                color: nova.accent,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                state.aiSelectedModel == 'nova-pro' ? 'Nova Pro' : 'Nova Flash',
-                                style: TextStyle(
-                                  color: nova.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                  fontFamily: 'Nunito',
+                  child: SizedBox(
+                    height: 46,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(
+                        children: [
+                          NovaHeaderBackButton(
+                            onPressed: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                            },
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Center(
+                              child: TelegramHeaderGlassBox(
+                                height: 44,
+                                child: NovaTapButton(
+                                  onPressed: () => _showModelPicker(state, nova),
+                                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        state.aiSelectedModel == 'nova-pro'
+                                            ? Icons.auto_awesome_rounded
+                                            : Icons.bolt_rounded,
+                                        size: 17,
+                                        color: nova.accent,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        state.aiSelectedModel == 'nova-pro'
+                                            ? 'Nova Pro'
+                                            : 'Nova Flash',
+                                        style: TextStyle(
+                                          color: nova.textPrimary,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                          fontFamily: 'Nunito',
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 18,
+                                        color: nova.textSecondary,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: nova.textSecondary),
-                            ],
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          NovaHeaderIconButton(
+                            onPressed: () => state.createAiChat(temporary: false),
+                            child: Icon(
+                              Icons.edit_note_rounded,
+                              size: 21,
+                              color: nova.accent,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          NovaHeaderIconButton(
+                            onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                            child: Icon(
+                              Icons.menu_rounded,
+                              size: 21,
+                              color: nova.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  GlassSurface(
-                    borderRadius: BorderRadius.circular(999),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        NovaTapButton(
-                          onPressed: () => state.createAiChat(temporary: false),
-                          padding: const EdgeInsets.all(10),
-                          borderRadius: BorderRadius.circular(999),
-                          child: Icon(Icons.edit_note_rounded, size: 21, color: nova.accent),
-                        ),
-                        NovaTapButton(
-                          onPressed: () {
-                            if (Navigator.of(context).canPop()) {
-                              Navigator.of(context).pop();
-                            }
-                          },
-                          padding: const EdgeInsets.all(10),
-                          borderRadius: BorderRadius.circular(999),
-                          child: Icon(Icons.chevron_right_rounded, size: 22, color: nova.textPrimary),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ],

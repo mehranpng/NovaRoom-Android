@@ -710,12 +710,15 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                 ),
               ),
             Positioned(
-              top: pad.top + 8,
-              left: 12,
-              right: 12,
-              child: Directionality(
-                textDirection: TextDirection.ltr,
-                child: Row(
+              top: pad.top + 5,
+              left: 8,
+              right: 8,
+              child: BackdropGroup(
+                child: SizedBox(
+                  height: 46,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(
                   children: [
                     if (isPaint) ...[
                       NovaHeaderIconButton(
@@ -769,6 +772,8 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                       ),
                   ],
                 ),
+              ),
+              ),
               ),
             ),
             Positioned(
@@ -940,14 +945,14 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
           ),
         ],
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(
               children: [
                 NovaHeaderIconButton(
                   onPressed: () => Navigator.of(context).pop(),
-                  child: TgCloseIcon(size: 28, color: nova.textPrimary),
+                  child: TgCloseIcon(size: 30, color: nova.textPrimary),
                 ),
                 const Spacer(),
                 _TgModeSwitchPill(

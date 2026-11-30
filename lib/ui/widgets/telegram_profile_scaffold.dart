@@ -1244,9 +1244,18 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                   child: SizedBox(
                     height: 46,
                     child: Directionality(
-                      textDirection: TextDirection.rtl,
+                      textDirection: TextDirection.ltr,
                       child: Row(
                         children: [
+                          if (widget.showBack)
+                            NovaHeaderBackButton(
+                              color: headerBarColor,
+                              iconColor: headerIconColor,
+                              onPressed: widget.onBack,
+                            )
+                          else
+                            const SizedBox(width: 44),
+                          const Spacer(),
                           if (widget.trailingActions.isNotEmpty)
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1260,19 +1269,6 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                   ),
                                 ],
                               ],
-                            )
-                          else
-                            const SizedBox(width: 44),
-                          const Spacer(),
-                          if (widget.showBack)
-                            NovaHeaderIconButton(
-                              color: headerBarColor,
-                              onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
-                              child: Icon(
-                                Icons.chevron_right_rounded,
-                                color: headerIconColor,
-                                size: 22,
-                              ),
                             )
                           else
                             const SizedBox(width: 44),

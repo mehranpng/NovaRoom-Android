@@ -461,13 +461,8 @@ class _ChatHeaderState extends State<ChatHeader> {
         textDirection: TextDirection.ltr,
         child: Row(
           children: [
-            NovaHeaderIconButton(
+            NovaHeaderBackButton(
               onPressed: widget.onBack,
-              child: TgAssetIcon(
-                TgAssets.back,
-                size: 22,
-                color: nova.textPrimary,
-              ),
             ),
             const SizedBox(width: 8),
             Expanded(
