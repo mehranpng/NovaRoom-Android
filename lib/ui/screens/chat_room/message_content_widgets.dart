@@ -893,9 +893,50 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
     return '${formatChatDateLabel(ts)}، ${formatTimeHm(ts)}';
   }
 
+  Future<void> _ensureMediaVisibleBeforeOpen() async {
+    final scrollable = Scrollable.maybeOf(context);
+    final renderObj = context.findRenderObject();
+    if (scrollable == null || renderObj is! RenderBox || !renderObj.hasSize) {
+      return;
+    }
+    final pos = scrollable.position;
+    final screenH = MediaQuery.sizeOf(context).height;
+    final pad = MediaQuery.paddingOf(context);
+    final safeTop = pad.top + 68.0;
+    final safeBottom = screenH - pad.bottom - 86.0;
+    final topY = renderObj.localToGlobal(Offset.zero).dy;
+    final bottomY = topY + renderObj.size.height;
+
+    double deltaScreen = 0.0;
+    if (topY < safeTop) {
+      deltaScreen = safeTop - topY;
+    } else if (bottomY > safeBottom) {
+      deltaScreen = safeBottom - bottomY;
+    }
+    if (deltaScreen.abs() <= 2.0) return;
+
+    final isReversed = pos.axisDirection == AxisDirection.up;
+    final targetPixels = (isReversed
+            ? pos.pixels + deltaScreen
+            : pos.pixels - deltaScreen)
+        .clamp(pos.minScrollExtent, pos.maxScrollExtent)
+        .toDouble();
+    if ((targetPixels - pos.pixels).abs() <= 2.0) return;
+
+    await pos.animateTo(
+      targetPixels,
+      duration: widget.state.visualEffects
+          ? const Duration(milliseconds: 180)
+          : Duration.zero,
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   Future<void> _openImage() async {
     final bytes = _bytes ?? await _download();
     if (bytes == null || !mounted) return;
+    await _ensureMediaVisibleBeforeOpen();
+    if (!mounted) return;
     final caption = widget.message.text.trim();
     await Navigator.of(context, rootNavigator: true).push(
       telegramPhotoViewerRoute(

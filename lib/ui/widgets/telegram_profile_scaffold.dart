@@ -400,6 +400,7 @@ class TelegramProfileScaffold extends StatefulWidget {
   final VoidCallback? onCameraTap;
   final VoidCallback? onEmptyAvatarTap;
   final void Function(Uint8List bytes)? onOpenFullScreenAvatar;
+  final String? avatarHeroTag;
   final List<TelegramProfileActionItem> actionItems;
   final List<Widget> children;
   final double extraTopOffset;
@@ -424,6 +425,7 @@ class TelegramProfileScaffold extends StatefulWidget {
     this.onCameraTap,
     this.onEmptyAvatarTap,
     this.onOpenFullScreenAvatar,
+    this.avatarHeroTag,
     this.actionItems = const [],
     required this.children,
     this.extraTopOffset = 0.0,
@@ -703,7 +705,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   }
 
   void _handleAvatarLongPress() {
-    if (!_isExpanded && _avatarBytes != null && widget.onOpenFullScreenAvatar != null) {
+    if (_avatarBytes != null && widget.onOpenFullScreenAvatar != null) {
       HapticFeedback.mediumImpact();
       widget.onOpenFullScreenAvatar!.call(_avatarBytes!);
     }
@@ -996,7 +998,12 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                           child: GestureDetector(
                             onTap: () => _handleAvatarTap(expandedDelta),
                             onLongPress: _handleAvatarLongPress,
-                            child: avatarDisplay,
+                            child: widget.avatarHeroTag != null && _avatarBytes != null
+                                ? Hero(
+                                    tag: widget.avatarHeroTag!,
+                                    child: avatarDisplay,
+                                  )
+                                : avatarDisplay,
                           ),
                         ),
                         if (widget.showCameraBadge)

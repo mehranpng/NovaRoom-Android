@@ -569,7 +569,11 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
     await Navigator.of(context, rootNavigator: true).push(
       telegramPhotoViewerRoute(
         visualEffects: state.visualEffects,
-        builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: _user.name),
+        builder: (_) => ImageMediaViewerScreen(
+          bytes: bytes,
+          title: _user.name,
+          heroTag: 'info_avatar_${_user.chatId}_${_user.username}',
+        ),
       ),
     );
   }
@@ -888,6 +892,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       subtitle: statusText,
       subtitleIsAccent: isOnlineAccent,
       initialExpanded: true,
+      avatarHeroTag: 'info_avatar_${_user.chatId}_${_user.username}',
       onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
       trailingActions: [
         if (_user.avatar.trim().isNotEmpty || (!isMe && _user.chatId != 'saved'))
@@ -992,6 +997,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       subtitle: subtitleText,
       subtitleIsAccent: true,
       initialExpanded: true,
+      avatarHeroTag: 'info_avatar_${_user.chatId}_${_user.username}',
       onOpenFullScreenAvatar: _openAvatarFullScreenBytes,
       trailingActions: [
         if (canManage)

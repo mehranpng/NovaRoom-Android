@@ -172,12 +172,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await state.files.saveImageToGallery(bytes, fileName: name);
   }
 
-  Future<void> _openAvatarViewerWithBytes(Uint8List bytes, String title) async {
+  Future<void> _openAvatarViewerWithBytes(
+    Uint8List bytes,
+    String title,
+    String heroTag,
+  ) async {
     final state = AppScope.read(context);
     await Navigator.of(context, rootNavigator: true).push(
       telegramPhotoViewerRoute(
         visualEffects: state.visualEffects,
-        builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: title),
+        builder: (_) => ImageMediaViewerScreen(
+          bytes: bytes,
+          title: title,
+          heroTag: heroTag,
+        ),
       ),
     );
   }
@@ -284,7 +292,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
         updatingAvatar: _updatingAvatar,
         extraTopOffset: hasMusic ? 56.0 : 0.0,
         bottomPadding: 108.0,
-        onOpenFullScreenAvatar: (bytes) => _openAvatarViewerWithBytes(bytes, user.name),
+        avatarHeroTag: 'profile_avatar_${user.chatId}',
+        onOpenFullScreenAvatar: (bytes) => _openAvatarViewerWithBytes(
+          bytes,
+          user.name,
+          'profile_avatar_${user.chatId}',
+        ),
         trailingActions: [
           Container(
             key: _moreMenuKey,
