@@ -95,6 +95,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   List<DeviceMediaAlbum> _albums = const [];
   final List<DeviceMediaItem> _mediaItems = [];
   DeviceMediaItem? _selectedMedia;
+  final Map<String, Uint8List> _editedImages = {};
 
   List<DeviceAudioItem> _audioItems = const [];
   bool _loadingAudio = false;
@@ -244,7 +245,8 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
       return;
     }
     setState(() => _sending = true);
-    final bytes = await _gallery.readUriBytes(item.uri, maxBytes: 20 * 1024 * 1024);
+    final bytes = _editedImages[item.id] ??
+        await _gallery.readUriBytes(item.uri, maxBytes: 20 * 1024 * 1024);
     if (!mounted) return;
     if (bytes == null) {
       setState(() => _sending = false);
@@ -262,18 +264,11 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
       setState(() => _sending = false);
       return;
     }
-    Navigator.of(context).pop(
-      TelegramPickedMediaResult(
-        attachment: PendingAttachment(
-          bytes: edited,
-          fileName: item.displayName,
-          mimeType: item.mimeType,
-          isImage: true,
-        ),
-        caption: _captionCtrl.text.trim(),
-        sendImmediately: false,
-      ),
-    );
+    setState(() {
+      _sending = false;
+      _editedImages[item.id] = edited;
+      _selectedMedia = item;
+    });
   }
 
   void _toggleSelectMedia(DeviceMediaItem item) {
@@ -290,7 +285,8 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
       return;
     }
     setState(() => _sending = true);
-    final bytes = await _gallery.readUriBytes(item.uri, maxBytes: 20 * 1024 * 1024);
+    final bytes = _editedImages[item.id] ??
+        await _gallery.readUriBytes(item.uri, maxBytes: 20 * 1024 * 1024);
     if (!mounted) return;
     if (bytes == null) {
       setState(() => _sending = false);
@@ -847,6 +843,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
                       final isSelected = _selectedMedia?.id == item.id;
                       return _GalleryMediaTile(
                         item: item,
+                        editedBytes: _editedImages[item.id],
                         selected: isSelected,
                         accent: nova.accent,
                         bgColor: palette.composerBg,
@@ -1471,6 +1468,7 @@ class _MediaFilterSegmentedControl extends StatelessWidget {
 
 class _GalleryMediaTile extends StatefulWidget {
   final DeviceMediaItem item;
+  final Uint8List? editedBytes;
   final bool selected;
   final Color accent;
   final Color bgColor;
@@ -1482,6 +1480,7 @@ class _GalleryMediaTile extends StatefulWidget {
 
   const _GalleryMediaTile({
     required this.item,
+    this.editedBytes,
     required this.selected,
     required this.accent,
     required this.bgColor,
@@ -1566,9 +1565,9 @@ class _GalleryMediaTileState extends State<_GalleryMediaTile>
             child: AnimatedBuilder(
               animation: _selectCtrl,
               builder: (context, child) {
-                final t = Curves.easeOut.transform(_selectCtrl.value);
+                final t = Curves.easeOutCubic.transform(_selectCtrl.value);
                 final scale = lerpDouble(1.0, 0.787, t)!;
-                final radius = lerpDouble(0.0, 6.0, t)!;
+                final radius = lerpDouble(0.0, 12.0, t)!;
                 return Transform.scale(
                   scale: scale,
                   child: ClipRRect(
@@ -1580,7 +1579,13 @@ class _GalleryMediaTileState extends State<_GalleryMediaTile>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (_thumb != null)
+                  if (widget.editedBytes != null)
+                    Image.memory(
+                      widget.editedBytes!,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    )
+                  else if (_thumb != null)
                     Image.memory(_thumb!, fit: BoxFit.cover, gaplessPlayback: true)
                   else
                     Container(color: const Color(0xFF1E2026)),

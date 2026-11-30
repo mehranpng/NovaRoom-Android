@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'nova_tap_button.dart';
 import 'screen_transition.dart';
 import 'telegram_icons.dart';
 
@@ -704,10 +705,6 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                           ? Colors.white.withValues(alpha: 0.7)
                           : _selectedColor,
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white,
-                        width: 1.5,
-                      ),
                     ),
                   ),
                 ),
@@ -801,8 +798,11 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    GestureDetector(
-                      onTap: () => _openTelegramColorPicker(nova),
+                    NovaTapButton(
+                      onPressed: () => _openTelegramColorPicker(nova),
+                      borderRadius: BorderRadius.circular(999),
+                      minScale: 0.88,
+                      splashColor: Colors.white,
                       child: Container(
                         width: 28,
                         height: 28,
@@ -824,13 +824,16 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                     ),
                     const SizedBox(width: 10),
                     for (final c in _tgPaletteColors) ...[
-                      GestureDetector(
-                        onTap: () => setState(() {
+                      NovaTapButton(
+                        onPressed: () => setState(() {
                           _selectedColor = c;
                           if (_selectedBrush == TgBrushType.eraser) {
                             _selectedBrush = TgBrushType.pen;
                           }
                         }),
+                        borderRadius: BorderRadius.circular(999),
+                        minScale: 0.88,
+                        splashColor: Colors.white,
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 140),
                           width: _selectedColor.toARGB32() == c.toARGB32()
@@ -885,8 +888,11 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                 ])
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 3),
-                    child: GestureDetector(
-                      onTap: () {
+                    child: NovaTapButton(
+                      borderRadius: BorderRadius.circular(18),
+                      minScale: 0.94,
+                      splashColor: nova.accent,
+                      onPressed: () {
                         setState(() {
                           _selectedAspectIndex = item.$1;
                           if (item.$3 == null) {
@@ -951,8 +957,11 @@ class _TelegramPhotoEditorScreenState extends State<TelegramPhotoEditorScreen>
                   onChanged: (m) => setState(() => _mode = m),
                 ),
                 const Spacer(),
-                GestureDetector(
-                  onTap: _exporting ? null : _exportAndPop,
+                NovaTapButton(
+                  onPressed: _exporting ? null : _exportAndPop,
+                  borderRadius: BorderRadius.circular(999),
+                  minScale: 0.92,
+                  splashColor: Colors.white,
                   child: Container(
                     width: 44,
                     height: 44,
@@ -998,7 +1007,6 @@ class _EditorDynamicTabItem extends StatefulWidget {
   final bool visualEffects;
   final Color unselectedColor;
   final Color accentColor;
-  final Color selectedPillColor;
   final VoidCallback onTap;
   final Widget Function(Color color, double fillProgress) iconBuilder;
 
@@ -1007,7 +1015,6 @@ class _EditorDynamicTabItem extends StatefulWidget {
     required this.visualEffects,
     required this.unselectedColor,
     required this.accentColor,
-    required this.selectedPillColor,
     required this.onTap,
     required this.iconBuilder,
   });
@@ -1017,16 +1024,22 @@ class _EditorDynamicTabItem extends StatefulWidget {
 }
 
 class _EditorDynamicTabItemState extends State<_EditorDynamicTabItem>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _ctrl;
+  late final AnimationController _tapCtrl;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 320),
+      duration: const Duration(milliseconds: 280),
       value: widget.isActive ? 1.0 : 0.0,
+    );
+    _tapCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 80),
+      reverseDuration: const Duration(milliseconds: 220),
     );
   }
 
@@ -1039,7 +1052,7 @@ class _EditorDynamicTabItemState extends State<_EditorDynamicTabItem>
       } else {
         _ctrl.animateTo(
           widget.isActive ? 1.0 : 0.0,
-          duration: const Duration(milliseconds: 320),
+          duration: const Duration(milliseconds: 280),
           curve: Curves.easeOutCubic,
         );
       }
@@ -1049,6 +1062,7 @@ class _EditorDynamicTabItemState extends State<_EditorDynamicTabItem>
   @override
   void dispose() {
     _ctrl.dispose();
+    _tapCtrl.dispose();
     super.dispose();
   }
 
@@ -1056,38 +1070,23 @@ class _EditorDynamicTabItemState extends State<_EditorDynamicTabItem>
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => _tapCtrl.forward(),
+      onTapUp: (_) => _tapCtrl.reverse(),
+      onTapCancel: () => _tapCtrl.reverse(),
       onTap: widget.onTap,
       child: AnimatedBuilder(
-        animation: _ctrl,
+        animation: Listenable.merge([_ctrl, _tapCtrl]),
         builder: (context, _) {
           final progress = _ctrl.value;
+          final tapScale = ui.lerpDouble(1.0, 0.90, _tapCtrl.value)!;
           final color = Color.lerp(
             widget.unselectedColor,
             widget.accentColor,
             progress,
           )!;
-          final selectorAlpha = Curves.decelerate.transform(progress);
-          final selectorScale = ui.lerpDouble(0.6, 1.0, progress)!;
-
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              if (progress > 0.001)
-                Positioned.fill(
-                  child: Transform.scale(
-                    scale: selectorScale,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: widget.selectedPillColor.withValues(
-                          alpha: widget.selectedPillColor.a * selectorAlpha,
-                        ),
-                        borderRadius: BorderRadius.circular(23),
-                      ),
-                    ),
-                  ),
-                ),
-              Center(child: widget.iconBuilder(color, progress)),
-            ],
+          return Transform.scale(
+            scale: tapScale,
+            child: Center(child: widget.iconBuilder(color, progress)),
           );
         },
       ),
@@ -1122,48 +1121,69 @@ class _TgModeSwitchPill extends StatelessWidget {
         textDirection: TextDirection.ltr,
         child: Padding(
           padding: const EdgeInsets.all(4),
-          child: Row(
+          child: Stack(
             children: [
-              Expanded(
-                child: _EditorDynamicTabItem(
-                  isActive: mode == _EditorMode.crop,
-                  visualEffects: visualEffects,
-                  unselectedColor: unselectedColor,
-                  accentColor: nova.accent,
-                  selectedPillColor: selectedPillColor,
-                  onTap: () => onChanged(_EditorMode.crop),
-                  iconBuilder: (color, fillProgress) => SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CustomPaint(
-                      painter: _TgCropIconPainter(
-                        color: color,
-                        fillProgress: fillProgress,
-                      ),
+              AnimatedAlign(
+                duration: visualEffects
+                    ? const Duration(milliseconds: 280)
+                    : Duration.zero,
+                curve: Curves.easeOutCubic,
+                alignment: mode == _EditorMode.crop
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: 0.5,
+                  heightFactor: 1.0,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: selectedPillColor,
+                      borderRadius: BorderRadius.circular(19),
                     ),
                   ),
                 ),
               ),
-              Expanded(
-                child: _EditorDynamicTabItem(
-                  isActive: mode == _EditorMode.paint,
-                  visualEffects: visualEffects,
-                  unselectedColor: unselectedColor,
-                  accentColor: nova.accent,
-                  selectedPillColor: selectedPillColor,
-                  onTap: () => onChanged(_EditorMode.paint),
-                  iconBuilder: (color, fillProgress) => SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CustomPaint(
-                      painter: _TgBrushIconPainter(
-                        type: TgBrushType.pen,
-                        color: color,
-                        fillProgress: fillProgress,
+              Row(
+                children: [
+                  Expanded(
+                    child: _EditorDynamicTabItem(
+                      isActive: mode == _EditorMode.crop,
+                      visualEffects: visualEffects,
+                      unselectedColor: unselectedColor,
+                      accentColor: nova.accent,
+                      onTap: () => onChanged(_EditorMode.crop),
+                      iconBuilder: (color, fillProgress) => SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CustomPaint(
+                          painter: _TgCropIconPainter(
+                            color: color,
+                            fillProgress: fillProgress,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  Expanded(
+                    child: _EditorDynamicTabItem(
+                      isActive: mode == _EditorMode.paint,
+                      visualEffects: visualEffects,
+                      unselectedColor: unselectedColor,
+                      accentColor: nova.accent,
+                      onTap: () => onChanged(_EditorMode.paint),
+                      iconBuilder: (color, fillProgress) => SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CustomPaint(
+                          painter: _TgBrushIconPainter(
+                            type: TgBrushType.pen,
+                            color: color,
+                            fillProgress: fillProgress,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -1211,6 +1231,8 @@ class _TgPaintToolsPill extends StatelessWidget {
     final unselectedColor = nova.textPrimary.withValues(alpha: 0.85);
     final selectedPillColor =
         nova.accent.withValues(alpha: nova.isDark ? 0.18 : 0.12);
+    final selectedIdx = _brushes.indexOf(selectedBrush).clamp(0, _brushes.length - 1);
+    final alignX = -1.0 + (2.0 * selectedIdx / (_brushes.length - 1));
 
     return Center(
       child: TelegramHeaderGlassBox(
@@ -1225,30 +1247,50 @@ class _TgPaintToolsPill extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onHorizontalDragUpdate: (d) =>
                   _selectFromDx(d.localPosition.dx, pillWidth - 8),
-              child: Row(
-                children: _brushes.map((b) {
-                  return Expanded(
-                    child: _EditorDynamicTabItem(
-                      isActive: b == selectedBrush,
-                      visualEffects: visualEffects,
-                      unselectedColor: unselectedColor,
-                      accentColor: nova.accent,
-                      selectedPillColor: selectedPillColor,
-                      onTap: () => onSelect(b),
-                      iconBuilder: (color, fillProgress) => SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CustomPaint(
-                          painter: _TgBrushIconPainter(
-                            type: b,
-                            color: color,
-                            fillProgress: fillProgress,
-                          ),
+              child: Stack(
+                children: [
+                  AnimatedAlign(
+                    duration: visualEffects
+                        ? const Duration(milliseconds: 280)
+                        : Duration.zero,
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment(alignX, 0),
+                    child: FractionallySizedBox(
+                      widthFactor: 1 / _brushes.length,
+                      heightFactor: 1.0,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: selectedPillColor,
+                          borderRadius: BorderRadius.circular(21),
                         ),
                       ),
                     ),
-                  );
-                }).toList(),
+                  ),
+                  Row(
+                    children: _brushes.map((b) {
+                      return Expanded(
+                        child: _EditorDynamicTabItem(
+                          isActive: b == selectedBrush,
+                          visualEffects: visualEffects,
+                          unselectedColor: unselectedColor,
+                          accentColor: nova.accent,
+                          onTap: () => onSelect(b),
+                          iconBuilder: (color, fillProgress) => SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CustomPaint(
+                              painter: _TgBrushIconPainter(
+                                type: b,
+                                color: color,
+                                fillProgress: fillProgress,
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1390,67 +1432,100 @@ class _TgBrushIconPainter extends CustomPainter {
       ..color = color.withValues(alpha: fillProgress)
       ..style = PaintingStyle.fill
       ..isAntiAlias = true;
-    final solidFill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill
-      ..isAntiAlias = true;
 
     switch (type) {
       case TgBrushType.pen:
         final body = Path()
-          ..moveTo(15.6, 4.4)
-          ..lineTo(19.6, 8.4)
-          ..lineTo(9.0, 19.0)
-          ..lineTo(4.2, 19.8)
-          ..lineTo(5.0, 15.0)
+          ..moveTo(18.5, 5.5)
+          ..lineTo(20.293, 7.293)
+          ..arcToPoint(
+            const Offset(20.293, 8.707),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(9.227, 19.773)
+          ..arcToPoint(
+            const Offset(8.684, 20.053),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(4.381, 20.77)
+          ..arcToPoint(
+            const Offset(3.23, 19.619),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(3.947, 15.316)
+          ..arcToPoint(
+            const Offset(4.227, 14.773),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(15.293, 3.707)
+          ..arcToPoint(
+            const Offset(16.707, 3.707),
+            radius: const Radius.circular(1.0),
+          )
           ..close();
         if (fillProgress > 0.02) {
           canvas.drawPath(body, fill);
         }
         canvas.drawPath(body, stroke);
         canvas.drawLine(
-          const Offset(13.2, 6.8),
-          const Offset(17.2, 10.8),
+          const Offset(13.5, 5.5),
+          const Offset(18.5, 10.5),
           Paint()
             ..color = fillProgress > 0.5
                 ? Colors.black.withValues(alpha: 0.55)
                 : color
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6
+            ..strokeWidth = 1.65
             ..strokeCap = StrokeCap.round,
         );
         break;
 
       case TgBrushType.arrow:
-        final head = Path()
-          ..moveTo(13.471, 5.471)
-          ..cubicTo(13.277, 5.277, 13.388, 4.945, 13.66, 4.906)
-          ..lineTo(19.56, 4.063)
-          ..cubicTo(19.78, 4.031, 19.969, 4.22, 19.937, 4.44)
-          ..lineTo(19.094, 10.34)
-          ..cubicTo(19.055, 10.612, 18.723, 10.723, 18.529, 10.529)
-          ..close();
-        canvas.drawPath(head, solidFill);
         canvas.drawLine(
-          const Offset(5.667, 18.333),
-          const Offset(17.5, 6.5),
-          stroke..strokeWidth = 1.9 + 0.6 * fillProgress,
+          const Offset(5.0, 19.0),
+          const Offset(18.5, 5.5),
+          stroke..strokeWidth = 1.75 + 0.45 * fillProgress,
         );
+        final head = Path()
+          ..moveTo(11.0, 5.0)
+          ..lineTo(18.0, 5.0)
+          ..arcToPoint(
+            const Offset(19.0, 6.0),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(19.0, 13.0);
+        canvas.drawPath(head, stroke..strokeWidth = 1.75 + 0.45 * fillProgress);
         break;
 
       case TgBrushType.marker:
         final body = Path()
-          ..moveTo(14.8, 3.8)
-          ..lineTo(20.2, 9.2)
-          ..lineTo(10.6, 18.8)
-          ..lineTo(5.2, 13.4)
+          ..moveTo(18.0, 6.0)
+          ..lineTo(19.793, 7.793)
+          ..arcToPoint(
+            const Offset(19.793, 9.207),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(12.207, 16.793)
+          ..arcToPoint(
+            const Offset(10.793, 16.793),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(7.207, 13.207)
+          ..arcToPoint(
+            const Offset(7.207, 11.793),
+            radius: const Radius.circular(1.0),
+          )
+          ..lineTo(14.793, 4.207)
+          ..arcToPoint(
+            const Offset(16.207, 4.207),
+            radius: const Radius.circular(1.0),
+          )
           ..close();
         final tip = Path()
-          ..moveTo(5.2, 13.4)
-          ..lineTo(3.6, 18.8)
-          ..lineTo(6.8, 19.8)
-          ..lineTo(10.6, 18.8)
-          ..close();
+          ..moveTo(7.8, 13.8)
+          ..lineTo(3.8, 17.8)
+          ..lineTo(6.2, 20.2)
+          ..lineTo(10.2, 16.2);
         if (fillProgress > 0.02) {
           canvas.drawPath(body, fill);
           canvas.drawPath(tip, fill);
@@ -1460,49 +1535,96 @@ class _TgBrushIconPainter extends CustomPainter {
         break;
 
       case TgBrushType.neon:
-        final p = Path()
-          ..moveTo(15.2, 4.6)
-          ..lineTo(19.4, 8.8)
-          ..lineTo(9.2, 19.0)
-          ..lineTo(5.0, 14.8)
+        final wand = Path()
+          ..moveTo(18.0, 6.0)
+          ..lineTo(18.439, 6.439)
+          ..arcToPoint(
+            const Offset(18.439, 8.561),
+            radius: const Radius.circular(1.5),
+          )
+          ..lineTo(9.061, 17.939)
+          ..arcToPoint(
+            const Offset(6.939, 17.939),
+            radius: const Radius.circular(1.5),
+          )
+          ..lineTo(6.061, 17.061)
+          ..arcToPoint(
+            const Offset(6.061, 14.939),
+            radius: const Radius.circular(1.5),
+          )
+          ..lineTo(15.439, 5.561)
+          ..arcToPoint(
+            const Offset(17.561, 5.561),
+            radius: const Radius.circular(1.5),
+          )
           ..close();
         if (fillProgress > 0.02) {
-          canvas.drawPath(p, fill);
+          canvas.drawPath(wand, fill);
         }
-        canvas.drawPath(p, stroke);
-        canvas.drawCircle(const Offset(5.2, 18.8), 1.6, solidFill);
+        canvas.drawPath(wand, stroke);
+        canvas.drawLine(
+          const Offset(13.0, 8.0),
+          const Offset(16.0, 11.0),
+          Paint()
+            ..color = fillProgress > 0.5
+                ? Colors.black.withValues(alpha: 0.55)
+                : color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.65
+            ..strokeCap = StrokeCap.round,
+        );
         final starPaint = Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.45
+          ..strokeWidth = 1.6
           ..strokeCap = StrokeCap.round
           ..isAntiAlias = true;
         canvas.drawLine(
-            const Offset(7.0, 3.8), const Offset(7.0, 7.2), starPaint);
+            const Offset(6.0, 3.5), const Offset(6.0, 7.5), starPaint);
         canvas.drawLine(
-            const Offset(5.3, 5.5), const Offset(8.7, 5.5), starPaint);
+            const Offset(4.0, 5.5), const Offset(8.0, 5.5), starPaint);
         canvas.drawLine(
-            const Offset(18.5, 14.8), const Offset(18.5, 17.6), starPaint);
+            const Offset(18.5, 14.5), const Offset(18.5, 18.5), starPaint);
         canvas.drawLine(
-            const Offset(17.1, 16.2), const Offset(19.9, 16.2), starPaint);
+            const Offset(16.5, 16.5), const Offset(20.5, 16.5), starPaint);
         break;
 
       case TgBrushType.eraser:
         final body = Path()
-          ..moveTo(14.5, 4.5)
-          ..lineTo(20.0, 10.0)
-          ..lineTo(11.0, 19.0)
-          ..lineTo(6.5, 19.0)
-          ..lineTo(4.0, 16.5)
-          ..lineTo(4.0, 15.0)
+          ..moveTo(17.25, 6.75)
+          ..lineTo(19.086, 8.586)
+          ..arcToPoint(
+            const Offset(19.086, 11.414),
+            radius: const Radius.circular(2.0),
+          )
+          ..lineTo(11.586, 18.914)
+          ..arcToPoint(
+            const Offset(10.172, 19.5),
+            radius: const Radius.circular(2.0),
+          )
+          ..lineTo(6.828, 19.5)
+          ..arcToPoint(
+            const Offset(5.414, 18.914),
+            radius: const Radius.circular(2.0),
+          )
+          ..lineTo(4.086, 17.586)
+          ..arcToPoint(
+            const Offset(4.086, 14.758),
+            radius: const Radius.circular(2.0),
+          )
+          ..lineTo(12.586, 4.914)
+          ..arcToPoint(
+            const Offset(15.414, 4.914),
+            radius: const Radius.circular(2.0),
+          )
           ..close();
         if (fillProgress > 0.02) {
           canvas.drawPath(body, fill);
         }
         canvas.drawPath(body, stroke);
         canvas.drawLine(
-          const Offset(9.5, 9.5),
-          const Offset(15.0, 15.0),
+          const Offset(8.5, 9.5),
+          const Offset(14.5, 15.5),
           Paint()
             ..color = fillProgress > 0.5
                 ? Colors.black.withValues(alpha: 0.55)
@@ -1512,7 +1634,7 @@ class _TgBrushIconPainter extends CustomPainter {
             ..strokeCap = StrokeCap.round,
         );
         canvas.drawLine(
-            const Offset(11.0, 19.0), const Offset(19.5, 19.0), stroke);
+            const Offset(10.5, 19.5), const Offset(20.5, 19.5), stroke);
         break;
     }
 
@@ -1898,52 +2020,17 @@ class _TelegramColorPickerSheet extends StatefulWidget {
 }
 
 class _TelegramColorPickerSheetState extends State<_TelegramColorPickerSheet> {
-  int _tabIndex = 0;
   late HSVColor _hsv;
   late double _alpha;
-  late TextEditingController _hexCtrl;
-
-  static const int _gridCols = 12;
-  static const int _gridRows = 10;
 
   @override
   void initState() {
     super.initState();
     _alpha = widget.initialColor.a;
     _hsv = HSVColor.fromColor(widget.initialColor.withValues(alpha: 1.0));
-    _hexCtrl = TextEditingController(text: _formatHex(_currentColor));
-  }
-
-  @override
-  void dispose() {
-    _hexCtrl.dispose();
-    super.dispose();
   }
 
   Color get _currentColor => _hsv.toColor().withValues(alpha: _alpha);
-
-  String _formatHex(Color c) {
-    final r = (c.r * 255).round().toRadixString(16).padLeft(2, '0');
-    final g = (c.g * 255).round().toRadixString(16).padLeft(2, '0');
-    final b = (c.b * 255).round().toRadixString(16).padLeft(2, '0');
-    return (r + g + b).toUpperCase();
-  }
-
-  void _syncHex() {
-    _hexCtrl.text = _formatHex(_currentColor);
-  }
-
-  Color _gridColorAt(int row, int col) {
-    if (row == 0) {
-      final v = 1.0 - (col / (_gridCols - 1));
-      return HSVColor.fromAHSV(1.0, 0.0, 0.0, v).toColor();
-    }
-    final hue = (col / _gridCols) * 360.0;
-    final t = (row - 1) / (_gridRows - 2);
-    final sat = (0.25 + t * 0.75).clamp(0.0, 1.0);
-    final val = (1.0 - math.max(0.0, t - 0.35) * 1.15).clamp(0.18, 1.0);
-    return HSVColor.fromAHSV(1.0, hue, sat, val).toColor();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1998,8 +2085,11 @@ class _TelegramColorPickerSheetState extends State<_TelegramColorPickerSheet> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(current),
+                NovaTapButton(
+                  onPressed: () => Navigator.of(context).pop(current),
+                  borderRadius: BorderRadius.circular(999),
+                  minScale: 0.92,
+                  splashColor: Colors.white,
                   child: Container(
                     width: 36,
                     height: 36,
@@ -2018,82 +2108,9 @@ class _TelegramColorPickerSheetState extends State<_TelegramColorPickerSheet> {
             ),
           ),
           const SizedBox(height: 14),
-          Container(
-            height: 36,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: nova.bgTertiary,
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Stack(
-                children: [
-                  AnimatedAlign(
-                    duration: const Duration(milliseconds: 240),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment(
-                      _tabIndex == 0
-                          ? -1.0
-                          : _tabIndex == 1
-                              ? 0.0
-                              : 1.0,
-                      0,
-                    ),
-                    child: FractionallySizedBox(
-                      widthFactor: 1 / 3,
-                      heightFactor: 1.0,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: nova.accent.withValues(
-                            alpha: nova.isDark ? 0.24 : 0.14,
-                          ),
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (final tab in const [
-                        (0, 'شبکه'),
-                        (1, 'طیف'),
-                        (2, 'اسلایدر'),
-                      ])
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () => setState(() => _tabIndex = tab.$1),
-                            child: Center(
-                              child: Text(
-                                tab.$2,
-                                style: TextStyle(
-                                  color: _tabIndex == tab.$1
-                                      ? nova.accent
-                                      : nova.textSecondary,
-                                  fontSize: 13,
-                                  fontWeight: _tabIndex == tab.$1
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
           SizedBox(
             height: 232,
-            child: _tabIndex == 0
-                ? _buildGridTab()
-                : (_tabIndex == 1
-                    ? _buildSpectrumTab()
-                    : _buildSlidersTab(nova)),
+            child: _buildSpectrumTab(),
           ),
           const SizedBox(height: 12),
           Directionality(
@@ -2143,49 +2160,6 @@ class _TelegramColorPickerSheetState extends State<_TelegramColorPickerSheet> {
     );
   }
 
-  Widget _buildGridTab() {
-    final pure = _hsv.toColor().toARGB32();
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: Column(
-        children: [
-          for (var r = 0; r < _gridRows; r++)
-            Expanded(
-              child: Row(
-                children: [
-                  for (var c = 0; c < _gridCols; c++)
-                    Expanded(
-                      child: Builder(
-                        builder: (ctx) {
-                          final cellColor = _gridColorAt(r, c);
-                          final isSelected = cellColor.toARGB32() == pure;
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                _hsv = HSVColor.fromColor(cellColor);
-                                _syncHex();
-                              });
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: cellColor,
-                                border: isSelected
-                                    ? Border.all(color: Colors.white, width: 2.2)
-                                    : null,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSpectrumTab() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2214,7 +2188,6 @@ class _TelegramColorPickerSheetState extends State<_TelegramColorPickerSheet> {
           }
           setState(() {
             _hsv = HSVColor.fromAHSV(1.0, hue, sat, val);
-            _syncHex();
           });
         }
 
@@ -2247,168 +2220,6 @@ class _TelegramColorPickerSheetState extends State<_TelegramColorPickerSheet> {
           ),
         );
       },
-    );
-  }
-
-  Widget _buildSlidersTab(NovaColors nova) {
-    final c = _hsv.toColor();
-    final r = (c.r * 255).round();
-    final g = (c.g * 255).round();
-    final b = (c.b * 255).round();
-
-    void updateRgb(int nr, int ng, int nb) {
-      setState(() {
-        _hsv = HSVColor.fromColor(Color.fromARGB(255, nr, ng, nb));
-        _syncHex();
-      });
-    }
-
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _RgbRow(
-            label: 'R',
-            value: r,
-            activeColor: const Color(0xFFFF453A),
-            nova: nova,
-            onChanged: (v) => updateRgb(v, g, b),
-          ),
-          _RgbRow(
-            label: 'G',
-            value: g,
-            activeColor: const Color(0xFF34C759),
-            nova: nova,
-            onChanged: (v) => updateRgb(r, v, b),
-          ),
-          _RgbRow(
-            label: 'B',
-            value: b,
-            activeColor: const Color(0xFF0A84FF),
-            nova: nova,
-            onChanged: (v) => updateRgb(r, g, v),
-          ),
-          Row(
-            children: [
-              Text(
-                'HEX',
-                style: TextStyle(
-                  color: nova.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  fontFamily: 'Nunito',
-                ),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: 112,
-                height: 36,
-                child: TextField(
-                  controller: _hexCtrl,
-                  maxLength: 6,
-                  style: TextStyle(
-                    color: nova.textPrimary,
-                    fontSize: 14,
-                    fontFamily: 'Nunito',
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: InputDecoration(
-                    prefixText: '#',
-                    prefixStyle: TextStyle(
-                      color: nova.textSecondary,
-                      fontSize: 14,
-                      fontFamily: 'Nunito',
-                    ),
-                    counterText: '',
-                    isDense: true,
-                    filled: true,
-                    fillColor: nova.bgTertiary,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                  onChanged: (txt) {
-                    final clean = txt.trim();
-                    if (RegExp(r'^[0-9a-fA-F]{6}$').hasMatch(clean)) {
-                      final parsed = Color(int.parse('FF$clean', radix: 16));
-                      setState(() => _hsv = HSVColor.fromColor(parsed));
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RgbRow extends StatelessWidget {
-  final String label;
-  final int value;
-  final Color activeColor;
-  final NovaColors nova;
-  final ValueChanged<int> onChanged;
-
-  const _RgbRow({
-    required this.label,
-    required this.value,
-    required this.activeColor,
-    required this.nova,
-    required this.onChanged,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        SizedBox(
-          width: 20,
-          child: Text(
-            label,
-            style: TextStyle(
-              color: nova.textSecondary,
-              fontSize: 13,
-              fontFamily: 'Nunito',
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 6,
-              activeTrackColor: activeColor,
-              inactiveTrackColor: nova.bgTertiary,
-              thumbColor: Colors.white,
-            ),
-            child: Slider(
-              value: value.toDouble(),
-              min: 0,
-              max: 255,
-              onChanged: (v) => onChanged(v.round()),
-            ),
-          ),
-        ),
-        SizedBox(
-          width: 34,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.right,
-            style: TextStyle(
-              color: nova.textPrimary,
-              fontSize: 13,
-              fontFamily: 'Nunito',
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
