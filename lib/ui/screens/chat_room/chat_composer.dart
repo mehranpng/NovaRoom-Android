@@ -231,7 +231,7 @@ class _ChatComposerState extends State<ChatComposer> {
 
   Future<void> _reEditAttachedImage(PendingAttachment att) async {
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
-      novaPageRoute(
+      telegramPhotoEditorRoute(
         builder: (_) => DrawingCanvasScreen(initialImageBytes: att.bytes),
         visualEffects: widget.state.visualEffects,
       ),

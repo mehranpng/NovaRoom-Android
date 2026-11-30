@@ -133,8 +133,8 @@ class CookieHttpClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     var currentMethod = request.method.toUpperCase();
     var currentUri = request.url;
-    final currentHeaders = Map<String, String>.from(request.headers);
     Uint8List? bodyBytes = await request.finalize().toBytes();
+    final currentHeaders = Map<String, String>.from(request.headers);
 
     for (var redirectCount = 0; redirectCount <= maxRedirects; redirectCount++) {
       final ioReq = await _ioClient.openUrl(currentMethod, currentUri);

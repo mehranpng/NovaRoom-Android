@@ -113,8 +113,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
-      novaPageRoute(
-        fromBottom: true,
+      telegramPhotoEditorRoute(
         visualEffects: state.visualEffects,
         builder: (_) => DrawingCanvasScreen(
           initialImageBytes: rawBytes,
@@ -176,8 +175,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _openAvatarViewerWithBytes(Uint8List bytes, String title) async {
     final state = AppScope.read(context);
     await Navigator.of(context, rootNavigator: true).push(
-      novaPageRoute(
-        fromBottom: true,
+      telegramPhotoViewerRoute(
         visualEffects: state.visualEffects,
         builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: title),
       ),
@@ -548,8 +546,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
-      novaPageRoute(
-        fromBottom: true,
+      telegramPhotoEditorRoute(
         visualEffects: state.visualEffects,
         builder: (_) => DrawingCanvasScreen(
           initialImageBytes: rawBytes,

@@ -825,6 +825,14 @@ class E2eeService {
     return diff == 0;
   }
 
+  bool isEncryptedFilePayload(Uint8List raw) {
+    if (raw.isEmpty) return false;
+    return _hasMagic(raw, fileMagicV3) ||
+        _hasMagic(raw, fileMagicV2) ||
+        _hasMagic(raw, fileMagicV1) ||
+        _hasAsciiPrefix(raw, fileTextPrefix);
+  }
+
   Future<EncryptedFilePayload> encryptFileWithRandomKey(
     Uint8List plain,
     String token,

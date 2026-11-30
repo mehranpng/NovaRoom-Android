@@ -13,7 +13,6 @@ import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
 import '../../widgets/media_viewers.dart';
 import '../../widgets/nova_tap_button.dart';
-import '../../widgets/screen_transition.dart';
 import '../../widgets/telegram_icons.dart';
 import 'chat_theme.dart';
 
@@ -664,7 +663,8 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
   @override
   void didUpdateWidget(covariant TelegramMediaAttachmentWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.message.file?.fileId != widget.message.file?.fileId) {
+    final nextFile = widget.message.file;
+    if (oldWidget.message.file?.fileId != nextFile?.fileId) {
       _disposeVideoThumb();
       _bytes = null;
       _previewBytes = null;
@@ -675,6 +675,16 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
       _failed = false;
       _saved = false;
       _initMedia();
+    } else if (nextFile != null && _bytes == null && _previewBytes == null) {
+      final previewId = _resolvePreviewId(nextFile);
+      if (previewId != null) {
+        final cachedPreview = widget.state.files.getCachedPreviewSync(previewId);
+        if (cachedPreview != null) {
+          _previewBytes = cachedPreview;
+        } else {
+          unawaited(_loadPreview(previewId, nextFile));
+        }
+      }
     }
   }
 
@@ -692,6 +702,14 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
     }
   }
 
+  String? _resolvePreviewId(FileMetadata file) {
+    final pid = file.previewFileId?.trim();
+    if (pid != null && pid.isNotEmpty) return pid;
+    final purl = file.previewUrl?.trim();
+    if (purl != null && purl.isNotEmpty) return purl;
+    return null;
+  }
+
   void _initMedia() {
     final file = widget.message.file;
     if (file == null) return;
@@ -706,9 +724,14 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
       return;
     }
 
-    final previewId = file.previewFileId ?? file.previewUrl;
-    if (previewId != null && previewId.isNotEmpty) {
-      unawaited(_loadPreview(previewId, file));
+    final previewId = _resolvePreviewId(file);
+    if (previewId != null) {
+      final cachedPreview = widget.state.files.getCachedPreviewSync(previewId);
+      if (cachedPreview != null) {
+        _previewBytes = cachedPreview;
+      } else {
+        unawaited(_loadPreview(previewId, file));
+      }
     }
 
     if (file.isAudio) {
@@ -791,7 +814,12 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
   Future<void> _initVideoThumb(FileMetadata file, Uint8List bytes) async {
     if (_thumbVideoCtrl != null) return;
     try {
-      final tempFile = await widget.state.files.ensureLocalTempFile(file.fileName, bytes);
+      final tempFile = await widget.state.files.ensureLocalTempFile(
+        file.fileName,
+        bytes,
+        mimeType: file.mimeType,
+        cacheKey: file.fileId,
+      );
       if (!mounted) return;
       final ctrl = VideoPlayerController.file(tempFile);
       _thumbVideoCtrl = ctrl;
@@ -808,7 +836,10 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
   }
 
   Future<void> _loadPreview(String previewId, FileMetadata file) async {
-    final bytes = await widget.state.files.fetchAndDecryptPreview(previewFileIdOrUrl: previewId);
+    final bytes = await widget.state.files.fetchAndDecryptPreview(
+      previewFileIdOrUrl: previewId,
+      chatId: widget.chatId,
+    );
     if (mounted && bytes != null) {
       setState(() => _previewBytes = bytes);
       if ((file.width == null || file.height == null) && _decodedAspectRatio == null) {
@@ -839,14 +870,41 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
     return res;
   }
 
+  String _resolveMediaViewerTitle(String fallback) {
+    if (widget.isMe) {
+      final myName = widget.state.currentUser?.name.trim() ?? '';
+      return myName.isNotEmpty ? myName : 'شما';
+    }
+    final sender = widget.message.senderName?.trim() ?? '';
+    if (sender.isNotEmpty) return sender;
+    for (final c in widget.state.chats) {
+      if (c.id == widget.chatId) {
+        final chatTitle = c.otherUser.name.trim();
+        if (chatTitle.isNotEmpty) return chatTitle;
+        break;
+      }
+    }
+    return fallback;
+  }
+
+  String? _resolveMediaViewerSubtitle() {
+    final ts = widget.message.timestamp;
+    if (ts <= 0) return null;
+    return '${formatChatDateLabel(ts)}، ${formatTimeHm(ts)}';
+  }
+
   Future<void> _openImage() async {
     final bytes = _bytes ?? await _download();
     if (bytes == null || !mounted) return;
+    final caption = widget.message.text.trim();
     await Navigator.of(context, rootNavigator: true).push(
-      novaPageRoute(
+      telegramPhotoViewerRoute(
         builder: (_) => ImageMediaViewerScreen(
           bytes: bytes,
-          title: widget.message.file?.fileName ?? 'تصویر',
+          title: _resolveMediaViewerTitle('تصویر'),
+          subtitle: _resolveMediaViewerSubtitle(),
+          caption: caption.isNotEmpty ? caption : null,
+          fileName: widget.message.file?.fileName,
           heroTag: 'media_${widget.message.id}',
         ),
         visualEffects: widget.state.visualEffects,
@@ -859,17 +917,30 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
     if (file == null) return;
     final bytes = _bytes ?? await _download();
     if (bytes == null || !mounted) return;
-    final tempFile = await widget.state.files.ensureLocalTempFile(file.fileName, bytes);
+    _disposeVideoThumb();
+    final tempFile = await widget.state.files.ensureLocalTempFile(
+      file.fileName,
+      bytes,
+      mimeType: file.mimeType,
+      cacheKey: file.fileId,
+    );
     if (!mounted) return;
+    final caption = widget.message.text.trim();
     await Navigator.of(context, rootNavigator: true).push(
-      novaPageRoute(
+      telegramPhotoViewerRoute(
         builder: (_) => VideoMediaViewerScreen(
           file: tempFile,
-          title: file.fileName,
+          title: _resolveMediaViewerTitle('ویدیو'),
+          subtitle: _resolveMediaViewerSubtitle(),
+          caption: caption.isNotEmpty ? caption : null,
+          fileName: file.fileName,
         ),
         visualEffects: widget.state.visualEffects,
       ),
     );
+    if (mounted && _bytes != null) {
+      unawaited(_initVideoThumb(file, _bytes!));
+    }
   }
 
   Future<void> _saveGenericFile() async {

@@ -406,7 +406,11 @@ class FileService {
   Future<Uint8List> _fetchProtectedFileBytes(String fileIdOrUrl) async {
     final fileId = extractFileIdFromUrlOrId(fileIdOrUrl);
     if (fileId.isEmpty) {
-      final res = await http.get(Uri.parse(fileIdOrUrl));
+      final trimmed = fileIdOrUrl.trim();
+      final uri = trimmed.startsWith('/') ? api.buildUri(trimmed) : Uri.parse(trimmed);
+      final res = trimmed.startsWith('/')
+          ? await api.client.get(uri, headers: api.buildHeaders(jsonContent: false))
+          : await http.get(uri);
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw ApiException(res.statusCode, 'Download failed');
       }
@@ -453,8 +457,21 @@ class FileService {
       try {
         final disk = await _readDiskCache(cacheKey);
         if (disk != null) {
-          _memoryFileCache[cacheKey] = disk;
-          return disk;
+          if (!e2ee.isEncryptedFilePayload(disk)) {
+            _memoryFileCache[cacheKey] = disk;
+            return disk;
+          }
+          final repaired = await e2ee.decryptFileBytesClientSide(
+            disk,
+            api.token ?? '',
+            chatId,
+            encryptedFileKey: file.encryptedFileKey,
+          );
+          if (!e2ee.isEncryptedFilePayload(repaired)) {
+            _memoryFileCache[cacheKey] = repaired;
+            unawaited(_writeDiskCache(cacheKey, repaired));
+            return repaired;
+          }
         }
         final raw = await _fetchProtectedFileBytes(file.fileId);
         final decrypted = await e2ee.decryptFileBytesClientSide(
@@ -463,6 +480,9 @@ class FileService {
           chatId,
           encryptedFileKey: file.encryptedFileKey,
         );
+        if (e2ee.isEncryptedFilePayload(decrypted)) {
+          return null;
+        }
         _memoryFileCache[cacheKey] = decrypted;
         unawaited(_writeDiskCache(cacheKey, decrypted));
         return decrypted;
@@ -477,21 +497,62 @@ class FileService {
     return future;
   }
 
+  Uint8List? getCachedPreviewSync(String previewFileIdOrUrl) {
+    final trimmed = previewFileIdOrUrl.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('data:image/')) {
+      final comma = trimmed.indexOf(',');
+      if (comma > 0) {
+        try {
+          return base64.decode(trimmed.substring(comma + 1));
+        } catch (_) {
+          return null;
+        }
+      }
+      return null;
+    }
+    final id = extractFileIdFromUrlOrId(trimmed);
+    final key = id.isNotEmpty ? 'preview_$id' : 'preview_${trimmed.hashCode}';
+    return _memoryFileCache[key];
+  }
+
   Future<Uint8List?> fetchAndDecryptPreview({
     required String previewFileIdOrUrl,
+    String? chatId,
   }) async {
-    final id = extractFileIdFromUrlOrId(previewFileIdOrUrl);
-    final key = id.isNotEmpty ? 'preview_$id' : 'preview_${previewFileIdOrUrl.hashCode}';
+    final trimmed = previewFileIdOrUrl.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('data:image/')) {
+      final comma = trimmed.indexOf(',');
+      if (comma > 0) {
+        try {
+          return base64.decode(trimmed.substring(comma + 1));
+        } catch (_) {
+          return null;
+        }
+      }
+      return null;
+    }
+    final id = extractFileIdFromUrlOrId(trimmed);
+    final key = id.isNotEmpty ? 'preview_$id' : 'preview_${trimmed.hashCode}';
     final mem = _memoryFileCache[key];
     if (mem != null) return mem;
 
     try {
       final disk = await _readDiskCache(key);
-      if (disk != null) {
+      if (disk != null && !e2ee.isEncryptedFilePayload(disk)) {
         _memoryFileCache[key] = disk;
         return disk;
       }
-      final raw = await _fetchProtectedFileBytes(previewFileIdOrUrl);
+      var raw = await _fetchProtectedFileBytes(trimmed);
+      if (e2ee.isEncryptedFilePayload(raw)) {
+        if (chatId != null && chatId.isNotEmpty) {
+          raw = await e2ee.decryptFileBytesClientSide(raw, api.token ?? '', chatId);
+        }
+        if (e2ee.isEncryptedFilePayload(raw)) {
+          return null;
+        }
+      }
       _memoryFileCache[key] = raw;
       unawaited(_writeDiskCache(key, raw));
       return raw;
@@ -563,11 +624,54 @@ class FileService {
     return future;
   }
 
-  Future<File> ensureLocalTempFile(String fileName, Uint8List bytes) async {
+  String _resolveTempExt(String safeName, String? mimeType) {
+    final lower = safeName.toLowerCase();
+    const validExts = [
+      '.mp4',
+      '.mov',
+      '.mkv',
+      '.webm',
+      '.m4v',
+      '.3gp',
+      '.avi',
+      '.mp3',
+      '.m4a',
+      '.ogg',
+      '.opus',
+      '.wav',
+      '.flac',
+      '.aac',
+    ];
+    for (final ext in validExts) {
+      if (lower.endsWith(ext)) return '';
+    }
+    final mt = (mimeType ?? '').toLowerCase();
+    if (mt.contains('webm')) return '.webm';
+    if (mt.contains('matroska') || mt.contains('mkv')) return '.mkv';
+    if (mt.contains('quicktime')) return '.mov';
+    if (mt.contains('3gpp')) return '.3gp';
+    if (mt.startsWith('video/')) return '.mp4';
+    if (mt.contains('mpeg') || mt.contains('mp3')) return '.mp3';
+    if (mt.contains('ogg')) return '.ogg';
+    if (mt.contains('wav')) return '.wav';
+    if (mt.startsWith('audio/')) return '.m4a';
+    return '';
+  }
+
+  Future<File> ensureLocalTempFile(
+    String fileName,
+    Uint8List bytes, {
+    String? mimeType,
+    String? cacheKey,
+  }) async {
     final dir = await _cacheDir();
     final safeName = _safeCacheKey(fileName);
-    final f = File('${dir.path}/play_${bytes.length}_$safeName');
-    if (!await f.exists()) {
+    final ext = _resolveTempExt(safeName, mimeType);
+    final keyPart = (cacheKey != null && cacheKey.isNotEmpty)
+        ? _safeCacheKey(cacheKey)
+        : '${bytes.length}_${bytes.isNotEmpty ? bytes.first : 0}_${bytes.isNotEmpty ? bytes.last : 0}';
+    final f = File('${dir.path}/play_${keyPart}_$safeName$ext');
+    if (!await f.exists() || await f.length() != bytes.length) {
       await f.writeAsBytes(bytes, flush: true);
     }
     return f;

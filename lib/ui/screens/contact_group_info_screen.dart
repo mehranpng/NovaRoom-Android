@@ -317,12 +317,11 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List?>(
-      novaPageRoute(
+      telegramPhotoEditorRoute(
         builder: (_) => DrawingCanvasScreen(
           initialImageBytes: rawBytes,
           squareCrop: true,
         ),
-        fromBottom: true,
         visualEffects: state.visualEffects,
       ),
     );
@@ -568,8 +567,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
   Future<void> _openAvatarFullScreenBytes(Uint8List bytes) async {
     final state = AppScope.read(context);
     await Navigator.of(context, rootNavigator: true).push(
-      novaPageRoute(
-        fromBottom: true,
+      telegramPhotoViewerRoute(
         visualEffects: state.visualEffects,
         builder: (_) => ImageMediaViewerScreen(bytes: bytes, title: _user.name),
       ),

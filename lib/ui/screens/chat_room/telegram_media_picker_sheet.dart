@@ -15,7 +15,6 @@ import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
 import '../../widgets/media_viewers.dart';
 import '../../widgets/nova_tap_button.dart';
-import '../../widgets/screen_transition.dart';
 import '../../widgets/telegram_icons.dart';
 import 'chat_composer.dart';
 import 'chat_theme.dart';
@@ -253,7 +252,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
-      novaPageRoute(
+      telegramPhotoEditorRoute(
         builder: (_) => DrawingCanvasScreen(initialImageBytes: bytes),
         visualEffects: widget.state.visualEffects,
       ),
@@ -300,7 +299,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     }
     if (openEditor && !item.isVideo) {
       final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
-        novaPageRoute(
+        telegramPhotoEditorRoute(
           builder: (_) => DrawingCanvasScreen(initialImageBytes: bytes),
           visualEffects: widget.state.visualEffects,
         ),
@@ -365,7 +364,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
       return;
     }
     final edited = await Navigator.of(context, rootNavigator: true).push<Uint8List>(
-      novaPageRoute(
+      telegramPhotoEditorRoute(
         builder: (_) => DrawingCanvasScreen(initialImageBytes: bytes),
         visualEffects: widget.state.visualEffects,
       ),

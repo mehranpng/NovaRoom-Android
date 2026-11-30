@@ -209,6 +209,10 @@ class FileMetadata {
   bool get isAudio => mimeType.startsWith('audio/');
 
   factory FileMetadata.fromJson(Map<String, dynamic> json) {
+    final rawPreviewUrl = (json['previewUrl'] ?? json['thumbUrl'] ?? json['imagePreviewUrl'])
+        ?.toString()
+        .trim();
+    final rawPreviewId = json['previewFileId']?.toString().trim();
     return FileMetadata(
       fileId: (json['fileId'] ?? '').toString(),
       fileName: (json['fileName'] ?? 'file').toString(),
@@ -221,8 +225,8 @@ class FileMetadata {
       audioCover: json['audioCover']?.toString(),
       coverArtUrl: json['coverArtUrl']?.toString(),
       coverArtFileId: json['coverArtFileId']?.toString(),
-      previewUrl: json['previewUrl']?.toString(),
-      previewFileId: json['previewFileId']?.toString(),
+      previewUrl: (rawPreviewUrl != null && rawPreviewUrl.isNotEmpty) ? rawPreviewUrl : null,
+      previewFileId: (rawPreviewId != null && rawPreviewId.isNotEmpty) ? rawPreviewId : null,
       width: (json['width'] is num) ? (json['width'] as num).toInt() : null,
       height: (json['height'] is num) ? (json['height'] as num).toInt() : null,
       duration: (json['duration'] is num) ? (json['duration'] as num).toDouble() : null,

@@ -81,6 +81,11 @@ class _NovaTelegramPageRoute<T> extends PageRoute<T> {
   bool get opaque => true;
 
   @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) {
+    return nextRoute is PageRoute && nextRoute.opaque;
+  }
+
+  @override
   bool get barrierDismissible => false;
 
   @override
