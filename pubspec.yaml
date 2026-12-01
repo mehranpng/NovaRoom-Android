@@ -29,6 +29,9 @@ dependencies:
   image: ^4.3.0
   mime: ^2.1.0
   collection: ^1.19.1
+  chessground: ^11.1.0
+  dartchess: ^0.15.0
+  fast_immutable_collections: ^11.0.4
 
 dev_dependencies:
   flutter_test:
@@ -43,6 +46,7 @@ flutter:
     - assets/images/
     - assets/images/tg/
     - assets/gifs/chess/
+    - assets/sounds/chess/
   fonts:
     - family: Vazir
       fonts:

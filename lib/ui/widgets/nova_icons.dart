@@ -351,6 +351,61 @@ class _PlumpyChessPainter extends CustomPainter {
   bool shouldRepaint(covariant _PlumpyChessPainter oldDelegate) => oldDelegate.color != color;
 }
 
+class PlumpyFriendlyChessIcon extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const PlumpyFriendlyChessIcon({super.key, this.size = 24, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _PlumpyFriendlyChessPainter(color)),
+    );
+  }
+}
+
+class _PlumpyFriendlyChessPainter extends CustomPainter {
+  final Color color;
+  const _PlumpyFriendlyChessPainter(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24.0;
+    canvas.save();
+    canvas.scale(s, s);
+    final soft = Paint()..color = color.withValues(alpha: 0.35);
+    final solid = Paint()..color = color;
+
+    canvas.drawCircle(const Offset(16.2, 7.6), 3.1, soft);
+    final backBody = Path()
+      ..moveTo(13.8, 13.0)
+      ..cubicTo(14.5, 12.6, 15.3, 12.4, 16.2, 12.4)
+      ..cubicTo(19.0, 12.4, 21.2, 14.3, 21.2, 16.8)
+      ..cubicTo(21.2, 17.9, 20.3, 18.8, 19.2, 18.8)
+      ..lineTo(15.2, 18.8)
+      ..close();
+    canvas.drawPath(backBody, soft);
+
+    canvas.drawCircle(const Offset(9.2, 6.8), 3.6, solid);
+    final frontBody = Path()
+      ..moveTo(3.0, 17.5)
+      ..cubicTo(3.0, 14.2, 5.7, 12.0, 9.2, 12.0)
+      ..cubicTo(12.7, 12.0, 15.4, 14.2, 15.4, 17.5)
+      ..cubicTo(15.4, 18.9, 14.3, 20.0, 12.9, 20.0)
+      ..lineTo(5.5, 20.0)
+      ..cubicTo(4.1, 20.0, 3.0, 18.9, 3.0, 17.5)
+      ..close();
+    canvas.drawPath(frontBody, solid);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlumpyFriendlyChessPainter oldDelegate) => oldDelegate.color != color;
+}
+
 class PlumpySettingsIcon extends StatelessWidget {
   final double size;
   final Color color;

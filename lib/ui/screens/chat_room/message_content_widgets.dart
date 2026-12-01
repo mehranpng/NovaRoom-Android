@@ -1928,11 +1928,33 @@ class _TelegramChessInviteCardState extends State<TelegramChessInviteCard> {
     return 'کلاسیک ($tc)';
   }
 
+  String _playerId(String color) {
+    final players = _game?['players'];
+    if (players is Map && players[color] != null) {
+      return players[color].toString();
+    }
+    if (color == 'white') {
+      return (_game?['whitePlayerId'] ?? _game?['whiteId'] ?? '').toString();
+    }
+    return (_game?['blackPlayerId'] ?? _game?['blackId'] ?? '').toString();
+  }
+
+  String _playerName(String color, String fallback) {
+    final id = _playerId(color);
+    final pInfo = _game?['playerInfo'];
+    if (id.isNotEmpty && pInfo is Map && pInfo[id] is Map) {
+      final name = (pInfo[id]['name'] ?? '').toString().trim();
+      if (name.isNotEmpty) return name;
+    }
+    final direct = (_game?['${color}Name'] ?? '').toString().trim();
+    return direct.isNotEmpty ? direct : fallback;
+  }
+
   Future<void> _handleAction() async {
     if (_acting) return;
     final status = (_game?['status'] ?? 'waiting').toString();
-    final whiteId = (_game?['whitePlayerId'] ?? _game?['whiteId'] ?? '').toString();
-    final blackId = (_game?['blackPlayerId'] ?? _game?['blackId'] ?? '').toString();
+    final whiteId = _playerId('white');
+    final blackId = _playerId('black');
     final myId = widget.state.currentUser?.chatId ?? '';
     final alreadyIn = myId.isNotEmpty && (myId == whiteId || myId == blackId);
 
@@ -1951,8 +1973,7 @@ class _TelegramChessInviteCardState extends State<TelegramChessInviteCard> {
     if (widget.onOpenChessGame != null) {
       widget.onOpenChessGame!(widget.invite.gameId);
     } else {
-      widget.state.activeChessGameId = widget.invite.gameId;
-      widget.state.setSelectedTab(1);
+      widget.state.openChessGame(widget.invite.gameId);
     }
   }
 
@@ -1961,11 +1982,11 @@ class _TelegramChessInviteCardState extends State<TelegramChessInviteCard> {
     final textColor = widget.isMe ? widget.palette.outText : widget.palette.inText;
     final metaColor = widget.isMe ? widget.palette.outTime : widget.palette.inTime;
     final status = (_game?['status'] ?? 'waiting').toString();
-    final whiteName = (_game?['whiteName'] ?? 'سفید').toString();
-    final blackName = (_game?['blackName'] ?? 'سیاه').toString();
+    final whiteName = _playerName('white', 'سفید');
+    final blackName = _playerName('black', 'سیاه');
     final myId = widget.state.currentUser?.chatId ?? '';
-    final whiteId = (_game?['whitePlayerId'] ?? _game?['whiteId'] ?? '').toString();
-    final blackId = (_game?['blackPlayerId'] ?? _game?['blackId'] ?? '').toString();
+    final whiteId = _playerId('white');
+    final blackId = _playerId('black');
     final alreadyIn = myId.isNotEmpty && (myId == whiteId || myId == blackId);
 
     final title = widget.invite.shared

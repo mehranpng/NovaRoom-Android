@@ -111,6 +111,8 @@ class AppState extends ChangeNotifier {
   ChessChampionInfo? chessChampion;
   String? activeChessGameId;
   bool chessAiMode = false;
+  int chessEventVersion = 0;
+  String? lastExpiredChessSearchId;
 
   List<LoginEventItem> loginEvents = [];
   bool hasUnseenLoginLogs = false;
@@ -144,7 +146,11 @@ class AppState extends ChangeNotifier {
         final gameId = payload.substring(6).trim();
         if (gameId.isNotEmpty && gameId != 'online-search') {
           activeChessGameId = gameId;
+          unawaited(notifications.cancelChessNotification(gameId));
+        } else if (gameId == 'online-search') {
+          unawaited(notifications.cancelChessOnlineNotification());
         }
+        chessEventVersion += 1;
         setSelectedTab(1);
       }
     };
@@ -622,10 +628,12 @@ class AppState extends ChangeNotifier {
     };
 
     ws.onChessMatchFound = (gameId, opponentName) {
+      final wasViewingChess = _appInForeground && selectedTabIndex == 1;
       activeChessGameId = gameId;
       selectedTabIndex = 1;
+      chessEventVersion += 1;
       unawaited(notifications.cancelChessOnlineNotification());
-      if (!(_appInForeground && selectedTabIndex == 1) && notifyChess) {
+      if (!wasViewingChess && notifyChess) {
         unawaited(
           notifications.showChessNotification(
             event: 'matchmaking_matched',
@@ -640,6 +648,7 @@ class AppState extends ChangeNotifier {
     };
 
     ws.onChessJoined = (gameId, opponentName) {
+      chessEventVersion += 1;
       if (!(_appInForeground && selectedTabIndex == 1 && activeChessGameId == gameId) && notifyChess) {
         unawaited(
           notifications.showChessNotification(
@@ -650,6 +659,7 @@ class AppState extends ChangeNotifier {
           ),
         );
       }
+      notifyListeners();
     };
 
     ws.onChessOnlineSearching = (gameId, senderName, creatorId) {
@@ -681,7 +691,10 @@ class AppState extends ChangeNotifier {
     };
 
     ws.onChessSearchExpired = (gameId) {
+      lastExpiredChessSearchId = gameId;
+      chessEventVersion += 1;
       unawaited(notifications.cancelChessOnlineNotification());
+      notifyListeners();
     };
 
     ws.onTicTacToeUpdated = (chatId, messageId, rawGame) {
@@ -1229,6 +1242,14 @@ class AppState extends ChangeNotifier {
     } else if (activeChatId != null) {
       ws.sendActiveChat(activeChatId);
     }
+    notifyListeners();
+  }
+
+  void openChessGame(String gameId) {
+    activeChessGameId = gameId;
+    selectedTabIndex = 1;
+    chessEventVersion += 1;
+    unawaited(notifications.cancelChessNotification(gameId));
     notifyListeners();
   }
 

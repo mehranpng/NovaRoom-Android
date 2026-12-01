@@ -1,316 +1,206 @@
+import 'package:chessground/chessground.dart';
+import 'package:dartchess/dartchess.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/app_theme.dart';
-import '../../utils/chess_engine.dart';
-import 'nova_tap_button.dart';
+import '../../utils/chess_helpers.dart';
 
-class ChessBoardWidget extends StatefulWidget {
+class NovaChessBoard extends StatefulWidget {
   final String fen;
-  final String perspective;
-  final bool interactive;
-  final ({String from, String to})? lastMove;
-  final bool inCheck;
-  final void Function(String uci)? onMove;
+  final Side orientation;
+  final PlayerSide playerSide;
+  final NormalMove? lastMove;
+  final bool enablePremoves;
+  final void Function(NormalMove move)? onMove;
+  final void Function(NormalMove? premove)? onPremoveChange;
+  final bool animate;
+  final ChessboardColorScheme? colorScheme;
+  final VoidCallback? onBoardTouched;
+  final ValueChanged<bool>? onBoardPointerActive;
 
-  const ChessBoardWidget({
+  const NovaChessBoard({
     super.key,
     required this.fen,
-    this.perspective = 'white',
-    this.interactive = true,
+    required this.orientation,
+    required this.playerSide,
     this.lastMove,
-    this.inCheck = false,
+    this.enablePremoves = false,
     this.onMove,
+    this.onPremoveChange,
+    this.animate = true,
+    this.colorScheme,
+    this.onBoardTouched,
+    this.onBoardPointerActive,
   });
 
+  static const ChessboardColorScheme novaGreenScheme = ChessboardColorScheme(
+    lightSquare: Color(0xFFEEEED2),
+    darkSquare: Color(0xFF769656),
+    background: SolidColorChessboardBackground(
+      lightSquare: Color(0xFFEEEED2),
+      darkSquare: Color(0xFF769656),
+    ),
+    whiteCoordBackground: SolidColorChessboardBackground(
+      lightSquare: Color(0xFFEEEED2),
+      darkSquare: Color(0xFF769656),
+      coordinates: true,
+    ),
+    blackCoordBackground: SolidColorChessboardBackground(
+      lightSquare: Color(0xFFEEEED2),
+      darkSquare: Color(0xFF769656),
+      coordinates: true,
+    ),
+    lastMove: HighlightDetails(solidColor: Color(0x66F5C542)),
+    selected: HighlightDetails(solidColor: Color(0x6B4299E1)),
+    validMoves: Color(0x42000000),
+    validPremoves: Color(0x422563EB),
+  );
+
   @override
-  State<ChessBoardWidget> createState() => _ChessBoardWidgetState();
+  State<NovaChessBoard> createState() => _NovaChessBoardState();
 }
 
-class _ChessBoardWidgetState extends State<ChessBoardWidget> {
-  int? _selectedSq;
-  List<ChessMove> _legalFromSelected = const [];
-  List<ChessMove>? _pendingPromotion;
+class _NovaChessBoardState extends State<NovaChessBoard> {
+  late final ChessboardController _controller;
 
   @override
-  void didUpdateWidget(covariant ChessBoardWidget oldWidget) {
+  void initState() {
+    super.initState();
+    _controller = ChessboardController(game: _buildGameData());
+    _controller.premoveNotifier.addListener(_onPremoveChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant NovaChessBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.fen != widget.fen) {
-      _selectedSq = null;
-      _legalFromSelected = const [];
-      _pendingPromotion = null;
+    final fenChanged = oldWidget.fen != widget.fen;
+    final sideChanged = oldWidget.playerSide != widget.playerSide;
+    final lastMoveChanged = oldWidget.lastMove != widget.lastMove;
+    if (fenChanged || sideChanged || lastMoveChanged) {
+      final nextData = _buildGameData();
+      _controller.updatePosition(
+        nextData,
+        animate: widget.animate && fenChanged,
+        resetPremove: widget.playerSide == PlayerSide.none,
+      );
+      if (fenChanged && nextData.sideToMove == widget.orientation) {
+        _tryExecutePremove(nextData);
+      }
     }
   }
 
-  static const Map<String, String> _pieceGlyphs = {
-    'K': '♔',
-    'Q': '♕',
-    'R': '♖',
-    'B': '♗',
-    'N': '♘',
-    'P': '♙',
-    'k': '♚',
-    'q': '♛',
-    'r': '♜',
-    'b': '♝',
-    'n': '♞',
-    'p': '♟',
-  };
+  void _onPremoveChanged() {
+    final p = _controller.premove;
+    widget.onPremoveChange?.call(p is NormalMove ? p : null);
+  }
 
-  void _onSquareTap(int boardIdx, ChessBoardState state) {
-    if (!widget.interactive || widget.onMove == null || _pendingPromotion != null) return;
+  void _tryExecutePremove(GameData data) {
+    final premove = _controller.premove;
+    if (premove is! NormalMove) return;
+    if (widget.playerSide == PlayerSide.none) return;
+    final canMoveSide =
+        widget.playerSide == PlayerSide.both ||
+        (widget.playerSide == PlayerSide.white && data.sideToMove == Side.white) ||
+        (widget.playerSide == PlayerSide.black && data.sideToMove == Side.black);
+    if (!canMoveSide) return;
 
-    final matched = _legalFromSelected.where((m) => m.to == boardIdx).toList();
-    if (matched.isNotEmpty) {
-      if (matched.length > 1) {
-        setState(() {
-          _pendingPromotion = matched;
-          _selectedSq = null;
-          _legalFromSelected = const [];
-        });
-      } else {
-        widget.onMove!(matched.first.uci);
-        setState(() {
-          _selectedSq = null;
-          _legalFromSelected = const [];
-        });
-      }
+    final dests = data.validMoves[premove.from];
+    if (dests == null || !dests.contains(premove.to)) {
+      _controller.premove = null;
       return;
     }
 
-    final piece = state.board[boardIdx];
-    if (state.isOwnPiece(piece, state.turn) && state.turn == widget.perspective) {
-      final allLegal = state.generateLegalMoves();
-      final fromSq = allLegal.where((m) => m.from == boardIdx).toList();
-      setState(() {
-        _selectedSq = boardIdx;
-        _legalFromSelected = fromSq;
-      });
-    } else {
-      setState(() {
-        _selectedSq = null;
-        _legalFromSelected = const [];
+    final pos = parseChessFen(data.fen);
+    if (pos == null) {
+      _controller.premove = null;
+      return;
+    }
+
+    final isPawn = pos.board.roleAt(premove.from) == Role.pawn;
+    final promoRank = data.sideToMove == Side.white ? Rank.eighth : Rank.first;
+    final resolvedMove = (isPawn && premove.to.rank == promoRank && premove.promotion == null)
+        ? premove.withPromotion(Role.queen)
+        : premove;
+
+    _controller.premove = null;
+    if (pos.isLegal(resolvedMove)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onMove?.call(resolvedMove);
       });
     }
+  }
+
+  GameData _buildGameData() {
+    final pos = parseChessFen(widget.fen) ?? Chess.initial;
+    final kingSquare = pos.isCheck ? pos.board.kingOf(pos.turn) : null;
+    return GameData(
+      fen: pos.fen,
+      playerSide: widget.playerSide,
+      sideToMove: pos.turn,
+      validMoves: buildValidMoves(pos),
+      lastMove: widget.lastMove,
+      kingSquareInCheck: kingSquare,
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.premoveNotifier.removeListener(_onPremoveChanged);
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = ChessBoardState.fromFen(widget.fen);
-    final isBlackView = widget.perspective == 'black';
-    final fromIdx = widget.lastMove != null ? ChessBoardState.squareIndexFromAlgebraic(widget.lastMove!.from) : null;
-    final toIdx = widget.lastMove != null ? ChessBoardState.squareIndexFromAlgebraic(widget.lastMove!.to) : null;
-    final kingTarget = state.turn == 'white' ? 'K' : 'k';
-    final nova = AppPalette.of(context);
-
-    return AspectRatio(
-      aspectRatio: 1,
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Stack(
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: nova.isDark ? 0.45 : 0.16),
-                    blurRadius: 18,
-                    offset: const Offset(0, 6),
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final maxW = constraints.maxWidth.isFinite ? constraints.maxWidth : 340.0;
+          final size = maxW.clamp(220.0, 520.0);
+          return Center(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragStart: (_) {},
+              onHorizontalDragUpdate: (_) {},
+              onHorizontalDragEnd: (_) {},
+              onVerticalDragStart: (_) {},
+              onVerticalDragUpdate: (_) {},
+              onVerticalDragEnd: (_) {},
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) => widget.onBoardPointerActive?.call(true),
+                onPointerUp: (_) => widget.onBoardPointerActive?.call(false),
+                onPointerCancel: (_) => widget.onBoardPointerActive?.call(false),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Chessboard(
+                    size: size,
+                    controller: _controller,
+                    orientation: widget.orientation,
+                    settings: ChessboardSettings(
+                      colorScheme: widget.colorScheme ?? NovaChessBoard.novaGreenScheme,
+                      pieceAssets: PieceSet.cburnettAssets,
+                      enableCoordinates: true,
+                      animationDuration: const Duration(milliseconds: 160),
+                      enablePremoves: widget.enablePremoves,
+                      enablePremoveCastling: true,
+                      autoQueenPromotion: false,
+                      autoQueenPromotionOnPremove: true,
+                      pieceShiftMethod: PieceShiftMethod.either,
+                      drawShape: const DrawShapeOptions(enable: false),
+                    ),
+                    onTouchedSquare: (_) => widget.onBoardTouched?.call(),
+                    onMove: (move, {viaDragAndDrop}) {
+                      if (move is NormalMove) {
+                        widget.onMove?.call(move);
+                      }
+                    },
                   ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final sqSize = constraints.maxWidth / 8;
-                    return Column(
-                      children: List.generate(8, (visualRow) {
-                        final rank = isBlackView ? (7 - visualRow) : visualRow;
-                        return Row(
-                          children: List.generate(8, (visualCol) {
-                            final file = isBlackView ? (7 - visualCol) : visualCol;
-                            final idx = rank * 8 + file;
-                            final isLight = (rank + file) % 2 == 0;
-                            final piece = state.board[idx];
-                            final isSelected = _selectedSq == idx;
-                            final isLast = idx == fromIdx || idx == toIdx;
-                            final isLegalDest = _legalFromSelected.any((m) => m.to == idx);
-                            final isCheckKing = widget.inCheck && piece == kingTarget;
-
-                            Color bg = isLight ? const Color(0xFFEEEED2) : const Color(0xFF769656);
-                            if (isLast) {
-                              bg = isLight ? const Color(0xFFF6F669) : const Color(0xFFBACA2B);
-                            }
-                            if (isSelected) {
-                              bg = const Color(0xFFD6D148);
-                            }
-
-                            final coordColor = isLight
-                                ? const Color(0xFF769656)
-                                : const Color(0xFFEEEED2);
-                            final isWhitePiece = piece.isNotEmpty && piece.toUpperCase() == piece;
-
-                            return GestureDetector(
-                              onTap: () => _onSquareTap(idx, state),
-                              child: Container(
-                                width: sqSize,
-                                height: sqSize,
-                                decoration: BoxDecoration(
-                                  color: bg,
-                                  gradient: isCheckKing
-                                      ? const RadialGradient(
-                                          colors: [Color(0xFFFF4D4F), Color(0x00FF4D4F)],
-                                        )
-                                      : null,
-                                ),
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    if (visualCol == 0)
-                                      Positioned(
-                                        top: 2,
-                                        left: 3,
-                                        child: Text(
-                                          '${8 - rank}',
-                                          style: TextStyle(
-                                            fontSize: sqSize * 0.22,
-                                            fontWeight: FontWeight.w700,
-                                            color: coordColor,
-                                            fontFamily: 'Nunito',
-                                          ),
-                                        ),
-                                      ),
-                                    if (visualRow == 7)
-                                      Positioned(
-                                        bottom: 1,
-                                        right: 3,
-                                        child: Text(
-                                          String.fromCharCode('a'.codeUnitAt(0) + file),
-                                          style: TextStyle(
-                                            fontSize: sqSize * 0.22,
-                                            fontWeight: FontWeight.w700,
-                                            color: coordColor,
-                                            fontFamily: 'Nunito',
-                                          ),
-                                        ),
-                                      ),
-                                    if (piece.isNotEmpty)
-                                      AnimatedScale(
-                                        duration: const Duration(milliseconds: 140),
-                                        scale: isSelected ? 1.1 : 1.0,
-                                        child: Text(
-                                          _pieceGlyphs[piece] ?? '',
-                                          style: TextStyle(
-                                            fontSize: sqSize * 0.72,
-                                            height: 1.0,
-                                            color: isWhitePiece ? Colors.white : const Color(0xFF1E2228),
-                                            shadows: [
-                                              Shadow(
-                                                color: isWhitePiece
-                                                    ? Colors.black.withValues(alpha: 0.72)
-                                                    : Colors.white.withValues(alpha: 0.28),
-                                                blurRadius: isWhitePiece ? 3 : 1,
-                                                offset: const Offset(0, 1),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    if (isLegalDest && piece.isEmpty)
-                                      Container(
-                                        width: sqSize * 0.28,
-                                        height: sqSize * 0.28,
-                                        decoration: const BoxDecoration(
-                                          color: Color(0x45000000),
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                    if (isLegalDest && piece.isNotEmpty)
-                                      Container(
-                                        width: sqSize * 0.88,
-                                        height: sqSize * 0.88,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: const Color(0x55000000),
-                                            width: sqSize * 0.08,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          }),
-                        );
-                      }),
-                    );
-                  },
                 ),
               ),
             ),
-            if (_pendingPromotion != null)
-              Positioned.fill(
-                child: GestureDetector(
-                  onTap: () => setState(() => _pendingPromotion = null),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.45),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    alignment: Alignment.center,
-                    child: GestureDetector(
-                      onTap: () {},
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                        decoration: BoxDecoration(
-                          color: nova.bgSecondary,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.3),
-                              blurRadius: 18,
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: _pendingPromotion!.map((m) {
-                            final isWhite = widget.perspective == 'white';
-                            final pKey = isWhite ? (m.promotion ?? 'q').toUpperCase() : (m.promotion ?? 'q');
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: NovaTapButton(
-                                onPressed: () {
-                                  final uci = m.uci;
-                                  setState(() => _pendingPromotion = null);
-                                  widget.onMove?.call(uci);
-                                },
-                                padding: const EdgeInsets.all(10),
-                                color: nova.bgTertiary,
-                                borderRadius: BorderRadius.circular(12),
-                                child: Text(
-                                  _pieceGlyphs[pKey] ?? '♕',
-                                  style: TextStyle(
-                                    fontSize: 32,
-                                    color: isWhite ? Colors.white : const Color(0xFF1E2228),
-                                    shadows: isWhite
-                                        ? const [Shadow(color: Colors.black54, blurRadius: 2)]
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

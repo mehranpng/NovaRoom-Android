@@ -1109,6 +1109,7 @@ class ChessGameView {
   final String? reason;
   final String? drawOfferedBy;
   final int? drawOfferExpiresAt;
+  final Map<String, int?> drawCooldownUntil;
   final bool inCheck;
   final bool whiteOnline;
   final bool blackOnline;
@@ -1148,6 +1149,7 @@ class ChessGameView {
     this.reason,
     this.drawOfferedBy,
     this.drawOfferExpiresAt,
+    this.drawCooldownUntil = const {},
     this.inCheck = false,
     this.whiteOnline = false,
     this.blackOnline = false,
@@ -1183,6 +1185,12 @@ class ChessGameView {
           movesList.add((uci: (m['uci'] ?? '').toString(), san: (m['san'] ?? '').toString()));
         }
       }
+    }
+    final drawCooldownMap = <String, int?>{};
+    if (json['drawCooldownUntil'] is Map) {
+      (json['drawCooldownUntil'] as Map).forEach((k, v) {
+        drawCooldownMap[k.toString()] = (v is num) ? v.toInt() : null;
+      });
     }
     final lm = json['lastMove'] is Map
         ? (
@@ -1225,11 +1233,41 @@ class ChessGameView {
       drawOfferedBy: json['drawOfferedBy']?.toString(),
       drawOfferExpiresAt:
           (json['drawOfferExpiresAt'] is num) ? (json['drawOfferExpiresAt'] as num).toInt() : null,
+      drawCooldownUntil: drawCooldownMap,
       inCheck: json['inCheck'] == true,
       whiteOnline: online['white'] == true,
       blackOnline: online['black'] == true,
       createdAt: (json['createdAt'] is num) ? (json['createdAt'] as num).toInt() : null,
       finishedAt: (json['finishedAt'] is num) ? (json['finishedAt'] as num).toInt() : null,
+    );
+  }
+}
+
+class ChessLeaderboardStats {
+  final int? rank;
+  final int elo;
+  final int wins;
+  final int losses;
+  final int draws;
+  final int gamesPlayed;
+
+  const ChessLeaderboardStats({
+    this.rank,
+    this.elo = 1200,
+    this.wins = 0,
+    this.losses = 0,
+    this.draws = 0,
+    this.gamesPlayed = 0,
+  });
+
+  factory ChessLeaderboardStats.fromJson(Map<String, dynamic> json) {
+    return ChessLeaderboardStats(
+      rank: (json['rank'] is num) ? (json['rank'] as num).toInt() : null,
+      elo: (json['elo'] is num) ? (json['elo'] as num).toInt() : 1200,
+      wins: (json['wins'] is num) ? (json['wins'] as num).toInt() : 0,
+      losses: (json['losses'] is num) ? (json['losses'] as num).toInt() : 0,
+      draws: (json['draws'] is num) ? (json['draws'] as num).toInt() : 0,
+      gamesPlayed: (json['gamesPlayed'] is num) ? (json['gamesPlayed'] as num).toInt() : 0,
     );
   }
 }

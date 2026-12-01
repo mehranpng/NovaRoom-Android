@@ -486,28 +486,43 @@ class ChessBoardState {
     return score;
   }
 
-  ChessMove? pickBestMove({int depth = 2}) {
+  ChessMove? pickBestMove({
+    int depth = 2,
+    int multiPv = 1,
+    double minRankRatio = 0.0,
+  }) {
     final legal = generateLegalMoves();
     if (legal.isEmpty) return null;
-    legal.shuffle(Random());
+    final rng = Random();
+    legal.shuffle(rng);
     legal.sort((a, b) => (b.isCapture ? 1 : 0).compareTo(a.isCapture ? 1 : 0));
 
     final maximizing = turn == 'white';
-    var bestMove = legal.first;
-    var bestScore = maximizing ? -9999999 : 9999999;
+    final scored = <({ChessMove move, int score})>[];
 
     for (final m in legal) {
       final next = applyMove(m);
       final score = _minimax(next, depth - 1, -9999999, 9999999, !maximizing);
-      if (maximizing && score > bestScore) {
-        bestScore = score;
-        bestMove = m;
-      } else if (!maximizing && score < bestScore) {
-        bestScore = score;
-        bestMove = m;
-      }
+      scored.add((move: m, score: score));
     }
-    return bestMove;
+
+    scored.sort(
+      (a, b) => maximizing
+          ? b.score.compareTo(a.score)
+          : a.score.compareTo(b.score),
+    );
+
+    if (multiPv > 1 && scored.length > 1) {
+      final candidates = scored.take(multiPv).toList();
+      final start = min(
+        candidates.length - 1,
+        (candidates.length * minRankRatio).floor(),
+      );
+      final pool = candidates.sublist(start);
+      return pool[rng.nextInt(pool.length)].move;
+    }
+
+    return scored.first.move;
   }
 
   int _minimax(ChessBoardState state, int depth, int alpha, int beta, bool maximizing) {

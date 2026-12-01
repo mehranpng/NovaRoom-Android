@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../models/models.dart';
+import '../utils/persian_format.dart';
 
 class _NotifLineEntry {
   final String id;
@@ -278,6 +279,7 @@ class NotificationService {
     String title = 'شطرنج نواروم';
     String body = 'به‌روزرسانی بازی شطرنج';
     String tag = 'chess:$gameId';
+    String payload = 'chess:$gameId';
     int id = _chessGameNotifId;
 
     if (event == 'matchmaking_matched' || event == 'joined') {
@@ -290,12 +292,22 @@ class NotificationService {
       final name = senderName.trim().isNotEmpty ? senderName.trim() : 'یک بازیکن';
       body = '$name منتظر حریف در شطرنج آنلاین است.';
       tag = 'chess:online-search';
+      payload = 'chess:online-search';
       id = _chessOnlineNotifId;
     } else if (event == 'timer_warning') {
       title = 'هشدار زمان شطرنج';
-      body = reason == 'turn_expire'
-          ? 'فقط $remainingSeconds ثانیه تا پایان نوبت شما باقی مانده است!'
-          : 'فقط $remainingSeconds ثانیه زمان دارید!';
+      final secText = toPersianDigits(remainingSeconds);
+      if (reason == 'first_move_timeout') {
+        body = 'فقط $secText ثانیه تا پایان مهلت حرکت اول باقی مانده است!';
+      } else if (reason == 'long_move_abandonment') {
+        body = 'فقط $secText ثانیه تا پایان مهلت حرکت شما باقی مانده است!';
+      } else if (reason == 'disconnect_abandonment') {
+        body = 'حریف در انتظار اتصال شماست! $secText ثانیه باقی مانده است.';
+      } else if (reason == 'turn_expire') {
+        body = 'فقط $secText ثانیه تا پایان نوبت شما باقی مانده است!';
+      } else {
+        body = 'فقط $secText ثانیه زمان دارید!';
+      }
     }
 
     await _invokeShow(
@@ -303,7 +315,7 @@ class NotificationService {
       id: id,
       title: title,
       body: body,
-      payload: 'chess:$gameId',
+      payload: payload,
       silent: !playSound,
       number: 1,
     );
