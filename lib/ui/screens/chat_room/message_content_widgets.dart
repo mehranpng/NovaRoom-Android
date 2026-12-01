@@ -958,6 +958,8 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
     if (file == null) return;
     final bytes = _bytes ?? await _download();
     if (bytes == null || !mounted) return;
+    await _ensureMediaVisibleBeforeOpen();
+    if (!mounted) return;
     _disposeVideoThumb();
     final tempFile = await widget.state.files.ensureLocalTempFile(
       file.fileName,
@@ -967,6 +969,8 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
     );
     if (!mounted) return;
     final caption = widget.message.text.trim();
+    final box = _computeMediaBoxSize(file, isVideo: true);
+    final aspectRatio = box.width / box.height;
     await Navigator.of(context, rootNavigator: true).push(
       telegramPhotoViewerRoute(
         builder: (_) => VideoMediaViewerScreen(
@@ -975,6 +979,9 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
           subtitle: _resolveMediaViewerSubtitle(),
           caption: caption.isNotEmpty ? caption : null,
           fileName: file.fileName,
+          heroTag: 'media_${widget.message.id}',
+          previewBytes: _previewBytes,
+          aspectRatio: aspectRatio,
         ),
         visualEffects: widget.state.visualEffects,
       ),
@@ -1114,25 +1121,27 @@ class _TelegramMediaAttachmentWidgetState extends State<TelegramMediaAttachmentW
           child: Stack(
             fit: StackFit.expand,
             children: [
-              if (hasVideoFrame)
-                FittedBox(
-                  fit: BoxFit.cover,
-                  clipBehavior: Clip.hardEdge,
-                  child: SizedBox(
-                    width: ctrl.value.size.width > 0 ? ctrl.value.size.width : box.width,
-                    height: ctrl.value.size.height > 0 ? ctrl.value.size.height : box.height,
-                    child: VideoPlayer(ctrl),
-                  ),
-                )
-              else if (_previewBytes != null)
-                ImageFiltered(
-                  imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                  child: Image.memory(_previewBytes!, fit: BoxFit.cover, gaplessPlayback: true),
-                )
-              else
-                Container(
-                  color: widget.palette.isDark ? const Color(0xFF14161B) : const Color(0xFFCBD5E1),
-                ),
+              Hero(
+                tag: 'media_${widget.message.id}',
+                child: hasVideoFrame
+                    ? FittedBox(
+                        fit: BoxFit.cover,
+                        clipBehavior: Clip.hardEdge,
+                        child: SizedBox(
+                          width: ctrl.value.size.width > 0 ? ctrl.value.size.width : box.width,
+                          height: ctrl.value.size.height > 0 ? ctrl.value.size.height : box.height,
+                          child: VideoPlayer(ctrl),
+                        ),
+                      )
+                    : _previewBytes != null
+                        ? ImageFiltered(
+                            imageFilter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+                            child: Image.memory(_previewBytes!, fit: BoxFit.cover, gaplessPlayback: true),
+                          )
+                        : Container(
+                            color: widget.palette.isDark ? const Color(0xFF14161B) : const Color(0xFFCBD5E1),
+                          ),
+              ),
               Container(color: Colors.black.withValues(alpha: 0.16)),
               if (file.duration != null && file.duration! > 0)
                 Positioned(

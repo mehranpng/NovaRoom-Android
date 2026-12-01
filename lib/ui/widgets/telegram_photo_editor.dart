@@ -1425,8 +1425,15 @@ class _TgBrushIconPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.save();
+    canvas.saveLayer(Offset.zero & size, Paint());
     canvas.scale(size.width / 24.0, size.height / 24.0);
+    final detailPaint = Paint()
+      ..color = fillProgress > 0.5 ? Colors.transparent : color
+      ..blendMode = fillProgress > 0.5 ? BlendMode.clear : BlendMode.srcOver
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.65
+      ..strokeCap = StrokeCap.round
+      ..isAntiAlias = true;
     final stroke = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
@@ -1476,13 +1483,7 @@ class _TgBrushIconPainter extends CustomPainter {
         canvas.drawLine(
           const Offset(13.5, 5.5),
           const Offset(18.5, 10.5),
-          Paint()
-            ..color = fillProgress > 0.5
-                ? Colors.black.withValues(alpha: 0.55)
-                : color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.65
-            ..strokeCap = StrokeCap.round,
+          detailPaint,
         );
         break;
 
@@ -1571,13 +1572,7 @@ class _TgBrushIconPainter extends CustomPainter {
         canvas.drawLine(
           const Offset(13.0, 8.0),
           const Offset(16.0, 11.0),
-          Paint()
-            ..color = fillProgress > 0.5
-                ? Colors.black.withValues(alpha: 0.55)
-                : color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.65
-            ..strokeCap = StrokeCap.round,
+          detailPaint,
         );
         final starPaint = Paint()
           ..color = color
@@ -1631,13 +1626,7 @@ class _TgBrushIconPainter extends CustomPainter {
         canvas.drawLine(
           const Offset(8.5, 9.5),
           const Offset(14.5, 15.5),
-          Paint()
-            ..color = fillProgress > 0.5
-                ? Colors.black.withValues(alpha: 0.55)
-                : color
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.65
-            ..strokeCap = StrokeCap.round,
+          detailPaint,
         );
         canvas.drawLine(
             const Offset(10.5, 19.5), const Offset(20.5, 19.5), stroke);

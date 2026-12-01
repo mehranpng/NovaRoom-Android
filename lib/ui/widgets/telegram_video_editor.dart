@@ -48,17 +48,41 @@ PageRoute<T> telegramVideoEditorRoute<T>({
   );
 }
 
+class TelegramVideoEditState {
+  final double startProgress;
+  final double endProgress;
+  final Rect cropNorm;
+  final double cropZoom;
+  final Offset cropPan;
+  final double? lockedAspect;
+  final int selectedAspectIndex;
+  final bool muted;
+
+  const TelegramVideoEditState({
+    this.startProgress = 0.0,
+    this.endProgress = 1.0,
+    this.cropNorm = const Rect.fromLTWH(0, 0, 1, 1),
+    this.cropZoom = 1.0,
+    this.cropPan = Offset.zero,
+    this.lockedAspect,
+    this.selectedAspectIndex = 0,
+    this.muted = false,
+  });
+}
+
 class TelegramEditedVideoResult {
   final File file;
   final Uint8List? thumbnailBytes;
   final int durationMs;
   final bool wasEdited;
+  final TelegramVideoEditState editState;
 
   const TelegramEditedVideoResult({
     required this.file,
     required this.thumbnailBytes,
     required this.durationMs,
     required this.wasEdited,
+    required this.editState,
   });
 }
 
@@ -80,12 +104,14 @@ class TelegramVideoEditorScreen extends StatefulWidget {
   final String sourceUri;
   final int initialDurationMs;
   final MediaGalleryService gallery;
+  final TelegramVideoEditState? initialEditState;
 
   const TelegramVideoEditorScreen({
     super.key,
     required this.sourceUri,
     required this.initialDurationMs,
     required this.gallery,
+    this.initialEditState,
   });
 
   @override
@@ -137,6 +163,18 @@ class _TelegramVideoEditorScreenState extends State<TelegramVideoEditorScreen>
     super.initState();
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
     _totalDurationMs = widget.initialDurationMs;
+    final init = widget.initialEditState;
+    if (init != null) {
+      _startProgress = init.startProgress.clamp(0.0, 0.99);
+      _endProgress = init.endProgress.clamp((_startProgress + 0.01).clamp(0.01, 1.0), 1.0);
+      _playProgress = _startProgress;
+      _cropNorm = init.cropNorm;
+      _cropZoom = init.cropZoom.clamp(1.0, 4.0);
+      _cropPan = init.cropPan;
+      _lockedAspect = init.lockedAspect;
+      _selectedAspectIndex = init.selectedAspectIndex;
+      _muted = init.muted;
+    }
     _gridAnimCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 200),
@@ -177,6 +215,12 @@ class _TelegramVideoEditorScreenState extends State<TelegramVideoEditorScreen>
       final durMs = ctrl.value.duration.inMilliseconds;
       if (durMs > 0) {
         _totalDurationMs = durMs;
+      }
+      if (_startProgress > 0.001) {
+        await ctrl.seekTo(Duration(milliseconds: _startMs));
+      }
+      if (_muted) {
+        await ctrl.setVolume(0.0);
       }
       ctrl.addListener(_onVideoTick);
       await ctrl.setLooping(false);
@@ -591,6 +635,16 @@ class _TelegramVideoEditorScreenState extends State<TelegramVideoEditorScreen>
           thumbnailBytes: outThumb,
           durationMs: outDuration,
           wasEdited: wasEdited,
+          editState: TelegramVideoEditState(
+            startProgress: _startProgress,
+            endProgress: _endProgress,
+            cropNorm: _cropNorm,
+            cropZoom: _cropZoom,
+            cropPan: _cropPan,
+            lockedAspect: _lockedAspect,
+            selectedAspectIndex: _selectedAspectIndex,
+            muted: _muted,
+          ),
         ),
       );
     } catch (_) {
@@ -727,12 +781,9 @@ class _TelegramVideoEditorScreenState extends State<TelegramVideoEditorScreen>
                                             shape: BoxShape.circle,
                                           ),
                                           alignment: Alignment.center,
-                                          child: const Padding(
-                                            padding: EdgeInsets.only(left: 3),
-                                            child: TgPlayFilledIcon(
-                                              size: 26,
-                                              color: Colors.white,
-                                            ),
+                                          child: const TgPlayFilledIcon(
+                                            size: 26,
+                                            color: Colors.white,
                                           ),
                                         ),
                                       ),

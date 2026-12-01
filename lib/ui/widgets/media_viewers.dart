@@ -48,6 +48,9 @@ class VideoMediaViewerScreen extends StatelessWidget {
   final String? subtitle;
   final String? caption;
   final String? fileName;
+  final String? heroTag;
+  final Uint8List? previewBytes;
+  final double? aspectRatio;
 
   const VideoMediaViewerScreen({
     super.key,
@@ -56,6 +59,9 @@ class VideoMediaViewerScreen extends StatelessWidget {
     this.subtitle,
     this.caption,
     this.fileName,
+    this.heroTag,
+    this.previewBytes,
+    this.aspectRatio,
   });
 
   @override
@@ -66,6 +72,9 @@ class VideoMediaViewerScreen extends StatelessWidget {
       subtitle: subtitle,
       caption: caption,
       fileName: fileName,
+      heroTag: heroTag,
+      previewBytes: previewBytes,
+      aspectRatio: aspectRatio,
     );
   }
 }

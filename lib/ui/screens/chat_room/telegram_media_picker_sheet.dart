@@ -77,7 +77,6 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   final _captionCtrl = TextEditingController();
   final _audioSearchCtrl = TextEditingController();
   final _pageCtrl = PageController();
-  final _audioScrollCtrl = ScrollController();
   final _sheetCtrl = DraggableScrollableController();
   final _sheetExtent = ValueNotifier<double>(0.64);
 
@@ -126,7 +125,6 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     _captionCtrl.dispose();
     _audioSearchCtrl.dispose();
     _pageCtrl.dispose();
-    _audioScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -282,6 +280,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
           sourceUri: item.uri,
           initialDurationMs: item.durationMs,
           gallery: _gallery,
+          initialEditState: _editedVideos[item.id]?.editState,
         ),
         visualEffects: widget.state.visualEffects,
       ),
@@ -642,9 +641,9 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
           }
         },
         children: [
-          _buildGalleryTab(nova, palette, scrollCtrl),
-          _buildFileTab(nova, palette),
-          _buildAudioTab(nova, palette, _audioScrollCtrl),
+          _buildGalleryTab(nova, palette, _tabIndex == 0 ? scrollCtrl : null),
+          _buildFileTab(nova, palette, _tabIndex == 1 ? scrollCtrl : null),
+          _buildAudioTab(nova, palette, _tabIndex == 2 ? scrollCtrl : null),
         ],
       ),
     );
@@ -653,7 +652,7 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   Widget _buildGalleryTab(
     NovaColors nova,
     ChatBubblePalette palette,
-    ScrollController scrollCtrl,
+    ScrollController? scrollCtrl,
   ) {
     if (_checkingPermission) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2.4));
@@ -1007,51 +1006,71 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
     );
   }
 
-  Widget _buildFileTab(NovaColors nova, ChatBubblePalette palette) {
+  Widget _buildFileTab(
+    NovaColors nova,
+    ChatBubblePalette palette,
+    ScrollController? scrollCtrl,
+  ) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 72),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TgFileOutlineIcon(size: 46, color: nova.textSecondary),
-              const SizedBox(height: 12),
-              Text(
-                'انتخاب فایل',
-                style: TextStyle(
-                  color: nova.textPrimary,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 16),
-              NovaTapButton(
-                onPressed: () =>
-                    _pickFromSystemFile(FileType.any, 'application/octet-stream'),
-                color: nova.bgTertiary,
-                borderRadius: BorderRadius.circular(20),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                child: Row(
+      child: CustomScrollView(
+        controller: scrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        slivers: [
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 24, 24, 72),
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    TgFileOutlineIcon(size: 19, color: nova.textPrimary),
-                    const SizedBox(width: 8),
+                    TgFileOutlineIcon(size: 46, color: nova.textSecondary),
+                    const SizedBox(height: 12),
                     Text(
-                      'انتخاب فایل از حافظه',
+                      'انتخاب فایل',
                       style: TextStyle(
                         color: nova.textPrimary,
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    NovaTapButton(
+                      onPressed: () => _pickFromSystemFile(
+                        FileType.any,
+                        'application/octet-stream',
+                      ),
+                      color: nova.bgTertiary,
+                      borderRadius: BorderRadius.circular(20),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TgFileOutlineIcon(size: 19, color: nova.textPrimary),
+                          const SizedBox(width: 8),
+                          Text(
+                            'انتخاب فایل از حافظه',
+                            style: TextStyle(
+                              color: nova.textPrimary,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1059,190 +1078,229 @@ class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   Widget _buildAudioTab(
     NovaColors nova,
     ChatBubblePalette palette,
-    ScrollController scrollCtrl,
+    ScrollController? scrollCtrl,
   ) {
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 44,
-                    child: TextField(
-                      controller: _audioSearchCtrl,
-                      onChanged: (_) {
-                        _audioDebounce?.cancel();
-                        _audioDebounce = Timer(const Duration(milliseconds: 220), _loadAudioList);
-                      },
-                      style: TextStyle(color: nova.textPrimary, fontSize: 14.5),
-                      decoration: InputDecoration(
-                        hintText: 'جستجوی آهنگ...',
-                        isDense: true,
-                        prefixIconConstraints: const BoxConstraints(
-                          minWidth: 42,
-                          minHeight: 44,
+      child: CustomScrollView(
+        controller: scrollCtrl,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: ClampingScrollPhysics(),
+        ),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: TextField(
+                        controller: _audioSearchCtrl,
+                        onChanged: (_) {
+                          _audioDebounce?.cancel();
+                          _audioDebounce = Timer(
+                            const Duration(milliseconds: 220),
+                            _loadAudioList,
+                          );
+                        },
+                        style: TextStyle(
+                          color: nova.textPrimary,
+                          fontSize: 14.5,
                         ),
-                        prefixIcon: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: TgHeaderSearchIcon(size: 18, color: nova.textSecondary),
+                        decoration: InputDecoration(
+                          hintText: 'جستجوی آهنگ...',
+                          isDense: true,
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 42,
+                            minHeight: 44,
+                          ),
+                          prefixIcon: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: TgHeaderSearchIcon(
+                              size: 18,
+                              color: nova.textSecondary,
+                            ),
+                          ),
+                          filled: true,
+                          fillColor: nova.bgTertiary,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(999),
+                            borderSide: BorderSide.none,
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
                         ),
-                        filled: true,
-                        fillColor: nova.bgTertiary,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(999),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                NovaTapButton(
-                  onPressed: () => _pickFromSystemFile(FileType.audio, 'audio/mpeg'),
-                  color: nova.bgTertiary,
-                  borderRadius: BorderRadius.circular(999),
-                  padding: EdgeInsets.zero,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Center(
-                      child: TgFolderIcon(size: 20, color: nova.textPrimary),
+                  const SizedBox(width: 8),
+                  NovaTapButton(
+                    onPressed: () =>
+                        _pickFromSystemFile(FileType.audio, 'audio/mpeg'),
+                    color: nova.bgTertiary,
+                    borderRadius: BorderRadius.circular(999),
+                    padding: EdgeInsets.zero,
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: TgFolderIcon(size: 20, color: nova.textPrimary),
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-          Expanded(
-            child: _gallery.nativeBridgeUnavailable || !_hasPermission
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 72),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TgMusicOutlineIcon(size: 46, color: nova.textSecondary),
-                          const SizedBox(height: 12),
-                          Text(
-                            'انتخاب آهنگ',
-                            style: TextStyle(
-                              color: nova.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          NovaTapButton(
-                            onPressed: () => _pickFromSystemFile(FileType.audio, 'audio/mpeg'),
-                            color: nova.bgTertiary,
-                            borderRadius: BorderRadius.circular(20),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TgMusicOutlineIcon(size: 19, color: nova.textPrimary),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'انتخاب آهنگ از حافظه',
-                                  style: TextStyle(
-                                    color: nova.textPrimary,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+          if (_gallery.nativeBridgeUnavailable || !_hasPermission)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 72),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TgMusicOutlineIcon(size: 46, color: nova.textSecondary),
+                      const SizedBox(height: 12),
+                      Text(
+                        'انتخاب آهنگ',
+                        style: TextStyle(
+                          color: nova.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  )
-                : _loadingAudio
-                    ? const Center(child: CircularProgressIndicator(strokeWidth: 2.4))
-                    : _audioItems.isEmpty
-                        ? Center(
-                            child: Text(
-                              'آهنگی یافت نشد',
-                              style: TextStyle(color: nova.textSecondary),
+                      const SizedBox(height: 16),
+                      NovaTapButton(
+                        onPressed: () =>
+                            _pickFromSystemFile(FileType.audio, 'audio/mpeg'),
+                        color: nova.bgTertiary,
+                        borderRadius: BorderRadius.circular(20),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            TgMusicOutlineIcon(
+                              size: 19,
+                              color: nova.textPrimary,
                             ),
-                          )
-                        : ListView.builder(
-                            controller: scrollCtrl,
-                            padding: EdgeInsets.only(
-                              bottom: MediaQuery.paddingOf(context).bottom + 86,
+                            const SizedBox(width: 8),
+                            Text(
+                              'انتخاب آهنگ از حافظه',
+                              style: TextStyle(
+                                color: nova.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                            itemCount: _audioItems.length,
-                            itemBuilder: (context, i) {
-                              final item = _audioItems[i];
-                              final tooBig = item.size > 20 * 1024 * 1024;
-                              final title = item.title.isNotEmpty
-                                  ? item.title
-                                  : item.displayName.replaceFirst(RegExp(r'\.[^/.]+$'), '');
-                              final dur = formatDurationSec(item.durationMs / 1000.0);
-                              final sub = item.artist.isNotEmpty
-                                  ? '$dur • ${item.artist} • ${formatFileSize(item.size)}'
-                                  : '$dur • ${formatFileSize(item.size)}';
-                              return Opacity(
-                                opacity: tooBig ? 0.45 : 1.0,
-                                child: NovaTapButton(
-                                  onPressed: _sending ? null : () => _sendAudioItem(item),
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 9),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 42,
-                                        height: 42,
-                                        decoration: BoxDecoration(
-                                          color: nova.bgTertiary,
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: Center(
-                                          child: TgMusicOutlineIcon(
-                                            size: 20,
-                                            color: nova.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              title,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: nova.textPrimary,
-                                                fontSize: 14.5,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            Text(
-                                              tooBig ? 'بیشتر از ۲۰ مگابایت • $sub' : sub,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                color: nova.textSecondary,
-                                                fontSize: 12,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            )
+          else if (_loadingAudio)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(child: CircularProgressIndicator(strokeWidth: 2.4)),
+            )
+          else if (_audioItems.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Text(
+                  'آهنگی یافت نشد',
+                  style: TextStyle(color: nova.textSecondary),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.paddingOf(context).bottom + 86,
+              ),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, i) {
+                    final item = _audioItems[i];
+                    final tooBig = item.size > 20 * 1024 * 1024;
+                    final title = item.title.isNotEmpty
+                        ? item.title
+                        : item.displayName.replaceFirst(RegExp(r'\.[^/.]+$'), '');
+                    final dur = formatDurationSec(item.durationMs / 1000.0);
+                    final sub = item.artist.isNotEmpty
+                        ? '$dur • ${item.artist} • ${formatFileSize(item.size)}'
+                        : '$dur • ${formatFileSize(item.size)}';
+                    return Opacity(
+                      opacity: tooBig ? 0.45 : 1.0,
+                      child: NovaTapButton(
+                        onPressed: _sending ? null : () => _sendAudioItem(item),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                color: nova.bgTertiary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: TgMusicOutlineIcon(
+                                  size: 20,
+                                  color: nova.textPrimary,
                                 ),
-                              );
-                            },
-                          ),
-          ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: nova.textPrimary,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    tooBig ? 'بیشتر از ۲۰ مگابایت • $sub' : sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: nova.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                  childCount: _audioItems.length,
+                ),
+              ),
+            ),
         ],
       ),
     );

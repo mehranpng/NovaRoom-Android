@@ -876,6 +876,8 @@ class TelegramPhotoViewerScreen extends StatefulWidget {
   final String? caption;
   final String? fileName;
   final String? heroTag;
+  final Uint8List? previewBytes;
+  final double? aspectRatio;
 
   const TelegramPhotoViewerScreen({
     super.key,
@@ -886,6 +888,8 @@ class TelegramPhotoViewerScreen extends StatefulWidget {
     this.caption,
     this.fileName,
     this.heroTag,
+    this.previewBytes,
+    this.aspectRatio,
   });
 
   bool get isVideo => videoFile != null;
@@ -901,7 +905,6 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
   bool _videoReady = false;
   bool _videoFailed = false;
   bool _isPlaying = false;
-  bool _isMuted = false;
   bool _isLooping = false;
   bool _showRemainingTime = false;
   bool _isLandscape = false;
@@ -1305,6 +1308,7 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
       final threshold = _viewportSize.height / 6.0;
       _draggingDown = false;
       if (_translation.dy.abs() > threshold || vy.abs() > 1000) {
+        _videoCtrl?.pause();
         Navigator.of(context).pop();
       } else {
         _animateTo(1.0, Offset.zero, ms: 200);
@@ -1401,15 +1405,6 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
       ctrl.play();
       _scheduleActionBarHide();
     }
-    setState(() {});
-  }
-
-  void _toggleMute() {
-    final ctrl = _videoCtrl;
-    if (ctrl == null || !_videoReady) return;
-    _isMuted = !_isMuted;
-    ctrl.setVolume(_isMuted ? 0.0 : 1.0);
-    _scheduleActionBarHide();
     setState(() {});
   }
 
@@ -1517,10 +1512,6 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
     final pad = MediaQuery.paddingOf(context);
     final size = MediaQuery.sizeOf(context);
     _viewportSize = size;
-
-    final hasCaption = widget.caption != null && widget.caption!.trim().isNotEmpty;
-    final captionText = widget.caption?.trim() ?? '';
-    final captionLtr = isLtrText(captionText);
 
     final Duration vidDuration =
         _videoCtrl?.value.duration ?? Duration.zero;
@@ -1710,87 +1701,6 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
             ),
             if (widget.isVideo && _videoReady && !_videoFailed)
               Positioned(
-                left: 12,
-                bottom: bottomBarHeight + 12 + (hasCaption ? 46 : 0),
-                child: AnimatedBuilder(
-                  animation: _actionBarCtrl,
-                  builder: (context, child) {
-                    final p = _actionBarCtrl.value;
-                    return IgnorePointer(
-                      ignoring: p < 0.05,
-                      child: Opacity(opacity: p, child: child),
-                    );
-                  },
-                  child: GestureDetector(
-                    onTap: _toggleMute,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        color: Color(0x7F000000),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(
-                        _isMuted
-                            ? Icons.volume_off_rounded
-                            : Icons.volume_up_rounded,
-                        color: Colors.white,
-                        size: 21,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (hasCaption)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: bottomBarHeight,
-                child: AnimatedBuilder(
-                  animation: _actionBarCtrl,
-                  builder: (context, child) {
-                    final p = _actionBarCtrl.value;
-                    return IgnorePointer(
-                      ignoring: p < 0.05,
-                      child: Opacity(
-                        opacity: p,
-                        child: Transform.translate(
-                          offset: Offset(0, 24.0 * (1.0 - p)),
-                          child: child,
-                        ),
-                      ),
-                    );
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    constraints: BoxConstraints(maxHeight: size.height * 0.28),
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      10,
-                      16,
-                      widget.isVideo ? 10 : (pad.bottom + 12),
-                    ),
-                    color: const Color(0x7F000000),
-                    child: SingleChildScrollView(
-                      child: Text(
-                        captionText,
-                        textDirection:
-                            captionLtr ? TextDirection.ltr : TextDirection.rtl,
-                        textAlign:
-                            captionLtr ? TextAlign.left : TextAlign.right,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                          height: 1.45,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (widget.isVideo && _videoReady && !_videoFailed)
-              Positioned(
                 left: 0,
                 right: 0,
                 bottom: 0,
@@ -1885,12 +1795,10 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
                                       opacity: p,
                                       child: _TgBarIconButton(
                                         onPressed: _toggleOrientation,
-                                        child: Icon(
-                                          _isLandscape
-                                              ? Icons.fullscreen_exit_rounded
-                                              : Icons.fullscreen_rounded,
+                                        child: _TgFullscreenIcon(
+                                          isFullscreen: _isLandscape,
+                                          size: 22,
                                           color: Colors.white,
-                                          size: 24,
                                         ),
                                       ),
                                     ),
@@ -1987,20 +1895,196 @@ class _TelegramPhotoViewerScreenState extends State<TelegramPhotoViewerScreen>
       );
     }
 
-    if (!_videoReady || _videoCtrl == null) {
-      return const Center(
-        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+    final ratio = (_videoReady &&
+            _videoCtrl != null &&
+            _videoCtrl!.value.aspectRatio > 0)
+        ? _videoCtrl!.value.aspectRatio
+        : (widget.aspectRatio != null && widget.aspectRatio! > 0
+            ? widget.aspectRatio!
+            : (16.0 / 9.0));
+
+    final Widget videoWidget = (_videoReady && _videoCtrl != null)
+        ? AspectRatio(
+            aspectRatio: ratio,
+            child: VideoPlayer(_videoCtrl!),
+          )
+        : AspectRatio(
+            aspectRatio: ratio,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (widget.previewBytes != null)
+                  Image.memory(
+                    widget.previewBytes!,
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                  )
+                else
+                  const ColoredBox(color: Colors.black),
+                const Center(
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2.5,
+                  ),
+                ),
+              ],
+            ),
+          );
+
+    if (widget.heroTag != null && widget.heroTag!.isNotEmpty) {
+      return Hero(
+        tag: widget.heroTag!,
+        flightShuttleBuilder: (
+          flightContext,
+          animation,
+          flightDirection,
+          fromHeroContext,
+          toHeroContext,
+        ) {
+          if (flightDirection == HeroFlightDirection.pop &&
+              _videoReady &&
+              _videoCtrl != null) {
+            final vidW = _videoCtrl!.value.size.width > 0
+                ? _videoCtrl!.value.size.width
+                : ratio * 100.0;
+            final vidH = _videoCtrl!.value.size.height > 0
+                ? _videoCtrl!.value.size.height
+                : 100.0;
+            return AnimatedBuilder(
+              animation: animation,
+              builder: (context, child) {
+                return ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(14.0 * (1.0 - animation.value)),
+                  child: child,
+                );
+              },
+              child: FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: vidW,
+                  height: vidH,
+                  child: VideoPlayer(_videoCtrl!),
+                ),
+              ),
+            );
+          }
+          if (flightDirection == HeroFlightDirection.push) {
+            return AnimatedBuilder(
+              animation: animation,
+              builder: (context, child) {
+                return ClipRRect(
+                  borderRadius:
+                      BorderRadius.circular(14.0 * (1.0 - animation.value)),
+                  child: child,
+                );
+              },
+              child: fromHeroContext.widget,
+            );
+          }
+          return toHeroContext.widget;
+        },
+        child: videoWidget,
       );
     }
 
-    final ratio = _videoCtrl!.value.aspectRatio > 0
-        ? _videoCtrl!.value.aspectRatio
-        : (16.0 / 9.0);
-    return AspectRatio(
-      aspectRatio: ratio,
-      child: VideoPlayer(_videoCtrl!),
+    return videoWidget;
+  }
+}
+
+class _TgFullscreenIcon extends StatelessWidget {
+  final bool isFullscreen;
+  final double size;
+  final Color color;
+
+  const _TgFullscreenIcon({
+    required this.isFullscreen,
+    this.size = 22,
+    this.color = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(
+        painter: _TgFullscreenIconPainter(
+          isFullscreen: isFullscreen,
+          color: color,
+        ),
+      ),
     );
   }
+}
+
+class _TgFullscreenIconPainter extends CustomPainter {
+  final bool isFullscreen;
+  final Color color;
+
+  const _TgFullscreenIconPainter({
+    required this.isFullscreen,
+    required this.color,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24.0, size.height / 24.0);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+
+    final path = Path();
+    if (!isFullscreen) {
+      path
+        ..moveTo(4.0, 9.0)
+        ..lineTo(4.0, 6.2)
+        ..quadraticBezierTo(4.0, 4.0, 6.2, 4.0)
+        ..lineTo(9.0, 4.0)
+        ..moveTo(15.0, 4.0)
+        ..lineTo(17.8, 4.0)
+        ..quadraticBezierTo(20.0, 4.0, 20.0, 6.2)
+        ..lineTo(20.0, 9.0)
+        ..moveTo(20.0, 15.0)
+        ..lineTo(20.0, 17.8)
+        ..quadraticBezierTo(20.0, 20.0, 17.8, 20.0)
+        ..lineTo(15.0, 20.0)
+        ..moveTo(9.0, 20.0)
+        ..lineTo(6.2, 20.0)
+        ..quadraticBezierTo(4.0, 20.0, 4.0, 17.8)
+        ..lineTo(4.0, 15.0);
+    } else {
+      path
+        ..moveTo(9.0, 4.0)
+        ..lineTo(9.0, 6.8)
+        ..quadraticBezierTo(9.0, 9.0, 6.8, 9.0)
+        ..lineTo(4.0, 9.0)
+        ..moveTo(20.0, 9.0)
+        ..lineTo(17.2, 9.0)
+        ..quadraticBezierTo(15.0, 9.0, 15.0, 6.8)
+        ..lineTo(15.0, 4.0)
+        ..moveTo(15.0, 20.0)
+        ..lineTo(15.0, 17.2)
+        ..quadraticBezierTo(15.0, 15.0, 17.2, 15.0)
+        ..lineTo(20.0, 15.0)
+        ..moveTo(4.0, 15.0)
+        ..lineTo(6.8, 15.0)
+        ..quadraticBezierTo(9.0, 15.0, 9.0, 17.2)
+        ..lineTo(9.0, 20.0);
+    }
+    canvas.drawPath(path, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TgFullscreenIconPainter oldDelegate) =>
+      oldDelegate.isFullscreen != isFullscreen || oldDelegate.color != color;
 }
 
 class _TgBarIconButton extends StatelessWidget {
