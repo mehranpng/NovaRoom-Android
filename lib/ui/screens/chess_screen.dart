@@ -44,15 +44,20 @@ class _DampedPullPhysics extends BouncingScrollPhysics {
 
 class ChessScreen extends StatefulWidget {
   final ValueChanged<bool>? onActiveMatchChanged;
+  final Listenable? scrollToTopListenable;
 
-  const ChessScreen({super.key, this.onActiveMatchChanged});
+  const ChessScreen({
+    super.key,
+    this.onActiveMatchChanged,
+    this.scrollToTopListenable,
+  });
 
   @override
   State<ChessScreen> createState() => _ChessScreenState();
 }
 
 class _ChessScreenState extends State<ChessScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   static const int _historyPageSize = 30;
 
   static const List<(String, List<String>)> _tcGroups = [
@@ -90,6 +95,7 @@ class _ChessScreenState extends State<ChessScreen>
   int _skewMs = 0;
   Timer? _waitingTicker;
   late final AnimationController _tabSlideCtrl;
+  late final AnimationController _refreshSpacerCtrl;
 
   String? _pushedGameId;
   int _lastHandledEventVersion = -1;
@@ -100,6 +106,10 @@ class _ChessScreenState extends State<ChessScreen>
     _tabSlideCtrl = AnimationController(
       vsync: this,
       duration: MotionCurves.standardDuration,
+      value: 0.0,
+    );
+    _refreshSpacerCtrl = AnimationController.unbounded(
+      vsync: this,
       value: 0.0,
     );
     final cache = ChessCache.instance;
@@ -121,6 +131,7 @@ class _ChessScreenState extends State<ChessScreen>
     }
 
     _scrollController.addListener(_onScroll);
+    widget.scrollToTopListenable?.addListener(_scrollToTop);
     _waitingTicker = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!mounted) return;
       if (_currentGame?.status == 'waiting' && _currentGame?.matchmaking == true) {
@@ -157,8 +168,33 @@ class _ChessScreenState extends State<ChessScreen>
   }
 
   @override
+  void didUpdateWidget(covariant ChessScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollToTopListenable != widget.scrollToTopListenable) {
+      oldWidget.scrollToTopListenable?.removeListener(_scrollToTop);
+      widget.scrollToTopListenable?.addListener(_scrollToTop);
+    }
+  }
+
+  void _scrollToTop() {
+    if (!mounted || !_scrollController.hasClients || _scrollController.offset <= 0) return;
+    final visualEffects = AppScope.read(context).visualEffects;
+    if (visualEffects) {
+      _scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _scrollController.jumpTo(0.0);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.scrollToTopListenable?.removeListener(_scrollToTop);
     _tabSlideCtrl.dispose();
+    _refreshSpacerCtrl.dispose();
     _waitingTicker?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -458,6 +494,22 @@ class _ChessScreenState extends State<ChessScreen>
     if (mounted) unawaited(_loadLobby(force: true));
   }
 
+  void _triggerPullRefresh() {
+    if (_refreshing) return;
+    _pullArmed = false;
+    scheduleMicrotask(() {
+      if (!mounted || _refreshing) return;
+      final currentPull = _scrollController.hasClients
+          ? (-_scrollController.position.pixels).clamp(0.0, 68.0)
+          : _pullExtent;
+      _refreshSpacerCtrl.value = currentPull;
+      if (_scrollController.hasClients && _scrollController.position.pixels < 0) {
+        _scrollController.jumpTo(0.0);
+      }
+      unawaited(_onPullRefresh());
+    });
+  }
+
   Future<void> _onPullRefresh() async {
     if (_refreshing) return;
     setState(() {
@@ -465,10 +517,23 @@ class _ChessScreenState extends State<ChessScreen>
       _pullArmed = false;
       _pullExtent = 0.0;
     });
+    unawaited(
+      _refreshSpacerCtrl.animateTo(
+        46.0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      ),
+    );
     await Future.wait([
       _loadLobby(force: true),
       Future<void>.delayed(const Duration(milliseconds: 450)),
     ]);
+    if (!mounted) return;
+    await _refreshSpacerCtrl.animateTo(
+      0.0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
     if (mounted) {
       setState(() => _refreshing = false);
     }
@@ -496,8 +561,7 @@ class _ChessScreenState extends State<ChessScreen>
         }
       } else {
         if (_pullArmed) {
-          _pullArmed = false;
-          unawaited(_onPullRefresh());
+          _triggerPullRefresh();
         } else {
           final next = px < 0 ? (-px).clamp(0.0, 68.0) : 0.0;
           if ((next - _pullExtent).abs() > 1.0) {
@@ -507,8 +571,7 @@ class _ChessScreenState extends State<ChessScreen>
       }
     } else if (notification is ScrollEndNotification) {
       if (_pullArmed) {
-        _pullArmed = false;
-        unawaited(_onPullRefresh());
+        _triggerPullRefresh();
       } else if (_pullExtent > 0) {
         setState(() => _pullExtent = 0.0);
       }
@@ -538,7 +601,6 @@ class _ChessScreenState extends State<ChessScreen>
         showBack: false,
         extraTopOffset: hasMusic ? 56.0 : 0.0,
         bodyBuilder: (context, topPadding) {
-          final loaderHeight = _refreshing ? 46.0 : _pullExtent.clamp(0.0, 68.0);
           return Stack(
             children: [
               NotificationListener<ScrollNotification>(
@@ -548,10 +610,11 @@ class _ChessScreenState extends State<ChessScreen>
                   physics: const _DampedPullPhysics(parent: AlwaysScrollableScrollPhysics()),
                   padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 108 + pad.bottom),
                   children: [
-                    AnimatedContainer(
-                      duration: _refreshing ? MotionCurves.fast : MotionCurves.standardDuration,
-                      curve: MotionCurves.standard,
-                      height: _refreshing ? 46.0 : 0.0,
+                    AnimatedBuilder(
+                      animation: _refreshSpacerCtrl,
+                      builder: (context, _) => SizedBox(
+                        height: _refreshSpacerCtrl.value.clamp(0.0, 68.0),
+                      ),
                     ),
               _card(
                 nova,
@@ -706,12 +769,28 @@ class _ChessScreenState extends State<ChessScreen>
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text('بازی دوستانه', style: TextStyle(color: nova.textPrimary, fontSize: 16, fontWeight: FontWeight.w800)),
-                              Text(
-                                friendlyActive && _currentGame != null
-                                    ? '${formatChessTimeControl(_currentGame!.timeControl)} • ${_currentGame!.status == 'waiting' ? 'منتظر حریف...' : 'در حال بازی'}'
-                                    : 'ساخت میز اختصاصی و ارسال دعوت',
-                                style: TextStyle(color: nova.textSecondary, fontSize: 12.5),
-                              ),
+                              if (friendlyActive && _currentGame != null && _currentGame!.status == 'waiting')
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      '${formatChessTimeControl(_currentGame!.timeControl)} • منتظر حریف',
+                                      style: TextStyle(color: nova.textSecondary, fontSize: 12.5),
+                                    ),
+                                    ChessAnimatedEllipsis(
+                                      color: nova.textSecondary,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ],
+                                )
+                              else
+                                Text(
+                                  friendlyActive && _currentGame != null
+                                      ? '${formatChessTimeControl(_currentGame!.timeControl)} • در حال بازی'
+                                      : 'ساخت میز اختصاصی و ارسال دعوت',
+                                  style: TextStyle(color: nova.textSecondary, fontSize: 12.5),
+                                ),
                             ],
                           ),
                         ),
@@ -820,14 +899,39 @@ class _ChessScreenState extends State<ChessScreen>
                         borderRadius: BorderRadius.circular(999),
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Center(
-                          child: Text(
-                            'ساخت بازی',
-                            style: TextStyle(
-                              color: _currentGame != null ? nova.textTertiary : nova.accent,
-                              fontSize: 14.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
+                          child: _creatingFriendly
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: nova.accent),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Text(
+                                      'در حال ساخت بازی',
+                                      style: TextStyle(
+                                        color: nova.accent,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    ChessAnimatedEllipsis(
+                                      color: nova.accent,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  'ساخت بازی',
+                                  style: TextStyle(
+                                    color: _currentGame != null ? nova.textTertiary : nova.accent,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
@@ -926,29 +1030,45 @@ class _ChessScreenState extends State<ChessScreen>
             ],
           ),
         ),
-        if (_refreshing || _pullExtent > 10.0)
-          Positioned(
-            top: topPadding,
-            left: 0,
-            right: 0,
-            height: loaderHeight,
-            child: IgnorePointer(
-              child: Center(
-                child: Opacity(
-                  opacity: _refreshing ? 1.0 : ((_pullExtent - 10.0) / 34.0).clamp(0.0, 1.0),
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.4,
-                      color: nova.accent,
-                      value: _refreshing ? null : (_pullExtent / 44.0).clamp(0.0, 1.0),
+        Positioned(
+          top: topPadding,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: AnimatedBuilder(
+              animation: _refreshSpacerCtrl,
+              builder: (context, _) {
+                final spacer = _refreshSpacerCtrl.value.clamp(0.0, 68.0);
+                final effectiveHeight =
+                    (_refreshing || spacer > 0.5) ? spacer : _pullExtent.clamp(0.0, 68.0);
+                if (effectiveHeight <= 8.0) return const SizedBox.shrink();
+                final progress = _refreshing
+                    ? (spacer / 46.0).clamp(0.0, 1.0)
+                    : ((_pullExtent - 8.0) / 36.0).clamp(0.0, 1.0);
+                return SizedBox(
+                  height: effectiveHeight,
+                  child: Center(
+                    child: Opacity(
+                      opacity: progress,
+                      child: Transform.scale(
+                        scale: 0.72 + 0.28 * progress,
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: nova.accent,
+                            value: _refreshing ? null : (_pullExtent / 44.0).clamp(0.0, 1.0),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
+        ),
       ],
     );
   },

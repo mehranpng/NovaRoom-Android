@@ -119,6 +119,7 @@ class _ChessOnlineGameScreenState extends State<ChessOnlineGameScreen>
       }
     });
     _startClockTicker();
+    unawaited(ChessSoundService.instance.preload());
   }
 
   @override
@@ -640,7 +641,7 @@ class _ChessOnlineGameScreenState extends State<ChessOnlineGameScreen>
                 padding: EdgeInsets.fromLTRB(12, topPadding + 4, 12, 24 + pad.bottom),
                 children: [
                   ChessPlayerBar(
-                    name: oppInfo?.name ?? (game.status == 'waiting' ? 'منتظر حریف...' : 'حریف'),
+                    name: oppInfo?.name ?? (game.status == 'waiting' ? 'منتظر حریف' : 'حریف'),
                     avatar: oppInfo?.avatar,
                     elo: oppInfo?.elo,
                     color: oppSide,
@@ -725,26 +726,28 @@ class _ChessOnlineGameScreenState extends State<ChessOnlineGameScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  ChessPlayerBar(
-                    name: myInfo?.name ?? state.currentUser?.name ?? 'شما',
-                    avatar: myInfo?.avatar ?? state.currentUser?.avatar,
-                    elo: myInfo?.elo,
-                    color: mySide,
-                    clockText: formatChessClock(myClock),
-                    active: game.status == 'active' && game.turn == myColorStr,
-                    lowTime: myClock != null && myClock > 0 && myClock < 30000,
-                    isWinner: winnerColor == myColorStr,
-                    ratingDelta: myRatingDelta,
-                    online: myColorStr == 'white' ? game.whiteOnline : game.blackOnline,
-                    latency: myPlayerId != null ? _latencies[myPlayerId] : null,
-                    isGuest: myInfo?.isGuest == true,
-                    showPing: game.status != 'finished',
-                    captured: oppSide == Side.white ? captured.whiteLost : captured.blackLost,
-                    onEmoteTap: (isParticipant && game.status == 'active')
-                        ? _toggleEmotePicker
-                        : null,
-                    emoteDisabled: _activeEmotes[myColorStr] != null,
-                    emoteButtonLink: _emoteButtonLink,
+                  CompositedTransformTarget(
+                    link: _emoteButtonLink,
+                    child: ChessPlayerBar(
+                      name: myInfo?.name ?? state.currentUser?.name ?? 'شما',
+                      avatar: myInfo?.avatar ?? state.currentUser?.avatar,
+                      elo: myInfo?.elo,
+                      color: mySide,
+                      clockText: formatChessClock(myClock),
+                      active: game.status == 'active' && game.turn == myColorStr,
+                      lowTime: myClock != null && myClock > 0 && myClock < 30000,
+                      isWinner: winnerColor == myColorStr,
+                      ratingDelta: myRatingDelta,
+                      online: myColorStr == 'white' ? game.whiteOnline : game.blackOnline,
+                      latency: myPlayerId != null ? _latencies[myPlayerId] : null,
+                      isGuest: myInfo?.isGuest == true,
+                      showPing: game.status != 'finished',
+                      captured: oppSide == Side.white ? captured.whiteLost : captured.blackLost,
+                      onEmoteTap: (isParticipant && game.status == 'active')
+                          ? _toggleEmotePicker
+                          : null,
+                      emoteDisabled: _activeEmotes[myColorStr] != null,
+                    ),
                   ),
                   if (game.moves.isNotEmpty) ...[
                     const SizedBox(height: 10),
@@ -830,16 +833,16 @@ class _ChessOnlineGameScreenState extends State<ChessOnlineGameScreen>
               CompositedTransformFollower(
                 link: _emoteButtonLink,
                 showWhenUnlinked: false,
-                targetAnchor: Alignment.topLeft,
-                followerAnchor: Alignment.bottomLeft,
-                offset: const Offset(-4, -10),
+                targetAnchor: Alignment.topCenter,
+                followerAnchor: Alignment.bottomCenter,
+                offset: const Offset(0, -10),
                 child: FadeTransition(
                   opacity: _emotePopupFade,
                   child: SlideTransition(
                     position: _emotePopupSlide,
                     child: ScaleTransition(
                       scale: _emotePopupScale,
-                      alignment: Alignment.bottomLeft,
+                      alignment: Alignment.bottomCenter,
                       child: ChessEmotePopup(
                         onClose: _closeEmotePicker,
                         onSelectEmote: (emote) => _ws?.sendEmote(emote),
@@ -944,28 +947,21 @@ class _ChessOnlineGameScreenState extends State<ChessOnlineGameScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (game.matchmaking)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'در جستجوی حریف آنلاین',
-                    style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w800),
-                  ),
-                  ChessAnimatedEllipsis(
-                    color: nova.textPrimary,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ],
-              )
-            else
-              Text(
-                'منتظر پیوستن حریف...',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w800),
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  game.matchmaking ? 'در جستجوی حریف آنلاین' : 'منتظر پیوستن حریف',
+                  style: TextStyle(color: nova.textPrimary, fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+                ChessAnimatedEllipsis(
+                  color: nova.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ],
+            ),
             const SizedBox(height: 4),
             Text(
               game.matchmaking

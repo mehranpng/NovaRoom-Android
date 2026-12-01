@@ -18,13 +18,52 @@ import '../widgets/screen_transition.dart';
 import '../widgets/telegram_icons.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final Listenable? scrollToTopListenable;
+
+  const SettingsScreen({super.key, this.scrollToTopListenable});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.scrollToTopListenable?.addListener(_scrollToTop);
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollToTopListenable != widget.scrollToTopListenable) {
+      oldWidget.scrollToTopListenable?.removeListener(_scrollToTop);
+      widget.scrollToTopListenable?.addListener(_scrollToTop);
+    }
+  }
+
+  void _scrollToTop() {
+    if (!mounted || !_scrollController.hasClients || _scrollController.offset <= 0) return;
+    final visualEffects = AppScope.read(context).visualEffects;
+    if (visualEffects) {
+      _scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _scrollController.jumpTo(0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.scrollToTopListenable?.removeListener(_scrollToTop);
+    _scrollController.dispose();
+    super.dispose();
+  }
   void _pushSubPage(Widget page) {
     final state = AppScope.read(context);
     Navigator.of(context, rootNavigator: true).push(
@@ -86,6 +125,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         showBack: false,
         extraTopOffset: hasMusic ? 56.0 : 0.0,
         bodyBuilder: (context, topPadding) => ListView(
+          controller: _scrollController,
           padding: EdgeInsets.fromLTRB(16, topPadding + 4, 16, 108 + pad.bottom),
           children: [
             _tgIsland(

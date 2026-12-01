@@ -17,8 +17,13 @@ import 'chat_room/telegram_media_picker_sheet.dart';
 
 class ProfileScreen extends StatefulWidget {
   final ValueChanged<bool>? onEditingChanged;
+  final Listenable? scrollToTopListenable;
 
-  const ProfileScreen({super.key, this.onEditingChanged});
+  const ProfileScreen({
+    super.key,
+    this.onEditingChanged,
+    this.scrollToTopListenable,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -281,6 +286,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: nova.bgPrimary,
       body: TelegramProfileScaffold(
         key: const ValueKey('profile-view'),
+        scrollToTopListenable: widget.scrollToTopListenable,
         avatar: user.avatar,
         name: user.name,
         verified: user.verified,

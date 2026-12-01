@@ -137,6 +137,7 @@ class _ChessAiGameScreenState extends State<ChessAiGameScreen> {
     super.initState();
     _tryRestoreSavedGame();
     _clockTimer = Timer.periodic(const Duration(milliseconds: 200), (_) => _tickClock());
+    unawaited(ChessSoundService.instance.preload());
   }
 
   @override

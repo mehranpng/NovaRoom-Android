@@ -384,6 +384,12 @@ class ChessPlayerBar extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (isWaiting)
+                      ChessAnimatedEllipsis(
+                        color: nova.textPrimary,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     const SizedBox(width: 5),
                     Container(
                       width: 9,
@@ -517,21 +523,69 @@ class ChessMoveHistoryBar extends StatefulWidget {
 
 class _ChessMoveHistoryBarState extends State<ChessMoveHistoryBar> {
   final ScrollController _scrollController = ScrollController();
+  final GlobalKey _activeChipKey = GlobalKey();
+  final GlobalKey _trackKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.moves.isNotEmpty) {
+      _scrollToEnd(animate: false);
+    }
+  }
 
   @override
   void didUpdateWidget(covariant ChessMoveHistoryBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.moves.length != widget.moves.length && _scrollController.hasClients) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scrollController.hasClients) {
-          _scrollController.animateTo(
-            _scrollController.position.maxScrollExtent,
-            duration: MotionCurves.fast,
-            curve: Curves.easeOut,
-          );
-        }
-      });
+    if (oldWidget.moves.length != widget.moves.length && widget.moves.isNotEmpty) {
+      _scrollToEnd(animate: oldWidget.moves.isNotEmpty);
+    } else if (oldWidget.effectivePly != widget.effectivePly) {
+      _scrollToActivePly();
     }
+  }
+
+  void _scrollToEnd({required bool animate}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final target = _scrollController.position.maxScrollExtent;
+      if (animate) {
+        _scrollController.animateTo(
+          target,
+          duration: MotionCurves.fast,
+          curve: Curves.easeOut,
+        );
+      } else {
+        _scrollController.jumpTo(target);
+      }
+    });
+  }
+
+  void _scrollToActivePly() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      if (widget.effectivePly <= 0) {
+        _scrollController.animateTo(
+          0.0,
+          duration: MotionCurves.fast,
+          curve: Curves.easeOut,
+        );
+        return;
+      }
+      final chipBox = _activeChipKey.currentContext?.findRenderObject() as RenderBox?;
+      final trackBox = _trackKey.currentContext?.findRenderObject() as RenderBox?;
+      if (chipBox != null && trackBox != null && chipBox.attached && trackBox.attached) {
+        final chipPos = chipBox.localToGlobal(Offset.zero, ancestor: trackBox);
+        final chipCenter = chipPos.dx + chipBox.size.width * 0.5;
+        final viewportCenter = trackBox.size.width * 0.5;
+        final target = (_scrollController.offset + chipCenter - viewportCenter)
+            .clamp(0.0, _scrollController.position.maxScrollExtent);
+        _scrollController.animateTo(
+          target,
+          duration: MotionCurves.fast,
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
 
   @override
@@ -569,36 +623,82 @@ class _ChessMoveHistoryBarState extends State<ChessMoveHistoryBar> {
                 ),
               ),
             Expanded(
-              child: SingleChildScrollView(
-                controller: _scrollController,
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (var i = 0; i < widget.moves.length; i += 2)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '${(i ~/ 2) + 1}.',
-                              style: TextStyle(
-                                color: nova.textTertiary,
-                                fontSize: 12,
-                                fontFamily: 'Nunito',
-                              ),
+              child: Stack(
+                key: _trackKey,
+                children: [
+                  SingleChildScrollView(
+                    controller: _scrollController,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < widget.moves.length; i += 2)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 3),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${(i ~/ 2) + 1}.',
+                                  style: TextStyle(
+                                    color: nova.textTertiary,
+                                    fontSize: 12,
+                                    fontFamily: 'Nunito',
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                _moveChip(nova, widget.moves[i].san, i + 1),
+                                if (i + 1 < widget.moves.length) ...[
+                                  const SizedBox(width: 2),
+                                  _moveChip(nova, widget.moves[i + 1].san, i + 2),
+                                ],
+                              ],
                             ),
-                            const SizedBox(width: 2),
-                            _moveChip(nova, widget.moves[i].san, i + 1),
-                            if (i + 1 < widget.moves.length) ...[
-                              const SizedBox(width: 2),
-                              _moveChip(nova, widget.moves[i + 1].san, i + 2),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 20,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              nova.bgSecondary,
+                              nova.bgSecondary.withValues(alpha: 0.0),
                             ],
-                          ],
+                          ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 20,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [
+                              nova.bgSecondary,
+                              nova.bgSecondary.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             if (widget.interactive)
@@ -621,6 +721,7 @@ class _ChessMoveHistoryBarState extends State<ChessMoveHistoryBar> {
   Widget _moveChip(NovaColors nova, String san, int ply) {
     final active = widget.effectivePly == ply;
     return NovaTapButton(
+      key: active ? _activeChipKey : null,
       onPressed: widget.interactive ? () => widget.onSelectPly(ply) : null,
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       borderRadius: BorderRadius.circular(999),
@@ -630,7 +731,7 @@ class _ChessMoveHistoryBarState extends State<ChessMoveHistoryBar> {
         style: TextStyle(
           fontFamily: 'Nunito',
           fontSize: 12.5,
-          fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+          fontWeight: FontWeight.w700,
           color: active ? nova.accent : nova.textPrimary,
         ),
       ),

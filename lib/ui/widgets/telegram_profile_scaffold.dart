@@ -406,6 +406,7 @@ class TelegramProfileScaffold extends StatefulWidget {
   final double extraTopOffset;
   final double bottomPadding;
   final bool initialExpanded;
+  final Listenable? scrollToTopListenable;
 
   const TelegramProfileScaffold({
     super.key,
@@ -431,6 +432,7 @@ class TelegramProfileScaffold extends StatefulWidget {
     this.extraTopOffset = 0.0,
     this.bottomPadding = 32.0,
     this.initialExpanded = false,
+    this.scrollToTopListenable,
   });
 
   @override
@@ -475,6 +477,24 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
       reverseDuration: const Duration(milliseconds: 250),
     );
     _headerListenable = Listenable.merge([_scrollOffset, _expandCtrl]);
+    widget.scrollToTopListenable?.addListener(_scrollToTop);
+  }
+
+  void _scrollToTop() {
+    final ctrl = _scrollController;
+    if (!mounted || ctrl == null || !ctrl.hasClients) return;
+    final topOffset = _lastExpandedDelta > 0 ? _lastExpandedDelta : 0.0;
+    if ((ctrl.offset - topOffset).abs() > 1.0) {
+      if (AppScope.read(context).visualEffects) {
+        ctrl.animateTo(
+          topOffset,
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+        );
+      } else {
+        ctrl.jumpTo(topOffset);
+      }
+    }
   }
 
   @override
@@ -486,6 +506,10 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
   @override
   void didUpdateWidget(covariant TelegramProfileScaffold oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollToTopListenable != widget.scrollToTopListenable) {
+      oldWidget.scrollToTopListenable?.removeListener(_scrollToTop);
+      widget.scrollToTopListenable?.addListener(_scrollToTop);
+    }
     if (oldWidget.avatar != widget.avatar) {
       _loadAvatar();
     }
@@ -493,6 +517,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
 
   @override
   void dispose() {
+    widget.scrollToTopListenable?.removeListener(_scrollToTop);
     _scrollController?.removeListener(_onScroll);
     _scrollController?.dispose();
     _scrollOffset.dispose();

@@ -23,10 +23,12 @@ enum _HeaderStatus { brand, connecting, updating }
 
 class ChatListScreen extends StatefulWidget {
   final ValueChanged<bool>? onScrollCompactChanged;
+  final Listenable? scrollToTopListenable;
 
   const ChatListScreen({
     super.key,
     this.onScrollCompactChanged,
+    this.scrollToTopListenable,
   });
 
   @override
@@ -53,10 +55,35 @@ class _ChatListScreenState extends State<ChatListScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
+    widget.scrollToTopListenable?.addListener(_scrollToTop);
+  }
+
+  @override
+  void didUpdateWidget(covariant ChatListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scrollToTopListenable != widget.scrollToTopListenable) {
+      oldWidget.scrollToTopListenable?.removeListener(_scrollToTop);
+      widget.scrollToTopListenable?.addListener(_scrollToTop);
+    }
+  }
+
+  void _scrollToTop() {
+    if (!mounted || !_scrollController.hasClients || _scrollController.offset <= 0) return;
+    final visualEffects = AppScope.read(context).visualEffects;
+    if (visualEffects) {
+      _scrollController.animateTo(
+        0.0,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _scrollController.jumpTo(0.0);
+    }
   }
 
   @override
   void dispose() {
+    widget.scrollToTopListenable?.removeListener(_scrollToTop);
     _statusTimer?.cancel();
     _scrollController.removeListener(_handleScroll);
     _scrollController.dispose();

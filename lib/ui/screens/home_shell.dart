@@ -29,6 +29,8 @@ class _HomeShellState extends State<HomeShell> {
   late final PageController _pageController;
   late final List<Widget> _pages;
   final ValueNotifier<int> _pageDragStartSeq = ValueNotifier<int>(0);
+  final List<ValueNotifier<int>> _scrollToTopTriggers =
+      List.generate(4, (_) => ValueNotifier<int>(0));
   bool _inProfileEdit = false;
   bool _inChessMatch = false;
   bool _navDragging = false;
@@ -47,11 +49,13 @@ class _HomeShellState extends State<HomeShell> {
     _lastObservedTab = initialTab;
     _pageController = PageController(initialPage: initialTab);
     _pages = [
-      const _KeepAlivePage(
-        key: ValueKey('tab-chats'),
+      _KeepAlivePage(
+        key: const ValueKey('tab-chats'),
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: ChatListScreen(),
+          child: ChatListScreen(
+            scrollToTopListenable: _scrollToTopTriggers[0],
+          ),
         ),
       ),
       _KeepAlivePage(
@@ -59,6 +63,7 @@ class _HomeShellState extends State<HomeShell> {
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: ChessScreen(
+            scrollToTopListenable: _scrollToTopTriggers[1],
             onActiveMatchChanged: (active) {
               if (mounted && _inChessMatch != active) {
                 setState(() => _inChessMatch = active);
@@ -67,11 +72,13 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ),
       ),
-      const _KeepAlivePage(
-        key: ValueKey('tab-settings'),
+      _KeepAlivePage(
+        key: const ValueKey('tab-settings'),
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: SettingsScreen(),
+          child: SettingsScreen(
+            scrollToTopListenable: _scrollToTopTriggers[2],
+          ),
         ),
       ),
       _KeepAlivePage(
@@ -79,6 +86,7 @@ class _HomeShellState extends State<HomeShell> {
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: ProfileScreen(
+            scrollToTopListenable: _scrollToTopTriggers[3],
             onEditingChanged: (editing) {
               if (mounted && _inProfileEdit != editing) {
                 setState(() => _inProfileEdit = editing);
@@ -106,8 +114,16 @@ class _HomeShellState extends State<HomeShell> {
   void dispose() {
     _deletionTicker?.cancel();
     _pageDragStartSeq.dispose();
+    for (final t in _scrollToTopTriggers) {
+      t.dispose();
+    }
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _scrollActiveTabToTop(int idx) {
+    if (idx < 0 || idx >= _scrollToTopTriggers.length) return;
+    _scrollToTopTriggers[idx].value++;
   }
 
   void _handleMatchFound(String gameId, String opponentName) {
@@ -379,6 +395,7 @@ class _HomeShellState extends State<HomeShell> {
                         hasUser: state.currentUser != null,
                         visualEffects: state.visualEffects,
                         onSelect: (t) => _selectTab(state, t),
+                        onReselect: _scrollActiveTabToTop,
                         onCommitTab: (t) => _commitTab(state, t),
                         onDragActiveChanged: (active) {
                           _navDragging = active;
@@ -431,6 +448,7 @@ class _TelegramGlassNavBar extends StatefulWidget {
   final bool hasUser;
   final bool visualEffects;
   final ValueChanged<int> onSelect;
+  final ValueChanged<int>? onReselect;
   final ValueChanged<int> onCommitTab;
   final ValueChanged<bool> onDragActiveChanged;
 
@@ -446,6 +464,7 @@ class _TelegramGlassNavBar extends StatefulWidget {
     required this.hasUser,
     required this.visualEffects,
     required this.onSelect,
+    this.onReselect,
     required this.onCommitTab,
     required this.onDragActiveChanged,
   });
@@ -682,7 +701,13 @@ class _TelegramGlassNavBarState extends State<_TelegramGlassNavBar>
                         hasUser: widget.hasUser,
                         userAvatar: widget.userAvatar,
                         userName: widget.userName,
-                        onTap: () => widget.onSelect(i),
+                        onTap: () {
+                          if (i == widget.activeIndex) {
+                            widget.onReselect?.call(i);
+                          } else {
+                            widget.onSelect(i);
+                          }
+                        },
                       ),
                     );
                   }),
