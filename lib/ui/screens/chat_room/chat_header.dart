@@ -7,6 +7,7 @@ import '../../../models/models.dart';
 import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
+import '../../widgets/emoji_text.dart';
 import '../../widgets/encrypted_avatar.dart';
 import '../../widgets/nova_icons.dart';
 import '../../widgets/nova_tap_button.dart';
@@ -494,7 +495,7 @@ class _ChatHeaderState extends State<ChatHeader> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Flexible(
-                                  child: Text(
+                                  child: EmojiText(
                                     titleText,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -725,7 +726,7 @@ class _PinnedMessageBarState extends State<_PinnedMessageBar> {
                           TgAssetIcon(TgAssets.msgPinMini, size: 13, color: nova.accent),
                           const SizedBox(width: 4),
                           Flexible(
-                            child: Text(
+                            child: EmojiText(
                               'پیام سنجاق شده$senderSuffix',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -738,7 +739,7 @@ class _PinnedMessageBarState extends State<_PinnedMessageBar> {
                           ),
                         ],
                       ),
-                      Text(
+                      EmojiText(
                         _previewLabel(p),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

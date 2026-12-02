@@ -9,6 +9,7 @@ import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/encrypted_avatar.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
@@ -37,7 +38,7 @@ class ChatListScreen extends StatefulWidget {
 
 class _ChatListScreenState extends State<ChatListScreen> {
   final _scrollController = ScrollController();
-  final _searchCtrl = TextEditingController();
+  final _searchCtrl = EmojiTextEditingController();
   final _searchFocus = FocusNode();
 
   bool _searchOpen = false;
@@ -393,7 +394,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
+                                  EmojiText(
                                     chat.otherUser.name,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
@@ -747,7 +748,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 fontWeight: FontWeight.w500,
               ),
             ),
-            TextSpan(text: draft.trim()),
+            ...buildEmojiSpans(
+              draft.trim(),
+              style: TextStyle(
+                fontFamily: 'Vazir',
+                fontSize: 14.2,
+                color: nova.textSecondary,
+                height: 1.3,
+              ),
+            ),
           ],
         ),
       );
@@ -788,7 +797,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ? cleanText
         : (gameInvite.isNotEmpty ? gameInvite : mediaTag);
 
-    final spans = <TextSpan>[];
+    final previewBaseStyle = TextStyle(
+      fontFamily: 'Vazir',
+      fontSize: 14.3,
+      color: nova.textSecondary,
+      height: 1.3,
+    );
+    final spans = <InlineSpan>[];
     if (isMe && !chat.isOfficialChannel) {
       spans.add(
         TextSpan(
@@ -797,10 +812,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ),
       );
     } else if (chat.isGroup && last.senderName != null && last.senderName!.isNotEmpty) {
-      spans.add(
-        TextSpan(
-          text: '${last.senderName}: ',
-          style: TextStyle(color: nova.textPrimary, fontWeight: FontWeight.w500),
+      spans.addAll(
+        buildEmojiSpans(
+          '${last.senderName}: ',
+          style: previewBaseStyle.copyWith(
+            color: nova.textPrimary,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       );
     }
@@ -812,12 +830,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
         ),
       );
     }
-    spans.add(
-      TextSpan(
-        text: bodyText,
+    spans.addAll(
+      buildEmojiSpans(
+        bodyText,
         style: isStandaloneSpecial
-            ? TextStyle(color: nova.accent, fontWeight: FontWeight.w400)
-            : null,
+            ? previewBaseStyle.copyWith(color: nova.accent, fontWeight: FontWeight.w400)
+            : previewBaseStyle,
       ),
     );
 
@@ -827,12 +845,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.left,
       text: TextSpan(
-        style: TextStyle(
-          fontFamily: 'Vazir',
-          fontSize: 14.3,
-          color: nova.textSecondary,
-          height: 1.3,
-        ),
+        style: previewBaseStyle,
         children: spans,
       ),
     );
@@ -1163,7 +1176,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                                 ),
                                               ),
                                             Flexible(
-                                              child: Text(
+                                              child: EmojiText(
                                                 chat.otherUser.name,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,

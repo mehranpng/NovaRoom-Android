@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
@@ -27,7 +28,7 @@ class _AuthScreenState extends State<AuthScreen> {
   String _error = '';
 
   final _regTokenCtrl = TextEditingController();
-  final _regNameCtrl = TextEditingController();
+  final _regNameCtrl = EmojiTextEditingController();
   final _regUsernameCtrl = TextEditingController();
   final _regPasswordCtrl = TextEditingController();
   final _regConfirmCtrl = TextEditingController();

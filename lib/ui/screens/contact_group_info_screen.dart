@@ -8,6 +8,7 @@ import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/encrypted_avatar.dart';
 import '../widgets/media_viewers.dart';
 import '../widgets/nova_icons.dart';
@@ -48,7 +49,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
   bool _savingGroup = false;
   bool _openingDirectChat = false;
   bool _membershipClosed = false;
-  final _groupNameCtrl = TextEditingController();
+  final _groupNameCtrl = EmojiTextEditingController();
   String _groupAvatar = '';
   String _originalGroupAvatar = '';
   String? _pendingUploadedAvatarId;
@@ -1571,7 +1572,7 @@ class _ContactGroupInfoScreenState extends State<ContactGroupInfoScreen> {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
+                      child: EmojiText(
                         member.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,

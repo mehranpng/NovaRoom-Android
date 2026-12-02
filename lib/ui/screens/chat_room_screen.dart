@@ -8,6 +8,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import '../widgets/chat_wallpaper_layer.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/mini_music_player.dart';
 import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
@@ -39,7 +40,7 @@ class ChatRoomScreen extends StatefulWidget {
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _scrollCtrl = ScrollController();
-  final _inputCtrl = TextEditingController();
+  final _inputCtrl = EmojiTextEditingController();
   final _inputFocus = FocusNode();
 
   final _headerScrollProgress = ValueNotifier<double>(0.0);

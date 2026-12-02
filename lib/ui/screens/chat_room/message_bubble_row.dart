@@ -6,6 +6,7 @@ import '../../../models/models.dart';
 import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
+import '../../widgets/emoji_text.dart';
 import '../../widgets/encrypted_avatar.dart';
 import '../../widgets/nova_tap_button.dart';
 import '../../widgets/swipe_to_reply.dart';
@@ -237,7 +238,7 @@ class _MessageBubbleRowState extends State<MessageBubbleRow> {
             color: widget.palette.servicePillBg,
             borderRadius: BorderRadius.circular(11),
           ),
-          child: Text(
+          child: EmojiText(
             label,
             textAlign: TextAlign.center,
             textDirection: TextDirection.rtl,
@@ -270,8 +271,9 @@ class _MessageBubbleRowState extends State<MessageBubbleRow> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            child: Text(
+            child: EmojiText(
               msg.text.trim(),
+              emojiSize: size * 1.15,
               style: TextStyle(fontSize: size, height: 1.15),
             ),
           ),
@@ -422,7 +424,7 @@ class _MessageBubbleRowState extends State<MessageBubbleRow> {
                   padding: const EdgeInsets.only(bottom: 2),
                   child: GestureDetector(
                     onTap: () => widget.onTapSender(msg.senderId),
-                    child: Text(
+                    child: EmojiText(
                       senderName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -440,7 +442,7 @@ class _MessageBubbleRowState extends State<MessageBubbleRow> {
                   padding: const EdgeInsets.only(bottom: 3),
                   child: GestureDetector(
                     onTap: () => widget.onTapForwardedFrom(msg.forwardedFrom!),
-                    child: Text(
+                    child: EmojiText(
                       'فوروارد شده از: ${msg.forwardedFrom!.displayName}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -707,7 +709,7 @@ class _TelegramReplyQuoteBox extends StatelessWidget {
                     const SizedBox(width: 4),
                   ],
                   Flexible(
-                    child: Text(
+                    child: EmojiText(
                       senderName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -720,7 +722,7 @@ class _TelegramReplyQuoteBox extends StatelessWidget {
                   ),
                 ],
               ),
-              Text(
+              EmojiText(
                 preview,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -883,7 +885,7 @@ class _ReactionPillsRow extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(r.emoji, style: const TextStyle(fontSize: 16)),
+                    EmojiText(r.emoji, style: const TextStyle(fontSize: 16)),
                     const SizedBox(width: 4),
                     if (showAvatars)
                       SizedBox(

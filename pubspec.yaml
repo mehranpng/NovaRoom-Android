@@ -47,6 +47,7 @@ flutter:
     - assets/images/tg/
     - assets/gifs/chess/
     - assets/sounds/chess/
+    - assets/emoji/
   fonts:
     - family: Vazir
       fonts:

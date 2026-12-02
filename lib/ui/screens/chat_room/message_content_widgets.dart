@@ -11,6 +11,7 @@ import '../../../models/models.dart';
 import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
+import '../../widgets/emoji_text.dart';
 import '../../widgets/media_viewers.dart';
 import '../../widgets/nova_tap_button.dart';
 import '../../widgets/telegram_icons.dart';
@@ -275,20 +276,22 @@ class ChatRichText extends StatelessWidget {
     String? quote,
   ) {
     if (quote == null || quote.isEmpty) {
-      spans.add(TextSpan(text: segment, style: baseStyle));
+      spans.addAll(buildEmojiSpans(segment, style: baseStyle));
       return;
     }
     final idx = segment.indexOf(quote);
     if (idx == -1) {
-      spans.add(TextSpan(text: segment, style: baseStyle));
+      spans.addAll(buildEmojiSpans(segment, style: baseStyle));
       return;
     }
     if (idx > 0) {
-      spans.add(TextSpan(text: segment.substring(0, idx), style: baseStyle));
+      spans.addAll(
+        buildEmojiSpans(segment.substring(0, idx), style: baseStyle),
+      );
     }
-    spans.add(
-      TextSpan(
-        text: quote,
+    spans.addAll(
+      buildEmojiSpans(
+        quote,
         style: baseStyle.copyWith(
           backgroundColor: quoteHighlightBg,
           fontWeight: FontWeight.w600,

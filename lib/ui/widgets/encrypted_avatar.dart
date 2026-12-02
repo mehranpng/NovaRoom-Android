@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 
 import '../../theme/app_theme.dart';
+import 'emoji_text.dart';
 import 'screen_transition.dart';
 import 'telegram_icons.dart';
 
@@ -112,9 +113,9 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
     if (clean.isEmpty) return '?';
     final parts = clean.split(RegExp(r'\s+')).where((e) => e.isNotEmpty).toList();
     if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+      return '${parts[0].characters.first}${parts[1].characters.first}'.toUpperCase();
     }
-    return clean[0].toUpperCase();
+    return clean.characters.first.toUpperCase();
   }
 
   bool _hasPersianOrArabic(String text) {
@@ -177,7 +178,7 @@ class _EncryptedAvatarState extends State<EncryptedAvatar> {
           ),
         ),
         child: Center(
-          child: Text(
+          child: EmojiText(
             _initials(widget.name),
             style: TextStyle(
               color: Colors.white,

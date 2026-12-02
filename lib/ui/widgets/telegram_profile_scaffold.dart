@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
 import 'chess_champion_3d.dart';
 import 'edge_blur.dart';
+import 'emoji_text.dart';
 import 'encrypted_avatar.dart';
 import 'nova_icons.dart';
 import 'nova_tap_button.dart';
@@ -1095,7 +1096,7 @@ class _TelegramProfileScaffoldState extends State<TelegramProfileScaffold>
                                     children: [
                                       Flexible(
                                         child: IgnorePointer(
-                                          child: Text(
+                                          child: EmojiText(
                                             widget.name,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
@@ -1584,7 +1585,7 @@ Widget buildTelegramDetailCell(
   VoidCallback? onTap,
   VoidCallback? onCopy,
 }) {
-  final valueText = Text(
+  final valueText = EmojiText(
     value,
     textDirection: (valueLtr || alignLeft) ? TextDirection.ltr : TextDirection.rtl,
     textAlign: alignLeft ? TextAlign.left : null,

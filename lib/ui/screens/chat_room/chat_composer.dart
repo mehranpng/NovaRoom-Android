@@ -8,6 +8,7 @@ import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
 import '../../widgets/edge_blur.dart';
+import '../../widgets/emoji_text.dart';
 import '../../widgets/encrypted_avatar.dart';
 import '../../widgets/media_viewers.dart';
 import '../../widgets/nova_tap_button.dart';
@@ -327,7 +328,7 @@ class _ChatComposerState extends State<ChatComposer> {
                                   EncryptedAvatar(avatar: m.avatar, name: m.name, size: 32),
                                   const SizedBox(width: 10),
                                   Expanded(
-                                    child: Text(
+                                    child: EmojiText(
                                       m.name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -378,22 +379,12 @@ class _ChatComposerState extends State<ChatComposer> {
                       alignment: Alignment.bottomCenter,
                       child: !hasBanner
                           ? const SizedBox.shrink()
-                          : Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
-                                  child: Directionality(
-                                    textDirection: TextDirection.rtl,
-                                    child: _buildBannerInner(nova),
-                                  ),
-                                ),
-                                Divider(
-                                  height: 0.5,
-                                  thickness: 0.5,
-                                  color: nova.borderPrimary.withValues(alpha: 0.45),
-                                ),
-                              ],
+                          : Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 10, 6),
+                              child: Directionality(
+                                textDirection: TextDirection.rtl,
+                                child: _buildBannerInner(nova),
+                              ),
                             ),
                     ),
                     Directionality(
@@ -711,7 +702,7 @@ class _BannerRow extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              EmojiText(
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -722,7 +713,7 @@ class _BannerRow extends StatelessWidget {
                 ),
               ),
               if (subtitle.isNotEmpty)
-                Text(
+                EmojiText(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

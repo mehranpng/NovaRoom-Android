@@ -11,6 +11,7 @@ import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
 import '../widgets/screen_transition.dart';
@@ -24,8 +25,8 @@ class AiChatScreen extends StatefulWidget {
 
 class _AiChatScreenState extends State<AiChatScreen> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
-  final _inputCtrl = TextEditingController();
-  final _memoryCtrl = TextEditingController();
+  final _inputCtrl = EmojiTextEditingController();
+  final _memoryCtrl = EmojiTextEditingController();
   final _scrollCtrl = ScrollController();
 
   bool _useReasoner = false;
@@ -290,7 +291,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
   void _promptRenameChat(AIChatSummary chat) {
     final state = AppScope.read(context);
-    final ctrl = TextEditingController(text: chat.title);
+    final ctrl = EmojiTextEditingController(text: chat.title);
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -807,7 +808,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                                 const SizedBox(width: 8),
                               ],
                               Expanded(
-                                child: Text(
+                                child: EmojiText(
                                   item.title,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
@@ -989,7 +990,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           right: BorderSide(color: nova.accent.withValues(alpha: 0.5), width: 2.5),
                         ),
                       ),
-                      child: SelectableText(
+                      child: EmojiSelectableText(
                         msg.reasoningContent!,
                         style: TextStyle(
                           color: nova.textSecondary,
@@ -1070,7 +1071,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                     child: PulseTypingDots(color: nova.accent, dotSize: 6),
                   )
                 else if (msg.text.isNotEmpty)
-                  SelectableText(
+                  EmojiSelectableText(
                     msg.text,
                     textDirection: isLtrText(msg.text) ? TextDirection.ltr : TextDirection.rtl,
                     style: TextStyle(

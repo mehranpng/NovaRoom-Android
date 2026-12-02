@@ -7,6 +7,7 @@ import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/encrypted_avatar.dart';
 import '../widgets/media_viewers.dart';
 import '../widgets/nova_tap_button.dart';
@@ -397,9 +398,9 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  final _nameCtrl = TextEditingController();
+  final _nameCtrl = EmojiTextEditingController();
   final _usernameCtrl = TextEditingController();
-  final _bioCtrl = TextEditingController();
+  final _bioCtrl = EmojiTextEditingController();
 
   final _nameFocus = FocusNode();
   final _usernameFocus = FocusNode();

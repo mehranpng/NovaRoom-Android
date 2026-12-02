@@ -8,6 +8,7 @@ import '../../services/api_service.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/persian_format.dart';
+import '../widgets/emoji_text.dart';
 import '../widgets/encrypted_avatar.dart';
 import '../widgets/nova_icons.dart';
 import '../widgets/nova_tap_button.dart';
@@ -25,8 +26,8 @@ class NewChatScreen extends StatefulWidget {
 
 class _NewChatScreenState extends State<NewChatScreen> {
   String _mode = 'chat';
-  final _searchCtrl = TextEditingController();
-  final _groupNameCtrl = TextEditingController();
+  final _searchCtrl = EmojiTextEditingController();
+  final _groupNameCtrl = EmojiTextEditingController();
   final _inviteCtrl = TextEditingController();
 
   Timer? _searchTimer;
@@ -728,7 +729,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
                   Row(
                     children: [
                       Flexible(
-                        child: Text(
+                        child: EmojiText(
                           user.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

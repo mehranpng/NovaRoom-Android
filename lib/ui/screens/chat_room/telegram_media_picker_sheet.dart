@@ -13,6 +13,7 @@ import '../../../services/media_gallery_service.dart';
 import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
+import '../../widgets/emoji_text.dart';
 import '../../widgets/media_viewers.dart';
 import '../../widgets/nova_tap_button.dart';
 import '../../widgets/telegram_icons.dart';
@@ -74,8 +75,8 @@ class _TelegramMediaPickerSheet extends StatefulWidget {
 
 class _TelegramMediaPickerSheetState extends State<_TelegramMediaPickerSheet> {
   final _gallery = MediaGalleryService.instance;
-  final _captionCtrl = TextEditingController();
-  final _audioSearchCtrl = TextEditingController();
+  final _captionCtrl = EmojiTextEditingController();
+  final _audioSearchCtrl = EmojiTextEditingController();
   final _pageCtrl = PageController();
   final _sheetCtrl = DraggableScrollableController();
   final _sheetExtent = ValueNotifier<double>(0.64);

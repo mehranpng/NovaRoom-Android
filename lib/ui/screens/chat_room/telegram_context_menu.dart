@@ -6,6 +6,7 @@ import '../../../models/models.dart';
 import '../../../state/app_state.dart';
 import '../../../theme/app_theme.dart';
 import '../../../utils/persian_format.dart';
+import '../../widgets/emoji_text.dart';
 import '../../widgets/encrypted_avatar.dart';
 import '../../widgets/nova_tap_button.dart';
 import '../../widgets/telegram_icons.dart';
@@ -382,7 +383,7 @@ class _TelegramContextMenuOverlayState extends State<_TelegramContextMenuOverlay
                                       borderRadius: BorderRadius.circular(18),
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 6, vertical: 6),
-                                      child: Text(emoji, style: const TextStyle(fontSize: 23)),
+                                      child: EmojiText(emoji, style: const TextStyle(fontSize: 23)),
                                     ),
                                 ],
                               ),
@@ -611,14 +612,23 @@ Future<String?> showQuoteSelectionSheet(
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: SingleChildScrollView(
-                        child: SelectableText(
-                          fullText,
-                          textDirection: isLtrText(fullText) ? TextDirection.ltr : TextDirection.rtl,
-                          style: TextStyle(
-                            color: nova.textPrimary,
-                            fontSize: 15,
-                            height: 1.5,
+                        child: SelectableText.rich(
+                          TextSpan(
+                            style: TextStyle(
+                              color: nova.textPrimary,
+                              fontSize: 15,
+                              height: 1.5,
+                            ),
+                            children: buildEmojiSpans(
+                              fullText,
+                              style: TextStyle(
+                                color: nova.textPrimary,
+                                fontSize: 15,
+                                height: 1.5,
+                              ),
+                            ),
                           ),
+                          textDirection: isLtrText(fullText) ? TextDirection.ltr : TextDirection.rtl,
                           onSelectionChanged: (sel, _) {
                             if (sel.isValid && !sel.isCollapsed) {
                               final sub = fullText
@@ -838,7 +848,7 @@ class _SeenBySheetBodyState extends State<_SeenBySheetBody> {
                               ),
                             ),
                             if (entry.reaction != null && entry.reaction!.isNotEmpty)
-                              Text(entry.reaction!, style: const TextStyle(fontSize: 20)),
+                              EmojiText(entry.reaction!, style: const TextStyle(fontSize: 20)),
                           ],
                         ),
                       );
@@ -997,7 +1007,7 @@ Future<String?> showForwardTargetSheet({
                                       Row(
                                         children: [
                                           Expanded(
-                                            child: Text(
+                                            child: EmojiText(
                                               name,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
@@ -1026,7 +1036,7 @@ Future<String?> showForwardTargetSheet({
                                       ),
                                       if (sub.isNotEmpty) ...[
                                         const SizedBox(height: 2),
-                                        Text(
+                                        EmojiText(
                                           sub,
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,

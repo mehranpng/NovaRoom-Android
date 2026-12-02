@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'services/emoji_service.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'ui/screens/auth_screen.dart';
@@ -14,6 +15,7 @@ import 'ui/widgets/screen_transition.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EdgeBlur.precache();
+  await EmojiService.instance.init();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setPreferredOrientations([
     DeviceOrientation.portraitUp,
