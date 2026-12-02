@@ -678,9 +678,24 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   Widget _buildSubtitle(ChatThread chat, AppState state, NovaColors nova) {
+    const subtitleStrut = StrutStyle(
+      fontFamily: 'Vazir',
+      fontFamilyFallback: ['Vazir', 'Nunito', 'sans-serif'],
+      fontSize: 14.3,
+      height: 1.3,
+      leading: 0,
+      forceStrutHeight: true,
+    );
+    const subtitleHeightBehavior = TextHeightBehavior(
+      applyHeightToFirstAscent: false,
+      applyHeightToLastDescent: false,
+      leadingDistribution: TextLeadingDistribution.even,
+    );
+
     final typing = state.typingUsersByChat[chat.id];
     if (typing != null && typing.isNotEmpty) {
       return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           PulseTypingDots(color: nova.accent, dotSize: 4),
           const SizedBox(width: 6),
@@ -691,10 +706,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
               overflow: TextOverflow.ellipsis,
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.left,
+              strutStyle: subtitleStrut,
+              textHeightBehavior: subtitleHeightBehavior,
               style: TextStyle(
+                fontFamily: 'Vazir',
                 color: nova.accent,
-                fontSize: 14.2,
+                fontSize: 14.3,
                 fontWeight: FontWeight.w500,
+                height: 1.3,
               ),
             ),
           ),
@@ -705,6 +724,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     final uploading = state.uploadingUsersByChat[chat.id];
     if (uploading != null && uploading.isNotEmpty) {
       return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           PulseTypingDots(color: nova.accent, dotSize: 4),
           const SizedBox(width: 6),
@@ -715,10 +735,14 @@ class _ChatListScreenState extends State<ChatListScreen> {
               overflow: TextOverflow.ellipsis,
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.left,
+              strutStyle: subtitleStrut,
+              textHeightBehavior: subtitleHeightBehavior,
               style: TextStyle(
+                fontFamily: 'Vazir',
                 color: nova.accent,
-                fontSize: 14.2,
+                fontSize: 14.3,
                 fontWeight: FontWeight.w500,
+                height: 1.3,
               ),
             ),
           ),
@@ -728,15 +752,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
     final draft = state.chatDrafts[chat.id];
     if (draft != null && draft.trim().isNotEmpty) {
-      return RichText(
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        textDirection: TextDirection.rtl,
-        textAlign: TextAlign.left,
-        text: TextSpan(
+      return Text.rich(
+        TextSpan(
           style: TextStyle(
             fontFamily: 'Vazir',
-            fontSize: 14.2,
+            fontSize: 14.3,
             color: nova.textSecondary,
             height: 1.3,
           ),
@@ -750,15 +770,22 @@ class _ChatListScreenState extends State<ChatListScreen> {
             ),
             ...buildEmojiSpans(
               draft.trim(),
+              emojiSize: 16,
               style: TextStyle(
                 fontFamily: 'Vazir',
-                fontSize: 14.2,
+                fontSize: 14.3,
                 color: nova.textSecondary,
                 height: 1.3,
               ),
             ),
           ],
         ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.left,
+        strutStyle: subtitleStrut,
+        textHeightBehavior: subtitleHeightBehavior,
       );
     }
 
@@ -770,9 +797,12 @@ class _ChatListScreenState extends State<ChatListScreen> {
         overflow: TextOverflow.ellipsis,
         textDirection: TextDirection.rtl,
         textAlign: TextAlign.left,
+        strutStyle: subtitleStrut,
+        textHeightBehavior: subtitleHeightBehavior,
         style: TextStyle(
+          fontFamily: 'Vazir',
           color: nova.textTertiary,
-          fontSize: 14.2,
+          fontSize: 14.3,
           height: 1.3,
         ),
       );
@@ -815,6 +845,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
       spans.addAll(
         buildEmojiSpans(
           '${last.senderName}: ',
+          emojiSize: 16,
           style: previewBaseStyle.copyWith(
             color: nova.textPrimary,
             fontWeight: FontWeight.w500,
@@ -833,21 +864,24 @@ class _ChatListScreenState extends State<ChatListScreen> {
     spans.addAll(
       buildEmojiSpans(
         bodyText,
+        emojiSize: 16,
         style: isStandaloneSpecial
             ? previewBaseStyle.copyWith(color: nova.accent, fontWeight: FontWeight.w400)
             : previewBaseStyle,
       ),
     );
 
-    return RichText(
+    return Text.rich(
+      TextSpan(
+        style: previewBaseStyle,
+        children: spans,
+      ),
       maxLines: state.chatListThreeLines ? 2 : 1,
       overflow: TextOverflow.ellipsis,
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.left,
-      text: TextSpan(
-        style: previewBaseStyle,
-        children: spans,
-      ),
+      strutStyle: subtitleStrut,
+      textHeightBehavior: subtitleHeightBehavior,
     );
   }
 
@@ -1116,6 +1150,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       hasUnread;
 
                   return Material(
+                    key: ValueKey(chat.id),
                     color: rowBg,
                     child: InkWell(
                       enableFeedback: false,
@@ -1127,7 +1162,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       splashColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.12 : 0.07),
                       highlightColor: nova.textPrimary.withValues(alpha: nova.isDark ? 0.06 : 0.04),
                       child: SizedBox(
-                        height: 72,
+                        height: state.chatListThreeLines ? 84.0 : 72.0,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
                           child: Row(
@@ -1182,6 +1217,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                                 overflow: TextOverflow.ellipsis,
                                                 textDirection: TextDirection.rtl,
                                                 textAlign: TextAlign.left,
+                                                emojiSize: 17.5,
+                                                strutStyle: const StrutStyle(
+                                                  fontFamily: 'Vazir',
+                                                  fontFamilyFallback: ['Vazir', 'Nunito', 'sans-serif'],
+                                                  fontSize: 16,
+                                                  height: 1.25,
+                                                  leading: 0,
+                                                  forceStrutHeight: true,
+                                                ),
                                                 style: TextStyle(
                                                   color: nova.textPrimary,
                                                   fontSize: 16,
@@ -1245,6 +1289,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                           alignment: Alignment.center,
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment: CrossAxisAlignment.center,
                                             children: [
                                               AnimatedSwitcher(
                                                 duration: const Duration(milliseconds: 220),
@@ -1281,11 +1326,20 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                                     color: timeColor,
                                                     fontSize: isPinned ? 12 : 12.5,
                                                     fontWeight: timeWeight,
-                                                    height: isPinned ? 1.15 : 1.2,
+                                                    height: 1.0,
+                                                    leadingDistribution: TextLeadingDistribution.even,
                                                   ),
                                                   child: Directionality(
                                                     textDirection: TextDirection.rtl,
-                                                    child: Text(formatChatListTime(last.timestamp)),
+                                                    child: Text(
+                                                      formatChatListTime(last.timestamp),
+                                                      textScaler: TextScaler.noScaling,
+                                                      textHeightBehavior: const TextHeightBehavior(
+                                                        applyHeightToFirstAscent: false,
+                                                        applyHeightToLastDescent: false,
+                                                        leadingDistribution: TextLeadingDistribution.even,
+                                                      ),
+                                                    ),
                                                   ),
                                                 ),
                                             ],
@@ -1296,9 +1350,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                     ),
                                     const SizedBox(height: 3.5),
                                     SizedBox(
-                                      height: 24,
+                                      height: state.chatListThreeLines ? 38.0 : 24.0,
                                       child: Row(
-                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        crossAxisAlignment: state.chatListThreeLines
+                                            ? CrossAxisAlignment.start
+                                            : CrossAxisAlignment.center,
                                         children: [
                                       Expanded(child: _buildSubtitle(chat, state, nova)),
                                       if (hasTrailingBadge) const SizedBox(width: 8),
@@ -1334,7 +1390,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                         ),
                                       if (chat.unreadCount > 0)
                                         Container(
-                                          constraints: const BoxConstraints(minWidth: 23, minHeight: 23),
+                                          height: 22,
+                                          constraints: const BoxConstraints(minWidth: 22),
                                           margin: const EdgeInsets.only(left: 4),
                                           padding: const EdgeInsets.symmetric(horizontal: 6.5),
                                           decoration: BoxDecoration(
@@ -1343,15 +1400,26 @@ class _ChatListScreenState extends State<ChatListScreen> {
                                                     ? const Color(0xFF4C525A)
                                                     : const Color(0xFFC5C9CC))
                                                 : nova.accent,
-                                            borderRadius: BorderRadius.circular(12),
+                                            borderRadius: BorderRadius.circular(11),
                                           ),
                                           alignment: Alignment.center,
-                                          child: Text(
-                                            toPersianDigits(chat.unreadCount),
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w700,
+                                          child: Padding(
+                                            padding: const EdgeInsets.only(top: 1.5),
+                                            child: Text(
+                                              toPersianDigits(chat.unreadCount),
+                                              textScaler: TextScaler.noScaling,
+                                              textHeightBehavior: const TextHeightBehavior(
+                                                applyHeightToFirstAscent: false,
+                                                applyHeightToLastDescent: false,
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w700,
+                                                height: 1.0,
+                                                leadingDistribution: TextLeadingDistribution.even,
+                                              ),
                                             ),
                                           ),
                                         ),
